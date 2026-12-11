@@ -9,9 +9,9 @@ func (p *RemoteFuncProtocol) Description() string { return "调度远程三方�
 
 func (p *RemoteFuncProtocol) ConfigSchema() ConfigSchema {
 	return ConfigSchema{
-		Fields: []ConfigField{
+		Fields: append([]ConfigField{
 			{Name: "funcName", Label: "函数名", Type: "string", Required: true, Description: "远程函数名称"},
 			{Name: "timeout", Label: "超时时间(秒)", Type: "number", Required: false, Default: "30"},
-		},
+		}, commonRetryFields()...),
 	}
 }

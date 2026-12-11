@@ -9,3 +9,7 @@ grpc:
 
 tables:
   prefix: ""
+
+retry:
+  default_retry: 3
+  default_retry_interval: 10

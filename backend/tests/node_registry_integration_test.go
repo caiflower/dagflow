@@ -130,3 +130,52 @@ func TestNodeRegistryReregisterAndExpiryIntegration(t *testing.T) {
 	assert.Empty(t, afterExpiry)
 	assert.False(t, env.mr.Exists("dagflow:func:fn.keep"))
 }
+
+// TestRemoteFuncRecoversAfterTransientNoNodesWithRetryInterval verifies delayed retry waits for a node to come online.
+func TestRemoteFuncRecoversAfterTransientNoNodesWithRetryInterval(t *testing.T) {
+	resetTestState(t)
+	ctx := context.Background()
+
+	addr := startRemoteExecutorServer(t, &mockRemoteExecutorServer{})
+
+	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
+		Name: "remote-func-retry-interval-flow",
+		Nodes: []converter.FlowNode{
+			{ID: "start", Name: "Start", Type: "start"},
+			{
+				ID:       "rf1",
+				Name:     "Remote Recover",
+				Type:     "task",
+				Protocol: "remoteFunc",
+				Config: map[string]any{
+					"funcName":      "calc.recover",
+					"timeout":       float64(5),
+					"retry":         float64(3),
+					"retryInterval": float64(1),
+				},
+			},
+			{ID: "end", Name: "End", Type: "end"},
+		},
+		Edges: []converter.FlowEdge{
+			{ID: "e1", Source: "start", Target: "rf1"},
+			{ID: "e2", Source: "rf1", Target: "end"},
+		},
+	})
+	require.NoError(t, err)
+
+	// Start execution while no worker node is registered yet.
+	submitted, err := env.execSvc.Run(ctx, &service.RunFlowReq{FlowID: flow.ID})
+	require.NoError(t, err)
+
+	// Register the worker node after a brief outage; retryInterval=1s should allow recovery.
+	time.Sleep(500 * time.Millisecond)
+	_, err = env.nodeReg.Register(ctx, &pb.RegisterRequest{
+		NodeId:    "worker-recover-1",
+		Address:   addr,
+		Functions: []string{"calc.recover"},
+	})
+	require.NoError(t, err)
+
+	finalExec := waitForExecutionTerminal(t, submitted.ID, 15*time.Second)
+	assert.Equal(t, "succeeded", finalExec.State)
+}

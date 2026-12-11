@@ -150,3 +150,24 @@ func TestFlowToTask_Roundtrip(t *testing.T) {
 	_, err = task.Compile()
 	assert.NoError(t, err)
 }
+
+// TestParseNonNegativeInt verifies node retry config parsing across JSON number, string, and invalid values.
+func TestParseNonNegativeInt(t *testing.T) {
+	v, ok := parseNonNegativeInt(map[string]any{"retry": float64(5)}, "retry")
+	assert.True(t, ok)
+	assert.Equal(t, int64(5), v)
+
+	v, ok = parseNonNegativeInt(map[string]any{"retryInterval": "15"}, "retryInterval")
+	assert.True(t, ok)
+	assert.Equal(t, int64(15), v)
+
+	v, ok = parseNonNegativeInt(map[string]any{"retry": 0}, "retry")
+	assert.True(t, ok)
+	assert.Equal(t, int64(0), v)
+
+	_, ok = parseNonNegativeInt(map[string]any{"retry": -1}, "retry")
+	assert.False(t, ok)
+
+	_, ok = parseNonNegativeInt(map[string]any{"retry": ""}, "retry")
+	assert.False(t, ok)
+}

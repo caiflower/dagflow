@@ -30,6 +30,13 @@ type Config struct {
 	RedisEmbedded bool         `yaml:"redis_embedded" json:"redis_embedded"`
 	GRPC          GRPCConfig   `yaml:"grpc" json:"grpc"`
 	Tables        TablesConfig `yaml:"tables" json:"tables"`
+	Retry         RetryConfig  `yaml:"retry" json:"retry"`
+}
+
+// RetryConfig configures default subtask retry behavior for DAG executions.
+type RetryConfig struct {
+	DefaultRetry         int8  `yaml:"default_retry" json:"default_retry"`
+	DefaultRetryInterval int32 `yaml:"default_retry_interval" json:"default_retry_interval"`
 }
 
 // TablesConfig configures physical SQL table names with an optional shared prefix.

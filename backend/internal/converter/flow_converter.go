@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 
+	"github.com/caiflower/dagflow/constants"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/taskx"
 	"github.com/caiflower/dagflow/taskx/executor"
@@ -118,6 +121,7 @@ func FlowToTaskWithNodes(name string, nodes []FlowNode, edges []FlowEdge, provid
 		}
 
 		st := taskx.NewSubtask(n.ID, provider)
+		applySubtaskRetryConfig(st, n.Config)
 		if input, ok := nodeInputs[n.Name]; ok && input != "" {
 			st.SetInput(input)
 		}
@@ -265,4 +269,66 @@ func NodesToJSON(nodes []FlowNode) string {
 func EdgesToJSON(edges []FlowEdge) string {
 	b, _ := json.Marshal(edges)
 	return string(b)
+}
+
+func applySubtaskRetryConfig(st *taskx.Subtask, cfg map[string]any) {
+	if v, ok := parseNonNegativeInt(cfg, "retry"); ok {
+		if v > 127 {
+			v = 127
+		}
+		st.SetRetry(int8(v))
+	} else if constants.Prop.Retry.DefaultRetry > 0 {
+		st.SetRetry(constants.Prop.Retry.DefaultRetry)
+	}
+
+	if v, ok := parseNonNegativeInt(cfg, "retryInterval"); ok {
+		st.SetRetryInterval(int32(v))
+	} else if constants.Prop.Retry.DefaultRetryInterval > 0 {
+		st.SetRetryInterval(constants.Prop.Retry.DefaultRetryInterval)
+	}
+}
+
+func parseNonNegativeInt(cfg map[string]any, key string) (int64, bool) {
+	if cfg == nil {
+		return 0, false
+	}
+	raw, exists := cfg[key]
+	if !exists || raw == nil {
+		return 0, false
+	}
+	switch v := raw.(type) {
+	case int:
+		if v >= 0 {
+			return int64(v), true
+		}
+	case int8:
+		if v >= 0 {
+			return int64(v), true
+		}
+	case int32:
+		if v >= 0 {
+			return int64(v), true
+		}
+	case int64:
+		if v >= 0 {
+			return v, true
+		}
+	case float64:
+		if v >= 0 {
+			return int64(v), true
+		}
+	case json.Number:
+		if n, err := v.Int64(); err == nil && n >= 0 {
+			return n, true
+		}
+	case string:
+		s := strings.TrimSpace(v)
+		if s == "" {
+			return 0, false
+		}
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil && n >= 0 {
+			return n, true
+		}
+	}
+	return 0, false
 }

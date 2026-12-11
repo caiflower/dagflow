@@ -73,6 +73,21 @@ func TestTableConfig_NormalizeNilReceiver(t *testing.T) {
 	assert.Equal(t, "task_edge", out.TaskEdge)
 }
 
+// TestTableConfig_NormalizeWithPrefix verifies Prefix applies to empty fields while explicit overrides win.
+func TestTableConfig_NormalizeWithPrefix(t *testing.T) {
+	cfg := &TableConfig{
+		Prefix: "app_",
+		Task:   "explicit_task",
+	}
+	out := cfg.Normalize()
+	assert.Equal(t, "explicit_task", out.Task)
+	assert.Equal(t, "app_subtask", out.Subtask)
+	assert.Equal(t, "app_task_archive", out.TaskBak)
+	assert.Equal(t, "app_subtask_archive", out.SubtaskBak)
+	assert.Equal(t, "app_task_edge", out.TaskEdge)
+	assert.Equal(t, "app_task_edge_archive", out.TaskEdgeArchive)
+}
+
 func TestTaskDAO_DefaultTableName(t *testing.T) {
 	client := createTestDB(t)
 	defer client.Close()

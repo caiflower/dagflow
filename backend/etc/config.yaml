@@ -6,3 +6,6 @@ redis_embedded: true
 
 grpc:
   port: 50051
+
+tables:
+  prefix: ""

@@ -92,6 +92,7 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client) {
 		TaskWorker:               5,
 		TaskQueueSize:            100,
 		RemoteCallTimeout:        3 * time.Second,
+		Tables:                   constants.Prop.Tables.TaskxTables(),
 	}, dbClient)
 
 	bean.AddBean(c)

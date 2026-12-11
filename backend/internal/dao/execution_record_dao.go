@@ -9,14 +9,27 @@ import (
 	"github.com/uptrace/bun"
 )
 
+const DefaultExecutionRecordTableName = "execution_record"
+
 // ExecutionRecordDAO 执行记录映射表 DAO
 type ExecutionRecordDAO struct {
-	DB *dbv1.Client `autowired:"dagflow"`
+	DB        *dbv1.Client `autowired:"dagflow"`
+	tableName string
+}
+
+func (d *ExecutionRecordDAO) table() string {
+	if d.tableName == "" {
+		return DefaultExecutionRecordTableName
+	}
+	return d.tableName
 }
 
 // Insert 插入执行记录
 func (d *ExecutionRecordDAO) Insert(ctx context.Context, record *model.ExecutionRecord) error {
-	_, err := d.DB.GetDB().NewInsert().Model(record).Exec(ctx)
+	_, err := d.DB.GetDB().NewInsert().
+		Model(record).
+		ModelTableExpr(d.table()).
+		Exec(ctx)
 	return err
 }
 
@@ -25,6 +38,8 @@ func (d *ExecutionRecordDAO) GetByID(ctx context.Context, id string) (*model.Exe
 	record := &model.ExecutionRecord{}
 	err := d.DB.GetDB().NewSelect().
 		Model(record).
+		ModelTableExpr(d.table()).
+		ColumnExpr("*").
 		Where("id = ?", id).
 		Scan(ctx)
 	if err != nil {
@@ -38,6 +53,8 @@ func (d *ExecutionRecordDAO) GetByIDs(ctx context.Context, ids []string) ([]mode
 	var records []model.ExecutionRecord
 	err := d.DB.GetDB().NewSelect().
 		Model(&records).
+		ModelTableExpr(d.table()).
+		ColumnExpr("*").
 		Where("id IN (?)", bun.In(ids)).
 		Scan(ctx)
 	if err != nil {
@@ -60,7 +77,7 @@ func (d *ExecutionRecordDAO) List(ctx context.Context, page, pageSize int, flowI
 	offset := (page - 1) * pageSize
 
 	// 构建查询条件
-	countQuery := d.DB.GetDB().NewSelect().Model((*model.ExecutionRecord)(nil))
+	countQuery := d.DB.GetDB().NewSelect().Model((*model.ExecutionRecord)(nil)).ModelTableExpr(d.table())
 	if flowID != "" {
 		countQuery = countQuery.Where("flow_id = ?", flowID)
 	}
@@ -73,7 +90,7 @@ func (d *ExecutionRecordDAO) List(ctx context.Context, page, pageSize int, flowI
 
 	// 查询分页数据
 	var records []model.ExecutionRecord
-	listQuery := d.DB.GetDB().NewSelect().Model(&records)
+	listQuery := d.DB.GetDB().NewSelect().Model(&records).ModelTableExpr(d.table()).ColumnExpr("*")
 	if flowID != "" {
 		listQuery = listQuery.Where("flow_id = ?", flowID)
 	}
@@ -88,7 +105,17 @@ func (d *ExecutionRecordDAO) List(ctx context.Context, page, pageSize int, flowI
 	return records, total, nil
 }
 
+// NewExecutionRecordDAO creates an ExecutionRecordDAO bound to the given DB client and physical table name.
+func NewExecutionRecordDAO(db *dbv1.Client, tableName string) *ExecutionRecordDAO {
+	return &ExecutionRecordDAO{DB: db, tableName: tableName}
+}
+
 // InitExecutionRecord 注册 ExecutionRecordDAO bean
 func InitExecutionRecord() {
-	bean.AddBean(&ExecutionRecordDAO{})
+	InitExecutionRecordWithTable(DefaultExecutionRecordTableName)
+}
+
+// InitExecutionRecordWithTable registers ExecutionRecordDAO using the specified physical table name.
+func InitExecutionRecordWithTable(tableName string) {
+	bean.AddBean(&ExecutionRecordDAO{tableName: tableName})
 }

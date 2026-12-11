@@ -18,6 +18,7 @@ package constants
 
 import (
 	"github.com/caiflower/common-tools/global/config"
+	"github.com/caiflower/dagflow/taskx/dao/sqld"
 )
 
 // DefaultConfig 基础设施配置（由 etc/default.yaml 加载，含 redis 字段）
@@ -25,9 +26,55 @@ var DefaultConfig config.DefaultConfig
 
 // Config 业务配置（由 etc/config.yaml 加载）
 type Config struct {
-	GoMaxProcs    int        `yaml:"go_max_procs" json:"go_max_procs"`
-	RedisEmbedded bool       `yaml:"redis_embedded" json:"redis_embedded"`
-	GRPC          GRPCConfig `yaml:"grpc" json:"grpc"`
+	GoMaxProcs    int          `yaml:"go_max_procs" json:"go_max_procs"`
+	RedisEmbedded bool         `yaml:"redis_embedded" json:"redis_embedded"`
+	GRPC          GRPCConfig   `yaml:"grpc" json:"grpc"`
+	Tables        TablesConfig `yaml:"tables" json:"tables"`
+}
+
+// TablesConfig configures physical SQL table names with an optional shared prefix.
+type TablesConfig struct {
+	Prefix          string `yaml:"prefix" json:"prefix"`
+	Flow            string `yaml:"flow" json:"flow"`
+	ExecutionRecord string `yaml:"execution_record" json:"execution_record"`
+	Task            string `yaml:"task" json:"task"`
+	Subtask         string `yaml:"subtask" json:"subtask"`
+	TaskBak         string `yaml:"task_bak" json:"task_bak"`
+	SubtaskBak      string `yaml:"subtask_bak" json:"subtask_bak"`
+	TaskEdge        string `yaml:"task_edge" json:"task_edge"`
+	TaskEdgeArchive string `yaml:"task_edge_archive" json:"task_edge_archive"`
+}
+
+// Normalized resolves all physical table names by applying Prefix to empty fields.
+func (c TablesConfig) Normalized() TablesConfig {
+	taskxTables := c.TaskxTables().Normalize()
+	res := c
+	if res.Flow == "" {
+		res.Flow = res.Prefix + "flow"
+	}
+	if res.ExecutionRecord == "" {
+		res.ExecutionRecord = res.Prefix + "execution_record"
+	}
+	res.Task = taskxTables.Task
+	res.Subtask = taskxTables.Subtask
+	res.TaskBak = taskxTables.TaskBak
+	res.SubtaskBak = taskxTables.SubtaskBak
+	res.TaskEdge = taskxTables.TaskEdge
+	res.TaskEdgeArchive = taskxTables.TaskEdgeArchive
+	return res
+}
+
+// TaskxTables converts the taskx-related table settings into sqld.TableConfig.
+func (c TablesConfig) TaskxTables() *sqld.TableConfig {
+	return (&sqld.TableConfig{
+		Prefix:          c.Prefix,
+		Task:            c.Task,
+		Subtask:         c.Subtask,
+		TaskBak:         c.TaskBak,
+		SubtaskBak:      c.SubtaskBak,
+		TaskEdge:        c.TaskEdge,
+		TaskEdgeArchive: c.TaskEdgeArchive,
+	}).Normalize()
 }
 
 // GRPCConfig gRPC 服务配置

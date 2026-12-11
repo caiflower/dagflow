@@ -205,30 +205,34 @@ func initDB() {
 
 	// 自动建表
 	ctx := context.Background()
-	tables := []interface{}{
-		// dagflow 业务表
-		(*model.Flow)(nil),
-		(*model.ExecutionRecord)(nil),
-		// taskx 任务调度表
-		(*taskxModel.Task)(nil),
-		(*taskxModel.Subtask)(nil),
-		(*taskxModel.TaskEdge)(nil),
-		(*taskxModel.TaskBak)(nil),
-		(*taskxModel.SubtaskBak)(nil),
+	tableCfg := constants.Prop.Tables.Normalized()
+	tables := []struct {
+		model interface{}
+		name  string
+	}{
+		{(*model.Flow)(nil), tableCfg.Flow},
+		{(*model.ExecutionRecord)(nil), tableCfg.ExecutionRecord},
+		{(*taskxModel.Task)(nil), tableCfg.Task},
+		{(*taskxModel.Subtask)(nil), tableCfg.Subtask},
+		{(*taskxModel.TaskEdge)(nil), tableCfg.TaskEdge},
+		{(*taskxModel.TaskBak)(nil), tableCfg.TaskBak},
+		{(*taskxModel.SubtaskBak)(nil), tableCfg.SubtaskBak},
+		{(*taskxModel.TaskEdgeArchive)(nil), tableCfg.TaskEdgeArchive},
 	}
 	for _, t := range tables {
 		_, err := client.DB.NewCreateTable().
-			Model(t).
+			Model(t.model).
+			ModelTableExpr(t.name).
 			IfNotExists().
 			Exec(ctx)
 		if err != nil {
-			logger.Errorf("failed to create table: %v", err.Error())
+			logger.Errorf("failed to create table %s: %v", t.name, err.Error())
 		}
 	}
 
 	// 初始化 DAO
-	dao.Init()
-	dao.InitExecutionRecord()
+	dao.InitWithTable(tableCfg.Flow)
+	dao.InitExecutionRecordWithTable(tableCfg.ExecutionRecord)
 
 	logger.Info("database initialized successfully")
 }

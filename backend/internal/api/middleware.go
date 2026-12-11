@@ -28,7 +28,7 @@ import (
 func corsMiddleware(c context.Context, ctx *app.RequestContext) {
 	ctx.SetHeader("Access-Control-Allow-Origin", "*")
 	ctx.SetHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-	ctx.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+	ctx.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, traceparent, tracestate")
 	ctx.SetHeader("Access-Control-Max-Age", "86400")
 
 	if ctx.GetMethod() == "OPTIONS" {
@@ -44,21 +44,10 @@ func requestLogMiddleware(c context.Context, ctx *app.RequestContext) {
 	ctx.Next(c)
 	duration := time.Since(start)
 
-	logger.Info("[HTTP] %s %s %d %s",
+	logger.Infof("[HTTP] %s %s %d %s",
 		ctx.GetMethod(),
 		ctx.GetPath(),
 		ctx.GetStatusCode(),
 		duration.String(),
 	)
-}
-
-// recoveryMiddleware 错误恢复中间件
-func recoveryMiddleware(c context.Context, ctx *app.RequestContext) {
-	defer func() {
-		if err := recover(); err != nil {
-			logger.Error("[PANIC] %s %s: %v", ctx.GetMethod(), ctx.GetPath(), err)
-			ctx.AbortWithMsg("Internal Server Error", 500)
-		}
-	}()
-	ctx.Next(c)
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/dagflow/constants"
 	"github.com/caiflower/dagflow/internal/api"
@@ -26,6 +27,9 @@ func NewGrpcServer() *GrpcServer {
 
 func (g *GrpcServer) Name() string { return "GrpcServer" }
 
+// Order returns the graceful shutdown order (after HTTP server, before TaskxDaemon).
+func (g *GrpcServer) Order() int { return 50 }
+
 func (g *GrpcServer) Start() error {
 	port := constants.Prop.GRPC.Port
 	if port == 0 {
@@ -34,11 +38,14 @@ func (g *GrpcServer) Start() error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
-		logger.Error("failed to listen on gRPC port %d: %v", port, err)
+		logger.Errorf("failed to listen on gRPC port %d: %v", port, err)
 		return err
 	}
 
-	s := grpc.NewServer()
+	s := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(ctotel.NewGRPCUnaryServerInterceptor()),
+		grpc.ChainStreamInterceptor(ctotel.NewGRPCStreamServerInterceptor()),
+	)
 
 	// Register NodeRegistry service
 	pb.RegisterNodeRegistryServer(s, g.NodeReg)
@@ -61,11 +68,11 @@ func (g *GrpcServer) Start() error {
 	g.server = s
 	g.lis = lis
 
-	logger.Info("gRPC server listening on %s", g.lis.Addr().String())
+	logger.Infof("gRPC server listening on %s", g.lis.Addr().String())
 
 	go func() {
 		if err := g.server.Serve(g.lis); err != nil {
-			logger.Error("failed to start gRPC server: %v", err)
+			logger.Errorf("failed to start gRPC server: %v", err)
 		}
 	}()
 
@@ -73,6 +80,9 @@ func (g *GrpcServer) Start() error {
 }
 
 func (g *GrpcServer) Close() {
+	if g.server == nil {
+		return
+	}
 	logger.Info("gRPC server shutting down...")
 	g.server.GracefulStop()
 	logger.Info("gRPC server stopped")

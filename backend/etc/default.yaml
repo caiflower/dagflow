@@ -3,6 +3,13 @@
 logger:
   level: INFO
 
+otel:
+  enabled: false
+  serviceName: dagflow
+  protocol: grpc
+  endpoint: "127.0.0.1:4317"
+  deploymentEnv: dev
+
 cluster:
   mode: cluster
   nodes:

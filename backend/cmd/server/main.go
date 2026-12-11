@@ -23,6 +23,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/global"
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/bean"
 	"github.com/caiflower/common-tools/pkg/logger"
 	v2 "github.com/caiflower/common-tools/redis/v2"
@@ -57,6 +58,8 @@ func init() {
 
 	// 2. 初始化日志
 	logger.InitLogger(&constants.DefaultConfig.LoggerConfig)
+
+	ctotel.Init(constants.DefaultConfig.TelemetryConfig)
 
 	// 3. 设置 GOMAXPROCS
 	if constants.Prop.GoMaxProcs > 0 {
@@ -125,19 +128,20 @@ func initGrpcServices() {
 	if constants.Prop.RedisEmbedded {
 		mr, err := miniredis.Run()
 		if err != nil {
-			logger.Error("failed to start embedded miniredis: %v", err)
+			logger.Errorf("failed to start embedded miniredis: %v", err)
 			panic(err)
 		}
 		redisClient, err = v2.NewRedisClient(v2.Config{
 			Addrs: []string{mr.Addr()},
 		})
 		if err != nil {
-			logger.Error("failed to create embedded Redis client: %v", err)
+			logger.Errorf("failed to create embedded Redis client: %v", err)
 			panic(err)
 		}
-		global.DefaultResourceManger.Add(mr)
+		// Close embedded miniredis after redisClient (order 1000).
+		global.DefaultResourceManger.AddWithOrder(mr, 1100)
 
-		logger.Info("NodeRegistry using embedded miniredis at %s", mr.Addr())
+		logger.Infof("NodeRegistry using embedded miniredis at %s", mr.Addr())
 	} else {
 		redisCfg := constants.DefaultConfig.GetRedisConfigByName("dagflow")
 		if redisCfg == nil {
@@ -146,11 +150,13 @@ func initGrpcServices() {
 		var err error
 		redisClient, err = v2.NewRedisClient(*redisCfg)
 		if err != nil {
-			logger.Error("failed to create Redis client: %v", err)
+			logger.Errorf("failed to create Redis client: %v", err)
 			panic(err)
 		}
-		logger.Info("NodeRegistry initialized with Redis at %v", redisCfg.Addrs)
+		logger.Infof("NodeRegistry initialized with Redis at %v", redisCfg.Addrs)
 	}
+
+	redisClient.AddHook(ctotel.NewTracingHook())
 
 	nodeReg = node_registry.NewNodeRegistry(redisClient)
 	service.SetNodeRegistry(nodeReg)
@@ -191,6 +197,7 @@ func initDB() {
 	if err != nil {
 		panic("failed to init database: " + err.Error())
 	}
+	client.DB.AddQueryHook(ctotel.NewQueryHook())
 	dbClient = client
 
 	// 注册 DB client 为 bean（FlowDAO 通过 autowired 注入）
@@ -215,7 +222,7 @@ func initDB() {
 			IfNotExists().
 			Exec(ctx)
 		if err != nil {
-			logger.Error("failed to create table: %v", err.Error())
+			logger.Errorf("failed to create table: %v", err.Error())
 		}
 	}
 

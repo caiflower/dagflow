@@ -287,3 +287,8 @@ func executeBranchCondition(taskName, subtaskName, nodeKey, settingsJSON string,
 func SetProvider(taskName, subTaskName string, p executor.ExecutorProvider) {
 	registerProvider(taskName, subTaskName, p)
 }
+
+// SetRollbackProvider registers a subtask rollback executor in the global registry.
+func SetRollbackProvider(taskName, subTaskName string, p executor.ExecutorProvider) {
+	registerRollbackProvider(taskName, subTaskName, p)
+}

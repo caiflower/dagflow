@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/json"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -64,8 +65,12 @@ type GRPCExecutor[I any, O any] struct {
 // NewGRPCExecutor 创建 gRPC 远程执行器
 func NewGRPCExecutor[I any, O any](endpoint, serviceName, methodName string, opts ...GRPCOption) *GRPCExecutor[I, O] {
 	cfg := grpcConfig{
-		timeout:  30 * time.Second,
-		dialOpts: []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())},
+		timeout: 30 * time.Second,
+		dialOpts: []grpc.DialOption{
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithChainUnaryInterceptor(ctotel.NewGRPCUnaryClientInterceptor()),
+			grpc.WithChainStreamInterceptor(ctotel.NewGRPCStreamClientInterceptor()),
+		},
 	}
 	for _, opt := range opts {
 		opt(&cfg)

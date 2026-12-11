@@ -1,6 +1,6 @@
 package executor
 
-import "github.com/caiflower/common-tools/web/common/json"
+import "github.com/caiflower/common-tools/pkg/json"
 
 // unmarshalJSON JSON 反序列化辅助函数
 func unmarshalJSON(data []byte, target any) error {

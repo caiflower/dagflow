@@ -205,7 +205,7 @@ func (p *stubProvider) Protocol() executor.Protocol {
 func RegisterFlowProviders(flow *model.Flow) {
 	nodes, _, err := converter.ParseFlowJSON(flow)
 	if err != nil {
-		logger.Error("RegisterFlowProviders: parse flow %s failed: %v", flow.Name, err)
+		logger.Errorf("RegisterFlowProviders: parse flow %s failed: %v", flow.Name, err)
 		return
 	}
 	for _, n := range nodes {
@@ -214,7 +214,7 @@ func RegisterFlowProviders(flow *model.Flow) {
 		}
 		provider, err := createProvider(n.Protocol, n.Config)
 		if err != nil {
-			logger.Error("RegisterFlowProviders: create provider for node %s failed: %v", n.Name, err)
+			logger.Errorf("RegisterFlowProviders: create provider for node %s failed: %v", n.Name, err)
 			continue
 		}
 		taskx.SetProvider(flow.ID, n.ID, provider)

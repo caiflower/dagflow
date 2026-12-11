@@ -96,7 +96,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 		CreatedAt: now,
 	}
 	if err := s.ExecutionRecordDAO.Insert(ctx, record); err != nil {
-		logger.Error("failed to insert execution record: %v", err)
+		logger.Errorf("failed to insert execution record: %v", err)
 		// 不阻塞返回，记录已提交到 taskx
 	}
 
@@ -112,7 +112,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 		TaskID:    task.GetID(),
 	}
 
-	logger.Info("execution %s submitted, taskID=%s, flow=%s", execID, task.GetID(), flow.Name)
+	logger.Infof("execution %s submitted, taskID=%s, flow=%s", execID, task.GetID(), flow.Name)
 	return exec, nil
 }
 
@@ -124,7 +124,7 @@ func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execu
 		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
 	}
 	if record == nil || record.FlowID == "" {
-		return nil, fmt.Errorf("execution %s not found", execID)
+		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), nil)
 	}
 
 	// 2. 查询 Flow 定义（获取节点类型和协议信息）
@@ -171,7 +171,7 @@ func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execu
 func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize int, flowID string) ([]*Execution, int, error) {
 	records, total, err := s.ExecutionRecordDAO.List(ctx, page, pageSize, flowID)
 	if err != nil {
-		logger.Error("failed to list execution records: %v", err)
+		logger.Errorf("failed to list execution records: %v", err)
 		return nil, 0, err
 	}
 	if len(records) == 0 {
@@ -376,7 +376,7 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 		return 0, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
 	}
 	if record == nil || record.TaskID == "" {
-		return 0, fmt.Errorf("execution %s not found or has no task ID", execID)
+		return 0, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found or has no task ID", execID), nil)
 	}
 
 	// 2. 调用 taskx.RetryTask
@@ -385,7 +385,7 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 		return 0, e.NewApiError(e.InvalidArgument, err.Error(), err)
 	}
 
-	logger.Info("execution %s retry initiated, taskID=%s, reset %d subtasks", execID, record.TaskID, count)
+	logger.Infof("execution %s retry initiated, taskID=%s, reset %d subtasks", execID, record.TaskID, count)
 	return count, nil
 }
 

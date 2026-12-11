@@ -2,6 +2,7 @@ package node_registry
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -276,4 +277,76 @@ func TestListNodesEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, listResp.Items)
 	assert.Equal(t, int32(0), listResp.Total)
+}
+
+// TestListNodesScansAllPages verifies ListNodes iterates SCAN until cursor reaches 0.
+func TestListNodesScansAllPages(t *testing.T) {
+	reg, _, _ := setupRegistry(t)
+	ctx := context.Background()
+
+	const totalNodes = 125
+	for i := 0; i < totalNodes; i++ {
+		_, err := reg.Register(ctx, &pb.RegisterRequest{
+			NodeId:    fmt.Sprintf("node-%03d", i),
+			Address:   fmt.Sprintf("localhost:%d", 60000+i),
+			Functions: []string{"funcA"},
+		})
+		require.NoError(t, err)
+	}
+
+	listResp, err := reg.ListNodes(ctx, &pb.ListNodesRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, int32(totalNodes), listResp.Total)
+	assert.Len(t, listResp.Items, totalNodes)
+}
+
+// TestGetNodesForFuncCleansStaleIndex verifies expired node IDs are removed from the function index.
+func TestGetNodesForFuncCleansStaleIndex(t *testing.T) {
+	reg, mr, clock := setupRegistry(t)
+	ctx := context.Background()
+
+	_, err := reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:    "expired-node",
+		Address:   "localhost:50052",
+		Functions: []string{"funcA"},
+	})
+	require.NoError(t, err)
+
+	advanceTime(mr, clock, 6*time.Minute)
+
+	nodes, err := reg.GetNodesForFunc(ctx, "funcA")
+	require.NoError(t, err)
+	assert.Empty(t, nodes)
+
+	assert.False(t, mr.Exists(keyPrefixFunc+"funcA"))
+}
+
+// TestReregisterRemovesStaleFuncIndex verifies re-registering with fewer functions cleans old func indexes.
+func TestReregisterRemovesStaleFuncIndex(t *testing.T) {
+	reg, mr, _ := setupRegistry(t)
+	ctx := context.Background()
+
+	_, err := reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:    "node-1",
+		Address:   "localhost:50052",
+		Functions: []string{"funcA", "funcB"},
+	})
+	require.NoError(t, err)
+
+	_, err = reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:    "node-1",
+		Address:   "localhost:50052",
+		Functions: []string{"funcA"},
+	})
+	require.NoError(t, err)
+
+	nodesA, err := reg.GetNodesForFunc(ctx, "funcA")
+	require.NoError(t, err)
+	require.Len(t, nodesA, 1)
+	assert.Equal(t, "node-1", nodesA[0].NodeID)
+
+	nodesB, err := reg.GetNodesForFunc(ctx, "funcB")
+	require.NoError(t, err)
+	assert.Empty(t, nodesB)
+	assert.False(t, mr.Exists(keyPrefixFunc+"funcB"))
 }

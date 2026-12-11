@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -105,24 +104,37 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 	if req.Description != "" {
 		existing.Description = req.Description
 	}
-	if req.Nodes != nil {
-		if err := converter.ValidateFlow(req.Nodes, req.Edges); err != nil {
+	if req.Nodes != nil || req.Edges != nil {
+		existingNodes, existingEdges, err := converter.ParseFlowJSON(existing)
+		if err != nil && (req.Nodes == nil || req.Edges == nil) {
 			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
 		}
-		existing.NodesJSON = converter.NodesToJSON(req.Nodes)
-	}
-	if req.Edges != nil {
-		existing.EdgesJSON = converter.EdgesToJSON(req.Edges)
+		nodes := existingNodes
+		if req.Nodes != nil {
+			nodes = req.Nodes
+		}
+		edges := existingEdges
+		if req.Edges != nil {
+			edges = req.Edges
+		}
+		if err := converter.ValidateFlow(nodes, edges); err != nil {
+			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
+		}
+		if req.Nodes != nil {
+			existing.NodesJSON = converter.NodesToJSON(req.Nodes)
+		}
+		if req.Edges != nil {
+			existing.EdgesJSON = converter.EdgesToJSON(req.Edges)
+		}
 	}
 	existing.Version++
 	existing.UpdateTime = basic.NewFromTime(time.Now())
 
-	// Clear old providers and re-register
-	taskx.ClearProviders(existing.Name)
-	RegisterFlowProviders(existing)
 	if err := s.FlowDAO.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("update flow: %w", err)
 	}
+	taskx.ClearProviders(existing.ID)
+	RegisterFlowProviders(existing)
 	return existing, nil
 }
 
@@ -132,8 +144,11 @@ func (s *FlowService) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", id), err)
 	}
-	taskx.ClearProviders(flow.Name)
-	return s.FlowDAO.Delete(ctx, id)
+	if err := s.FlowDAO.Delete(ctx, id); err != nil {
+		return err
+	}
+	taskx.ClearProviders(flow.ID)
+	return nil
 }
 
 // ValidateReq 校验 Flow 请求
@@ -155,6 +170,3 @@ func (s *FlowService) Validate(ctx context.Context, req *ValidateReq) (interface
 func Init() {
 	bean.AddBean(&FlowService{})
 }
-
-// Ensure json import is used
-var _ = json.Marshal

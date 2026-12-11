@@ -19,7 +19,9 @@ package api
 import (
 	"context"
 
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/web"
+	"github.com/caiflower/common-tools/web/app"
 
 	pb "github.com/caiflower/dagflow/internal/proto"
 	remote_executor "github.com/caiflower/dagflow/proto/remote_executor"
@@ -28,8 +30,8 @@ import (
 // RegisterRoutes 注册所有 API 路由（统一 gRPC handler 方式）
 func RegisterRoutes(engine *web.Engine) {
 	engine.Use(corsMiddleware)
+	engine.Use(ctotel.NewWebMiddleware())
 	engine.Use(requestLogMiddleware)
-	//engine.Use(recoveryMiddleware)
 
 	v1 := engine.Group("/api/v1")
 
@@ -60,6 +62,6 @@ func RegisterRoutes(engine *web.Engine) {
 }
 
 // healthCheck 健康检查
-func healthCheck(ctx context.Context) (interface{}, error) {
-	return map[string]string{"status": "ok", "service": "dagflow"}, nil
+func healthCheck(ctx context.Context, reqCtx *app.RequestContext) {
+	reqCtx.JSON(200, map[string]string{"status": "ok", "service": "dagflow"})
 }

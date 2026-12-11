@@ -532,11 +532,16 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		// A failed subtask with a rollback executor that hasn't completed rollback yet
 		// means we must proceed to the rollback section instead of finishing.
 		hasFailed := false
-		rollbackNeeded := false
 		for _, subtask := range subtaskMap {
 			if subtask.GetState() == string(types.TaskFailed) {
 				hasFailed = true
-				if subtask.hasRollbackExecutor() && !subtask.isRollbackFinished() {
+				break
+			}
+		}
+		rollbackNeeded := false
+		if hasFailed {
+			for _, id := range task.GetRollbackableSubtasks() {
+				if st := subtaskMap[id]; st != nil && st.hasRollbackExecutor() && !st.isRollbackFinished() {
 					rollbackNeeded = true
 					break
 				}

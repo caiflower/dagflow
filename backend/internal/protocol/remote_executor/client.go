@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -35,6 +36,8 @@ func (p *ConnPool) GetConn(address string) (*grpc.ClientConn, error) {
 
 	conn, err := grpc.NewClient(address,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithChainUnaryInterceptor(ctotel.NewGRPCUnaryClientInterceptor()),
+		grpc.WithChainStreamInterceptor(ctotel.NewGRPCStreamClientInterceptor()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", address, err)
@@ -57,6 +60,11 @@ func (p *ConnPool) Release(address string) {
 		entry.conn.Close()
 		delete(p.conns, address)
 	}
+}
+
+// Order returns the graceful shutdown order (after TaskxDaemon, before DB/Redis).
+func (p *ConnPool) Order() int {
+	return 500
 }
 
 func (p *ConnPool) Close() {

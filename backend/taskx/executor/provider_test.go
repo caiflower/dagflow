@@ -3,7 +3,7 @@ package executor
 import (
 	"context"
 	"fmt"
-	"github.com/caiflower/common-tools/web/common/json"
+	"github.com/caiflower/common-tools/pkg/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -690,7 +690,7 @@ func TestGRPCExecutor_Protocol(t *testing.T) {
 func TestGRPCOptions_Defaults(t *testing.T) {
 	exec := NewGRPCExecutor[simpleInput, simpleOutput]("localhost:50051", "TestService", "TestMethod")
 	assert.Equal(t, 30*time.Second, exec.timeout)
-	assert.Equal(t, 1, len(exec.dialOpts)) // 默认有 TransportCredentials
+	assert.Equal(t, 3, len(exec.dialOpts)) // Default TransportCredentials + unary/stream otel interceptors
 }
 
 func TestGRPCOptions_CustomTimeout(t *testing.T) {
@@ -704,8 +704,8 @@ func TestGRPCOptions_CustomDialOptions(t *testing.T) {
 	exec := NewGRPCExecutor[simpleInput, simpleOutput]("localhost:50051", "TestService", "TestMethod",
 		WithGRPCDialOptions(grpc.WithTransportCredentials(insecure.NewCredentials())),
 	)
-	// 默认1个 + 自定义1个
-	assert.Equal(t, 2, len(exec.dialOpts))
+	// 3 default dial options + 1 custom dial option
+	assert.Equal(t, 4, len(exec.dialOpts))
 }
 
 func TestGRPCExecutor_UnmarshalInputFailed(t *testing.T) {

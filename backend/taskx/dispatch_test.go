@@ -30,7 +30,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/caiflower/common-tools/web/common/json"
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
@@ -92,30 +92,30 @@ func commonCluster(t *testing.T) (cluster1, cluster2, cluster3 *cluster.Cluster)
 	c1.Nodes = append(c1.Nodes,
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost1",
 			Port: port1,
 		},
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost2",
 			Port: port2,
 		}, &struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost3",
 			Port: port3,
 		})
@@ -123,30 +123,30 @@ func commonCluster(t *testing.T) (cluster1, cluster2, cluster3 *cluster.Cluster)
 	c2.Nodes = append(c2.Nodes,
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost1",
 			Port: port1,
 		},
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost2",
 			Port: port2,
 		}, &struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost3",
 			Port: port3,
 		})
@@ -154,48 +154,48 @@ func commonCluster(t *testing.T) (cluster1, cluster2, cluster3 *cluster.Cluster)
 	c3.Nodes = append(c3.Nodes,
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost1",
 			Port: port1,
 		},
 		&struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost2",
 			Port: port2,
 		}, &struct {
 			Name  string
-			Ip    string
+			IP    string
 			Port  int
 			Local bool
 		}{
-			Ip:   "127.0.0.1",
+			IP:   "127.0.0.1",
 			Name: "localhost3",
 			Port: port3,
 		})
 
 	c1.Nodes[0].Local = true
-	cluster1, err := cluster.NewClusterWithArgs(c1, logger.NewLogger(&logger.Config{}))
+	cluster1, err := cluster.NewClusterWithArgs(c1, cluster.WithLogger(logger.NewLogger(&logger.Config{})))
 	if err != nil {
 		panic(err)
 	}
 
 	c2.Nodes[1].Local = true
-	cluster2, err = cluster.NewClusterWithArgs(c2, logger.NewLogger(&logger.Config{}))
+	cluster2, err = cluster.NewClusterWithArgs(c2, cluster.WithLogger(logger.NewLogger(&logger.Config{})))
 	if err != nil {
 		panic(err)
 	}
 
 	c3.Nodes[2].Local = true
-	cluster3, err = cluster.NewClusterWithArgs(c3, logger.NewLogger(&logger.Config{}))
+	cluster3, err = cluster.NewClusterWithArgs(c3, cluster.WithLogger(logger.NewLogger(&logger.Config{})))
 	if err != nil {
 		panic(err)
 	}

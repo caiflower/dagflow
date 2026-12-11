@@ -7,6 +7,7 @@ import (
 	"github.com/caiflower/common-tools/cluster"
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/global"
+	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/bean"
 	"github.com/caiflower/common-tools/pkg/crontab"
 	"github.com/caiflower/common-tools/pkg/logger"
@@ -31,6 +32,9 @@ type TaskxDaemon struct {
 
 func (d *TaskxDaemon) Name() string { return "TaskxDaemon" }
 
+// Order returns the graceful shutdown order (after HTTP/gRPC servers, before downstream pools and storage).
+func (d *TaskxDaemon) Order() int { return 100 }
+
 func (d *TaskxDaemon) Start() error {
 	tracker := cluster.NewDefaultJobTracker(5, taskx.SingletonTaskDispatcher)
 	if err := d.Cluster.AddJobTracker(tracker); err != nil {
@@ -52,17 +56,31 @@ func (d *TaskxDaemon) Start() error {
 
 func (d *TaskxDaemon) Close() {
 	logger.Info("TaskxDaemon shutting down...")
+	if d.ProviderSync != nil {
+		d.ProviderSync.Stop()
+	}
 	taskx.StopReceiver()
+	if d.Cluster != nil {
+		d.Cluster.Close()
+	}
 	logger.Info("TaskxDaemon stopped")
-	d.Cluster.Close()
-	d.ProviderSync.Stop()
 }
 
 func RegisterTaskxDaemons(dbClient *dbv1.Client) {
 	clusterCfg := constants.DefaultConfig.ClusterConfig
-	c, err := cluster.NewClusterWithArgs(clusterCfg, logger.NewLogger(&logger.Config{}))
+	skipClusterNoise := ctotel.WithGRPCSkipMethods(
+		"/cluster.ClusterService/Ping",
+		"/cluster.ClusterService/Heartbeat",
+	)
+	c, err := cluster.NewClusterWithArgs(
+		clusterCfg,
+		cluster.WithServerUnaryInterceptors(ctotel.NewGRPCUnaryServerInterceptor(skipClusterNoise)),
+		cluster.WithServerStreamInterceptors(ctotel.NewGRPCStreamServerInterceptor(skipClusterNoise)),
+		cluster.WithClientUnaryInterceptors(ctotel.NewGRPCUnaryClientInterceptor(skipClusterNoise)),
+		cluster.WithClientStreamInterceptors(ctotel.NewGRPCStreamClientInterceptor(skipClusterNoise)),
+	)
 	if err != nil {
-		logger.Error("InitTaskx: failed to create cluster: %v", err)
+		logger.Errorf("InitTaskx: failed to create cluster: %v", err)
 		panic("failed to create cluster: " + err.Error())
 	}
 
@@ -96,12 +114,12 @@ func InitFlowProviders() {
 
 	flows, _, err := flowDAO.List(context.Background(), &model.FlowFilter{DisablePage: true})
 	if err != nil {
-		logger.Error("InitFlowProviders: list flows failed: %v", err)
+		logger.Errorf("InitFlowProviders: list flows failed: %v", err)
 		return
 	}
 
 	for i := range flows {
 		service.RegisterFlowProviders(&flows[i])
 	}
-	logger.Info("InitFlowProviders: registered providers for %d flows", len(flows))
+	logger.Infof("InitFlowProviders: registered providers for %d flows", len(flows))
 }

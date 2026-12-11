@@ -132,7 +132,7 @@ function ExecutionDetail({ exec }: { exec: Execution }) {
 }
 
 export default function ExecutionPage() {
-  const { executions, currentExec, runFlow, loadExecutions, pollExecution, total } = useExecutionStore();
+  const { executions, currentExec, runFlow, loadExecutions, pollExecution, stopAllPolling, total } = useExecutionStore();
   const { flows, loadFlows } = useFlowStore();
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -201,14 +201,13 @@ export default function ExecutionPage() {
 
   useEffect(() => { loadExecutions(page, pageSize, filterFlowId || undefined); }, [loadExecutions, page, filterFlowId]);
   useEffect(() => { loadFlows(); }, [loadFlows]);
+  useEffect(() => () => { stopAllPolling(); }, [stopAllPolling]);
 
   useEffect(() => {
-    if (!selectedFlowId) {
-      setFlowNodes([]);
-      setNodeInputs({});
-      return;
-    }
+    if (!selectedFlowId) return;
+    let cancelled = false;
     flowApi.get(selectedFlowId).then((flow) => {
+      if (cancelled) return;
       try {
         const nodes: FlowNode[] = JSON.parse(flow.nodes_json || '[]');
         setFlowNodes(nodes.filter((n) => n.type === 'task' || n.type === 'branch'));
@@ -217,10 +216,14 @@ export default function ExecutionPage() {
       }
       setNodeInputs({});
     }).catch((e) => {
+      if (cancelled) return;
       const msg = e instanceof ApiError ? e.message : 'Failed to load flow';
       toast.error(msg);
       setFlowNodes([]);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedFlowId]);
 
   const handleRun = async () => {
@@ -263,12 +266,8 @@ export default function ExecutionPage() {
     }
   };
 
-  // 当 currentExec 更新时，如果正在查看它，同步更新
-  useEffect(() => {
-    if (expandedExecId && currentExec && currentExec.id === expandedExecId) {
-      setExpandedExec(currentExec);
-    }
-  }, [currentExec, expandedExecId]);
+  const displayedExpandedExec =
+    expandedExecId && currentExec && currentExec.id === expandedExecId ? currentExec : expandedExec;
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-8">
@@ -291,7 +290,14 @@ export default function ExecutionPage() {
           <Play size={15} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
           <select
             value={selectedFlowId || ''}
-            onChange={(e) => setSelectedFlowId(e.target.value ? e.target.value : null)}
+            onChange={(e) => {
+              const nextId = e.target.value || null;
+              setSelectedFlowId(nextId);
+              if (!nextId) {
+                setFlowNodes([]);
+                setNodeInputs({});
+              }
+            }}
             className="px-3 py-2 text-sm rounded-[var(--radius-md)] border outline-none transition-all min-w-[180px]"
             style={{
               background: 'var(--bg-input)',
@@ -465,10 +471,10 @@ export default function ExecutionPage() {
             {/* Expanded detail */}
             {expandedExecId === exec.id && (
               <div className="mt-2 ml-4">
-                {loadingDetail && !expandedExec ? (
+                {loadingDetail && !displayedExpandedExec ? (
                   <div className="text-center py-4 text-sm" style={{ color: 'var(--text-muted)' }}>加载中...</div>
-                ) : expandedExec ? (
-                  <ExecutionDetail exec={expandedExec} />
+                ) : displayedExpandedExec ? (
+                  <ExecutionDetail exec={displayedExpandedExec} />
                 ) : null}
               </div>
             )}

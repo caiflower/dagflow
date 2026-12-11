@@ -1,6 +1,3 @@
-/**
- * 基础节点组件 — 所有自定义节点的共享 UI 框架
- */
 import { memo, useState, type ReactNode } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { getNodeStateColor } from '../../../utils/stateColor';
@@ -18,122 +15,128 @@ export interface BaseNodeData extends Record<string, unknown> {
 
 interface BaseNodeProps {
   data: BaseNodeData;
-  /** 顶部装饰色（节点类型色） */
-  accentColor?: string;
-  /** 节点图标 (React element from Lucide) */
+  /** Solid color used for border hover, handle dot, and icon shadow */
+  accentColor: string;
+  /** CSS background (solid or linear-gradient) for the solid icon tile */
+  iconBg: string;
+  /** Subtle muted subtitle / tag shown alongside or under the title */
+  subtitle?: string;
+  /** Compact mode for Start/End entry/exit nodes */
+  compact?: boolean;
   icon?: ReactNode;
-  /** 额外内容（展开区域） */
   extra?: ReactNode;
 }
 
-function BaseNode({ data, accentColor, icon, extra }: BaseNodeProps) {
+function BaseNode({
+  data,
+  accentColor,
+  iconBg,
+  subtitle,
+  compact = false,
+  icon,
+  extra,
+}: BaseNodeProps) {
   const state = data.state || 'pending';
   const stateColor = getNodeStateColor(state);
   const isSelected = data.selected === true;
   const [isHovered, setIsHovered] = useState(false);
 
   const isRunning = state === 'running';
-
-  // Extract glow color from shadow string (e.g., '0 0 8px #40a0ff80' → '#40a0ff80')
   const glowColor = stateColor.glow !== 'none' ? stateColor.glow.split(' ').pop() : undefined;
+
+  const borderColor = isSelected
+    ? 'var(--node-selected-border)'
+    : isHovered
+      ? `color-mix(in srgb, ${accentColor} 55%, var(--node-border))`
+      : 'var(--node-border)';
+
+  const boxShadow = isSelected
+    ? '0 0 0 2.5px color-mix(in srgb, var(--node-selected-border) 20%, transparent), 0 8px 20px rgba(15, 23, 42, 0.08)'
+    : isRunning
+      ? undefined
+      : isHovered
+        ? '0 8px 22px rgba(15, 23, 42, 0.09)'
+        : stateColor.glow !== 'none'
+          ? stateColor.glow
+          : '0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03)';
+
+  const handleStyle: React.CSSProperties = {
+    background: isSelected ? 'var(--node-selected-border)' : accentColor,
+    borderColor: 'var(--node-bg)',
+    ...(accentColor ? ({ '--handle-accent': accentColor } as React.CSSProperties) : {}),
+  };
 
   return (
     <div
-      className={`relative min-w-[160px] rounded-[var(--radius-lg)] overflow-hidden cursor-pointer ${isRunning ? 'animate-pulse-glow' : ''}`}
+      className={`relative rounded-2xl cursor-pointer select-none ${compact ? 'min-w-[152px] px-3 py-2.5' : 'w-[228px] p-3'} ${isRunning ? 'animate-pulse-glow' : ''}`}
       style={{
         background: 'var(--node-bg)',
-        border: `1.5px solid ${isSelected ? 'var(--node-selected-border)' : 'var(--node-border)'}`,
-        boxShadow: isSelected
-          ? '0 0 0 3px color-mix(in srgb, var(--node-selected-border) 25%, transparent), var(--shadow-md)'
-          : isRunning
-            ? undefined
-            : isHovered
-              ? 'var(--shadow-lg)'
-              : stateColor.glow !== 'none'
-                ? stateColor.glow
-                : 'var(--shadow-sm)',
-        transition: 'transform 200ms ease, box-shadow 200ms ease',
-        transform: isHovered ? 'scale(1.02)' : 'scale(1)',
+        border: `1px solid ${borderColor}`,
+        boxShadow,
+        transition: 'border-color 150ms ease, box-shadow 150ms ease',
         ...(isRunning && glowColor ? ({ '--glow-color': glowColor } as React.CSSProperties) : {}),
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* In Handle */}
       {data.nodeType !== 'start' && (
         <Handle
           type="target"
           position={Position.Top}
-          className="!w-3 !h-3 !border-2 !transition-transform !duration-200 hover:!scale-150 dag-handle"
-          style={{
-            background: 'var(--node-bg)',
-            borderColor: accentColor || 'var(--border-default)',
-            ...(accentColor ? ({ '--handle-accent': accentColor } as React.CSSProperties) : {}),
-          }}
+          className="!w-2.5 !h-2.5 !border-2 !transition-transform !duration-150 hover:!scale-125 dag-handle"
+          style={handleStyle}
         />
       )}
 
-      {/* Accent stripe */}
-      <div
-        className="h-1"
-        style={{
-          background: `linear-gradient(90deg, ${accentColor || 'var(--accent-primary)'} 0%, ${accentColor ? accentColor + '30' : 'var(--accent-subtle)'} 100%)`,
-        }}
-      />
-
-      {/* Body */}
-      <div className="px-3 py-2.5">
-        <div className="flex items-center gap-2.5">
-          {icon && (
-            <div
-              className="p-1.5 rounded-[var(--radius-sm)] flex-shrink-0"
-              style={{ background: accentColor ? `${accentColor}20` : 'var(--accent-subtle)' }}
-            >
-              {icon}
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-              {data.label}
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              {data.protocol && (
-                <span
-                  className="text-[10px] px-1.5 py-0.5 rounded-[var(--radius-sm)] font-mono"
-                  style={{ background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}
-                >
-                  {data.protocol}
-                </span>
-              )}
-              {state !== 'pending' && (
-                <span
-                  className="text-[10px] px-1.5 py-0.5 rounded-[var(--radius-sm)] font-medium"
-                  style={{ background: stateColor.border + '20', color: stateColor.border }}
-                >
-                  {state}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-        {extra && (
-          <div className="mt-2 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-            {extra}
+      {/* Header row */}
+      <div className="flex items-center gap-2.5">
+        {icon && (
+          <div
+            className="w-7 h-7 rounded-[9px] flex items-center justify-center flex-shrink-0 text-white"
+            style={{
+              background: iconBg,
+              boxShadow: `0 2px 6px color-mix(in srgb, ${accentColor} 32%, transparent)`,
+            }}
+          >
+            {icon}
           </div>
         )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <div
+              className="text-[13px] font-semibold leading-tight tracking-[-0.01em] truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {data.label}
+            </div>
+            {state !== 'pending' && (
+              <span
+                className="w-2 h-2 rounded-full flex-shrink-0"
+                title={state}
+                style={{ background: stateColor.border }}
+              />
+            )}
+          </div>
+          {subtitle && (
+            <div
+              className="text-[11px] leading-tight mt-0.5 truncate"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {subtitle}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Out Handle */}
+      {/* Lightweight inner capsule area */}
+      {extra && <div className="mt-2.5">{extra}</div>}
+
       {data.nodeType !== 'end' && (
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!w-3 !h-3 !border-2 !transition-transform !duration-200 hover:!scale-150 dag-handle"
-          style={{
-            background: 'var(--node-bg)',
-            borderColor: accentColor || 'var(--border-default)',
-            ...(accentColor ? ({ '--handle-accent': accentColor } as React.CSSProperties) : {}),
-          }}
+          className="!w-2.5 !h-2.5 !border-2 !transition-transform !duration-150 hover:!scale-125 dag-handle"
+          style={handleStyle}
         />
       )}
     </div>

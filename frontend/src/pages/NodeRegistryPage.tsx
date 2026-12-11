@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeDetail } from '../api/client';
 import { nodeApi } from '../api/client';
 import Badge from '../components/ui/Badge';
@@ -24,22 +24,42 @@ export default function NodeRegistryPage() {
   const [initialLoad, setInitialLoad] = useState(true);
   const intervalRef = useRef<ReturnType<typeof setInterval>>(null);
 
-  const fetchNodes = async () => {
+  const fetchNodes = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await nodeApi.list();
       setNodes(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch nodes');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch nodes');
     } finally {
       setLoading(false);
       setInitialLoad(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchNodes();
+    let cancelled = false;
+    nodeApi.list()
+      .then((data) => {
+        if (!cancelled) {
+          setNodes(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to fetch nodes');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setInitialLoad(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -49,7 +69,7 @@ export default function NodeRegistryPage() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [autoRefresh, refreshInterval]);
+  }, [autoRefresh, refreshInterval, fetchNodes]);
 
   const filtered = useMemo(() => {
     if (!search) return nodes;

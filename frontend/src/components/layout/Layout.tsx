@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { LayoutList, Play, Plug, Sun, Moon, Workflow, Server } from 'lucide-react';
-import { useTheme } from '../ThemeProvider';
+import { useTheme } from '../themeContext';
 
 const NAV_ITEMS = [
   { path: '/flows', label: 'Flows', icon: LayoutList },

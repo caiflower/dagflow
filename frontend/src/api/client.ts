@@ -17,6 +17,22 @@ const api = axios.create({
   timeout: 30000,
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (err: unknown) => {
+    if (axios.isAxiosError(err)) {
+      const apiErr = err.response?.data?.error;
+      if (apiErr && typeof apiErr.message === 'string') {
+        return Promise.reject(new ApiError(apiErr.code ?? err.response?.status ?? 500, apiErr.message, apiErr.type ?? 'ApiError'));
+      }
+      if (err.response) {
+        return Promise.reject(new ApiError(err.response.status, err.message, 'HttpError'));
+      }
+    }
+    return Promise.reject(err);
+  },
+);
+
 /** 解包 GRPC 响应: {requestID, data: <payload>} → payload */
 function unwrap<T>(r: { data: { data?: T; error?: { code: number; message: string; type: string } } }): T {
   if (r.data.error) {
@@ -104,18 +120,9 @@ export interface NodeDetail {
 // Node Registry API
 export const nodeApi = {
   list: () =>
-    api.get('/nodes').then(r => {
-      const data = r.data;
-      // Handle both unwrapped and wrapped responses
-      if (data.data) return (data.data as { items: NodeDetail[]; total: number }).items || [];
-      return (data as { items: NodeDetail[]; total: number }).items || [];
-    }),
+    api.get('/nodes').then((r) => unwrap<{ items?: NodeDetail[]; total?: number }>(r)?.items || []),
   get: (id: string) =>
-    api.get(`/nodes/${id}`).then(r => {
-      const data = r.data;
-      if (data.data) return data.data as NodeDetail;
-      return data as NodeDetail;
-    }),
+    api.get(`/nodes/${id}`).then((r) => unwrap<{ node: NodeDetail }>(r).node),
 };
 
 export default api;

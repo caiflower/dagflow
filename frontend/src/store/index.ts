@@ -42,13 +42,16 @@ export const useFlowStore = create<FlowStore>((set) => ({
 
   createFlow: async (data) => {
     const flow = await flowApi.create(data);
-    set((s) => ({ flows: [flow, ...s.flows] }));
+    set((s) => ({ flows: [flow, ...s.flows], total: s.total + 1 }));
     return flow;
   },
 
   deleteFlow: async (id: string) => {
     await flowApi.delete(id);
-    set((s) => ({ flows: s.flows.filter((f) => f.id !== id) }));
+    set((s) => ({
+      flows: s.flows.filter((f) => f.id !== id),
+      total: Math.max(0, s.total - 1),
+    }));
   },
 
   setCurrentFlow: (flow) => set({ currentFlow: flow }),
@@ -67,13 +70,17 @@ export const useProtocolStore = create<ProtocolStore>((set) => ({
   },
 }));
 
+const activePollers = new Map<string, ReturnType<typeof setTimeout>>();
+
 interface ExecutionStore {
   executions: Execution[];
   currentExec: Execution | null;
   loading: boolean;
   total: number;
   runFlow: (flowId: string, nodeInputs?: NodeInput[]) => Promise<Execution>;
-  pollExecution: (id: string) => Promise<void>;
+  pollExecution: (id: string) => void;
+  stopPolling: (id: string) => void;
+  stopAllPolling: () => void;
   loadExecutions: (page?: number, pageSize?: number, flowId?: string) => Promise<void>;
 }
 
@@ -85,25 +92,57 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
 
   runFlow: async (flowId: string, nodeInputs?: NodeInput[]) => {
     const exec = await executionApi.run(flowId, nodeInputs);
-    set((s) => ({ executions: [exec, ...s.executions], currentExec: exec }));
-    // Start polling
+    set((s) => ({
+      executions: [exec, ...s.executions],
+      currentExec: exec,
+      total: s.total + 1,
+    }));
     get().pollExecution(exec.id);
     return exec;
   },
 
-  pollExecution: async (id: string) => {
+  stopPolling: (id: string) => {
+    const timer = activePollers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      activePollers.delete(id);
+    }
+  },
+
+  stopAllPolling: () => {
+    for (const timer of activePollers.values()) {
+      clearTimeout(timer);
+    }
+    activePollers.clear();
+  },
+
+  pollExecution: (id: string) => {
+    get().stopPolling(id);
+
+    let consecutiveErrors = 0;
+    const maxConsecutiveErrors = 3;
+
     const poll = async () => {
-      const exec = await executionApi.get(id);
-      set((s) => ({
-        currentExec: exec,
-        // 同步更新列表中的对应记录
-        executions: s.executions.map((e) => (e.id === id ? exec : e)),
-      }));
-      if (exec.state === 'running' || exec.state === 'pending') {
-        setTimeout(poll, 2000);
+      activePollers.delete(id);
+      try {
+        const exec = await executionApi.get(id);
+        consecutiveErrors = 0;
+        set((s) => ({
+          currentExec: s.currentExec?.id === id ? exec : s.currentExec,
+          executions: s.executions.map((e) => (e.id === id ? exec : e)),
+        }));
+        if (exec.state === 'running' || exec.state === 'pending') {
+          activePollers.set(id, setTimeout(poll, 2000));
+        }
+      } catch {
+        consecutiveErrors += 1;
+        if (consecutiveErrors < maxConsecutiveErrors) {
+          activePollers.set(id, setTimeout(poll, 2000));
+        }
       }
     };
-    setTimeout(poll, 1000);
+
+    activePollers.set(id, setTimeout(poll, 1000));
   },
 
   loadExecutions: async (page = 1, pageSize = 20, flowId?: string) => {

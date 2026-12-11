@@ -1,7 +1,3 @@
-/**
- * 自定义边组件 — ControlEdge / DataEdge / MixedEdge
- */
-import { memo } from 'react';
 import {
   BaseEdge,
   getSmoothStepPath,
@@ -10,8 +6,7 @@ import {
 } from '@xyflow/react';
 import { getEdgeColor } from '../../../utils/stateColor';
 
-// ===== ControlEdge — 灰色实线 =====
-function ControlEdge({
+export function ControlEdge({
   id, sourceX, sourceY, targetX, targetY,
   sourcePosition, targetPosition, style,
 }: EdgeProps<Edge<{ edgeType?: string; expr?: string }>>) {
@@ -25,13 +20,12 @@ function ControlEdge({
     <BaseEdge
       id={id}
       path={edgePath}
-      style={{ ...style, stroke: colors.stroke, strokeWidth: 2 }}
+      style={{ ...style, stroke: colors.stroke, strokeWidth: 1.75, opacity: 0.72 }}
     />
   );
 }
 
-// ===== DataEdge — 黄色虚线动画 =====
-function DataEdge({
+export function DataEdge({
   id, sourceX, sourceY, targetX, targetY,
   sourcePosition, targetPosition, style,
 }: EdgeProps<Edge<{ edgeType?: string; expr?: string }>>) {
@@ -56,8 +50,7 @@ function DataEdge({
   );
 }
 
-// ===== MixedEdge — 紫色双线效果（实线 + 叠加虚线） =====
-function MixedEdge({
+export function MixedEdge({
   id, sourceX, sourceY, targetX, targetY,
   sourcePosition, targetPosition, style,
 }: EdgeProps<Edge<{ edgeType?: string; expr?: string }>>) {
@@ -88,10 +81,3 @@ function MixedEdge({
     </>
   );
 }
-
-// ===== 导出 edgeTypes 注册对象 =====
-export const edgeTypes = {
-  control: memo(ControlEdge),
-  data: memo(DataEdge),
-  mixed: memo(MixedEdge),
-};

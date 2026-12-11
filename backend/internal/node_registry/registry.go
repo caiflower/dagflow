@@ -144,17 +144,7 @@ func (r *NodeRegistry) ListNodes(ctx context.Context, _ *pb.ListNodesRequest) (*
 		if err := json.Unmarshal(data, &info); err != nil {
 			continue
 		}
-		status := "offline"
-		if now-info.LastHeartbeat < int64(heartbeatThreshold.Seconds()) {
-			status = "online"
-		}
-		items = append(items, &pb.NodeDetail{
-			NodeId:        info.NodeID,
-			Address:       info.Address,
-			Functions:     info.Functions,
-			Status:        status,
-			LastHeartbeat: info.LastHeartbeat,
-		})
+		items = append(items, toNodeDetail(info, now))
 	}
 
 	return &pb.ListNodesResponse{Items: items, Total: int32(len(items))}, nil
@@ -176,20 +166,8 @@ func (r *NodeRegistry) GetNode(ctx context.Context, req *pb.GetNodeRequest) (*pb
 		return nil, fmt.Errorf("unmarshal node info: %w", err)
 	}
 
-	now := r.timeFunc().Unix()
-	status := "offline"
-	if now-info.LastHeartbeat < int64(heartbeatThreshold.Seconds()) {
-		status = "online"
-	}
-
 	return &pb.GetNodeResponse{
-		Node: &pb.NodeDetail{
-			NodeId:        info.NodeID,
-			Address:       info.Address,
-			Functions:     info.Functions,
-			Status:        status,
-			LastHeartbeat: info.LastHeartbeat,
-		},
+		Node: toNodeDetail(info, r.timeFunc().Unix()),
 	}, nil
 }
 
@@ -219,9 +197,27 @@ func (r *NodeRegistry) GetNodesForFunc(ctx context.Context, funcName string) ([]
 			_ = r.redis.Cmd().SRem(ctx, funcKey, nodeID).Err()
 			continue
 		}
-		if now-info.LastHeartbeat < int64(heartbeatThreshold.Seconds()) {
+		if isOnline(info.LastHeartbeat, now) {
 			nodes = append(nodes, info)
 		}
 	}
 	return nodes, nil
+}
+
+func isOnline(lastHeartbeat, now int64) bool {
+	return now-lastHeartbeat < int64(heartbeatThreshold.Seconds())
+}
+
+func toNodeDetail(info NodeInfo, now int64) *pb.NodeDetail {
+	status := "offline"
+	if isOnline(info.LastHeartbeat, now) {
+		status = "online"
+	}
+	return &pb.NodeDetail{
+		NodeId:        info.NodeID,
+		Address:       info.Address,
+		Functions:     info.Functions,
+		Status:        status,
+		LastHeartbeat: info.LastHeartbeat,
+	}
 }

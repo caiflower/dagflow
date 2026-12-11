@@ -105,17 +105,9 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 		existing.Description = req.Description
 	}
 	if req.Nodes != nil || req.Edges != nil {
-		existingNodes, existingEdges, err := converter.ParseFlowJSON(existing)
-		if err != nil && (req.Nodes == nil || req.Edges == nil) {
+		nodes, edges, err := mergeFlowGraph(existing, req.Nodes, req.Edges)
+		if err != nil {
 			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
-		}
-		nodes := existingNodes
-		if req.Nodes != nil {
-			nodes = req.Nodes
-		}
-		edges := existingEdges
-		if req.Edges != nil {
-			edges = req.Edges
 		}
 		if err := converter.ValidateFlow(nodes, edges); err != nil {
 			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
@@ -169,4 +161,18 @@ func (s *FlowService) Validate(ctx context.Context, req *ValidateReq) (interface
 // Init 注册 FlowService bean
 func Init() {
 	bean.AddBean(&FlowService{})
+}
+
+func mergeFlowGraph(existing *model.Flow, newNodes []converter.FlowNode, newEdges []converter.FlowEdge) ([]converter.FlowNode, []converter.FlowEdge, error) {
+	if newNodes != nil && newEdges != nil {
+		return newNodes, newEdges, nil
+	}
+	existingNodes, existingEdges, err := converter.ParseFlowJSON(existing)
+	if err != nil {
+		return nil, nil, err
+	}
+	if newNodes != nil {
+		return newNodes, existingEdges, nil
+	}
+	return existingNodes, newEdges, nil
 }

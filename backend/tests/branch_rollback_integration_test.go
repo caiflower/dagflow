@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"sync"
 	"testing"
 	"time"
@@ -17,7 +16,6 @@ import (
 	"github.com/caiflower/dagflow/taskx/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc"
 )
 
 type branchRouterExecutorServer struct {
@@ -39,21 +37,11 @@ func TestBranchDAGExecutionEndToEnd(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	grpcServer := grpc.NewServer()
-	pb.RegisterRemoteExecutorServer(grpcServer, &branchRouterExecutorServer{selectedTarget: "branchB"})
-	go func() {
-		_ = grpcServer.Serve(lis)
-	}()
-	t.Cleanup(func() {
-		grpcServer.GracefulStop()
-		_ = lis.Close()
-	})
+	addr := startRemoteExecutorServer(t, &branchRouterExecutorServer{selectedTarget: "branchB"})
 
-	_, err = env.nodeReg.Register(ctx, &pb.RegisterRequest{
+	_, err := env.nodeReg.Register(ctx, &pb.RegisterRequest{
 		NodeId:    "branch-worker-1",
-		Address:   lis.Addr().String(),
+		Address:   addr,
 		Functions: []string{"route.choose"},
 	})
 	require.NoError(t, err)

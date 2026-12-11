@@ -3,7 +3,6 @@ package tests
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"testing"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 	pb "github.com/caiflower/dagflow/proto/remote_executor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc"
 )
 
 type mockRemoteExecutorServer struct {
@@ -36,21 +34,11 @@ func TestRemoteFuncEndToEndWithMiniredisAndSQLite(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	grpcServer := grpc.NewServer()
-	pb.RegisterRemoteExecutorServer(grpcServer, &mockRemoteExecutorServer{})
-	go func() {
-		_ = grpcServer.Serve(lis)
-	}()
-	t.Cleanup(func() {
-		grpcServer.GracefulStop()
-		_ = lis.Close()
-	})
+	addr := startRemoteExecutorServer(t, &mockRemoteExecutorServer{})
 
 	regResp, err := env.nodeReg.Register(ctx, &pb.RegisterRequest{
 		NodeId:    "worker-node-1",
-		Address:   lis.Addr().String(),
+		Address:   addr,
 		Functions: []string{"calc.sum"},
 	})
 	require.NoError(t, err)

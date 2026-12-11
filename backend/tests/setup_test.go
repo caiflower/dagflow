@@ -23,24 +23,38 @@ import (
 	"github.com/caiflower/dagflow/internal/protocol"
 	"github.com/caiflower/dagflow/internal/protocol/remote_executor"
 	"github.com/caiflower/dagflow/internal/service"
+	remotepb "github.com/caiflower/dagflow/proto/remote_executor"
 	"github.com/caiflower/dagflow/taskx"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 )
 
 type integrationEnv struct {
-	mr           *miniredis.Miniredis
-	redisClient  v2.RedisClient
-	dbClient     *dbv1.Client
-	cluster      *cluster.Cluster
-	nodeReg      *node_registry.NodeRegistry
-	remotePool   *remote_executor.ConnPool
-	flowSvc      *service.FlowService
-	execSvc      *service.ExecutionService
-	flowGrpcSvc  *api.FlowGrpcService
-	execGrpcSvc  *api.ExecutionGrpcService
-	protoGrpcSvc *api.ProtocolGrpcService
-	tempDir      string
+	mr              *miniredis.Miniredis
+	redisClient     v2.RedisClient
+	dbClient        *dbv1.Client
+	cluster         *cluster.Cluster
+	nodeReg         *node_registry.NodeRegistry
+	remotePool      *remote_executor.ConnPool
+	flowSvc         *service.FlowService
+	execSvc         *service.ExecutionService
+	flowGrpcSvc     *api.FlowGrpcService
+	execGrpcSvc     *api.ExecutionGrpcService
+	protoGrpcSvc    *api.ProtocolGrpcService
+	tempDir         string
+	receiverStarted bool
+}
+
+var testModels = []interface{}{
+	(*model.Flow)(nil),
+	(*model.ExecutionRecord)(nil),
+	(*taskxModel.Task)(nil),
+	(*taskxModel.Subtask)(nil),
+	(*taskxModel.TaskEdge)(nil),
+	(*taskxModel.TaskBak)(nil),
+	(*taskxModel.SubtaskBak)(nil),
+	(*taskxModel.TaskEdgeArchive)(nil),
 }
 
 var env *integrationEnv
@@ -60,30 +74,34 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func setupIntegrationEnv() (*integrationEnv, error) {
-	tempDir, err := os.MkdirTemp("", "dagflow-integration-*")
+func setupIntegrationEnv() (res *integrationEnv, err error) {
+	e := &integrationEnv{}
+	defer func() {
+		if err != nil {
+			e.close()
+		}
+	}()
+
+	e.tempDir, err = os.MkdirTemp("", "dagflow-integration-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
 
-	mr, err := miniredis.Run()
+	e.mr, err = miniredis.Run()
 	if err != nil {
-		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("start miniredis: %w", err)
 	}
 
-	redisClient, err := v2.NewRedisClient(v2.Config{
+	e.redisClient, err = v2.NewRedisClient(v2.Config{
 		Name:  "dagflow-test",
-		Addrs: []string{mr.Addr()},
+		Addrs: []string{e.mr.Addr()},
 	})
 	if err != nil {
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("create redis client: %w", err)
 	}
 
-	dbPath := filepath.Join(tempDir, "dagflow_test.db")
-	dbClient, err := dbv1.NewDBClient(dbv1.Config{
+	dbPath := filepath.Join(e.tempDir, "dagflow_test.db")
+	e.dbClient, err = dbv1.NewDBClient(dbv1.Config{
 		Name:    "dagflow",
 		Dialect: "sqlite",
 		Url:     fmt.Sprintf("file:%s?cache=shared&_fk=1&mode=rwc&_journal_mode=WAL", dbPath),
@@ -91,21 +109,14 @@ func setupIntegrationEnv() (*integrationEnv, error) {
 		MaxIdle: 1,
 	})
 	if err != nil {
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("create sqlite client: %w", err)
 	}
 
-	if err := createSchema(context.Background(), dbClient); err != nil {
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
+	if err = createSchema(context.Background(), e.dbClient); err != nil {
 		return nil, err
 	}
 
-	bean.SetBeanOverwrite("dagflow", dbClient)
+	bean.SetBeanOverwrite("dagflow", e.dbClient)
 
 	protoReg := protocol.NewRegistry()
 	protocol.RegisterBuiltinProtocols(protoReg)
@@ -116,20 +127,15 @@ func setupIntegrationEnv() (*integrationEnv, error) {
 	service.Init()
 	service.InitExec()
 
-	remotePool := remote_executor.NewConnPool()
-	service.SetRemoteExecutorPool(remotePool)
+	e.remotePool = remote_executor.NewConnPool()
+	service.SetRemoteExecutorPool(e.remotePool)
 
-	nodeReg := node_registry.NewNodeRegistry(redisClient)
-	service.SetNodeRegistry(nodeReg)
-	bean.AddBean(nodeReg)
+	e.nodeReg = node_registry.NewNodeRegistry(e.redisClient)
+	service.SetNodeRegistry(e.nodeReg)
+	bean.AddBean(e.nodeReg)
 
 	port, err := allocFreePort()
 	if err != nil {
-		remotePool.Close()
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
 		return nil, err
 	}
 
@@ -153,16 +159,11 @@ func setupIntegrationEnv() (*integrationEnv, error) {
 	bean.SetBeanOverwrite("default", &globalconfig.DefaultConfig{
 		ClusterConfig: clusterCfg,
 	})
-	c, err := cluster.NewClusterWithArgs(clusterCfg, cluster.WithLogger(logger.NewLogger(&logger.Config{Level: "WARN"})))
+	e.cluster, err = cluster.NewClusterWithArgs(clusterCfg, cluster.WithLogger(logger.NewLogger(&logger.Config{Level: "WARN"})))
 	if err != nil {
-		remotePool.Close()
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
 		return nil, fmt.Errorf("create cluster: %w", err)
 	}
-	bean.AddBean(c)
+	bean.AddBean(e.cluster)
 
 	taskx.InitTaskDispatcherWithDB(&taskx.Config{
 		SubtaskWorker:            8,
@@ -172,75 +173,48 @@ func setupIntegrationEnv() (*integrationEnv, error) {
 		TaskWorker:               4,
 		TaskQueueSize:            32,
 		RemoteCallTimeout:        3 * time.Second,
-	}, dbClient)
+	}, e.dbClient)
 
-	protoGrpcSvc := api.NewProtocolGrpcService()
-	bean.AddBean(protoGrpcSvc)
+	e.protoGrpcSvc = api.NewProtocolGrpcService()
+	bean.AddBean(e.protoGrpcSvc)
 
 	bean.Ioc()
 
 	tracker := cluster.NewDefaultJobTracker(1, taskx.SingletonTaskDispatcher)
-	if err := c.AddJobTracker(tracker); err != nil {
-		c.Close()
-		remotePool.Close()
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
+	if err = e.cluster.AddJobTracker(tracker); err != nil {
 		return nil, fmt.Errorf("add job tracker: %w", err)
 	}
-	if err := taskx.StartReceiver(); err != nil {
-		c.Close()
-		remotePool.Close()
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
+	if err = taskx.StartReceiver(); err != nil {
 		return nil, fmt.Errorf("start taskx receiver: %w", err)
 	}
-	if err := c.Start(); err != nil {
-		taskx.StopReceiver()
-		c.Close()
-		remotePool.Close()
-		dbClient.Close()
-		redisClient.Close()
-		mr.Close()
-		_ = os.RemoveAll(tempDir)
+	e.receiverStarted = true
+
+	if err = e.cluster.Start(); err != nil {
 		return nil, fmt.Errorf("start cluster: %w", err)
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if c.IsLeader() {
+		if e.cluster.IsLeader() {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	flowSvc := bean.GetBeanT[*service.FlowService]()
-	execSvc := bean.GetBeanT[*service.ExecutionService]()
-
-	return &integrationEnv{
-		mr:           mr,
-		redisClient:  redisClient,
-		dbClient:     dbClient,
-		cluster:      c,
-		nodeReg:      nodeReg,
-		remotePool:   remotePool,
-		flowSvc:      flowSvc,
-		execSvc:      execSvc,
-		flowGrpcSvc:  api.NewFlowGrpcService(flowSvc),
-		execGrpcSvc:  api.NewExecutionGrpcService(execSvc),
-		protoGrpcSvc: protoGrpcSvc,
-		tempDir:      tempDir,
-	}, nil
+	e.flowSvc = bean.GetBeanT[*service.FlowService]()
+	e.execSvc = bean.GetBeanT[*service.ExecutionService]()
+	e.flowGrpcSvc = api.NewFlowGrpcService(e.flowSvc)
+	e.execGrpcSvc = api.NewExecutionGrpcService(e.execSvc)
+	return e, nil
 }
 
 func (e *integrationEnv) close() {
 	if e == nil {
 		return
 	}
-	taskx.StopReceiver()
+	if e.receiverStarted {
+		taskx.StopReceiver()
+	}
 	if e.cluster != nil {
 		e.cluster.Close()
 	}
@@ -262,17 +236,7 @@ func (e *integrationEnv) close() {
 }
 
 func createSchema(ctx context.Context, client *dbv1.Client) error {
-	tables := []interface{}{
-		(*model.Flow)(nil),
-		(*model.ExecutionRecord)(nil),
-		(*taskxModel.Task)(nil),
-		(*taskxModel.Subtask)(nil),
-		(*taskxModel.TaskEdge)(nil),
-		(*taskxModel.TaskBak)(nil),
-		(*taskxModel.SubtaskBak)(nil),
-		(*taskxModel.TaskEdgeArchive)(nil),
-	}
-	for _, tbl := range tables {
+	for _, tbl := range testModels {
 		if _, err := client.DB.NewCreateTable().Model(tbl).IfNotExists().Exec(ctx); err != nil {
 			return fmt.Errorf("create table %T: %w", tbl, err)
 		}
@@ -296,17 +260,7 @@ func resetTestState(t *testing.T) {
 	env.mr.FlushAll()
 	taskx.ClearAllProviders()
 
-	models := []interface{}{
-		(*model.Flow)(nil),
-		(*model.ExecutionRecord)(nil),
-		(*taskxModel.Task)(nil),
-		(*taskxModel.Subtask)(nil),
-		(*taskxModel.TaskEdge)(nil),
-		(*taskxModel.TaskBak)(nil),
-		(*taskxModel.SubtaskBak)(nil),
-		(*taskxModel.TaskEdgeArchive)(nil),
-	}
-	for _, m := range models {
+	for _, m := range testModels {
 		_, err := env.dbClient.DB.NewDelete().Model(m).Where("1 = 1").Exec(ctx)
 		require.NoError(t, err)
 	}
@@ -327,4 +281,21 @@ func waitForExecutionTerminal(t *testing.T, execID string, timeout time.Duration
 	require.NoError(t, err)
 	t.Fatalf("execution %s did not reach terminal state within %s (last state=%s)", execID, timeout, exec.State)
 	return nil
+}
+
+func startRemoteExecutorServer(t *testing.T, srv remotepb.RemoteExecutorServer) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	grpcServer := grpc.NewServer()
+	remotepb.RegisterRemoteExecutorServer(grpcServer, srv)
+	go func() {
+		_ = grpcServer.Serve(lis)
+	}()
+	t.Cleanup(func() {
+		grpcServer.GracefulStop()
+		_ = lis.Close()
+	})
+	return lis.Addr().String()
 }

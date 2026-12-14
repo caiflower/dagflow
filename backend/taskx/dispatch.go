@@ -1189,11 +1189,13 @@ func (t *taskDispatcher) notifyOwnerHandleTaskImmediately(ctx context.Context, t
 func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, shardID int32) {
 	router := t.getRouter()
 	myName := t.Cluster.GetMyName()
-	traceID := golocalv1.GetTraceID()
-	timeout := t.remoteCallTimeout()
 
 	const maxRetries = 3
-	var lastErr error
+	var (
+		lastErr error
+		traceID string
+		timeout time.Duration
+	)
 	for i := 0; i < maxRetries; i++ {
 		if i > 0 {
 			time.Sleep(time.Duration(i) * 100 * time.Millisecond)
@@ -1220,6 +1222,10 @@ func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, 
 			continue
 		}
 
+		if timeout == 0 {
+			traceID = golocalv1.GetTraceID()
+			timeout = t.remoteCallTimeout()
+		}
 		client := proto.NewTaskXServiceClient(conn)
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		_, err = client.HandleTaskImmediately(callCtx, &proto.HandleTaskImmediatelyRequest{TaskIds: []string{taskID}, TraceId: traceID})

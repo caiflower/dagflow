@@ -393,8 +393,8 @@ func (t *taskReceiver) handleRollbackExecutorMissing(ctx context.Context, task *
 // persistSubtaskOutcome writes the result of a forward execution back to
 // the DB. The retry/failure split mirrors the previous behaviour:
 //
-//   - retryable error with retry budget left: SetRetry, leave state alone,
-//     notify leader
+//   - retryable error with retry budget left: SetRetry and leave state alone
+//     (caller notifies leader)
 //   - non-retryable error or retry budget exhausted: write Output.Err and
 //     state=TaskFailed
 //   - success: write Output.Output and state=TaskSucceeded

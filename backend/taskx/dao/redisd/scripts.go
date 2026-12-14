@@ -786,7 +786,10 @@ func (e *ScriptExecutor) ExpireTaskBundle(ctx context.Context, prefix, taskID st
 		return err
 	}
 	cmds := make([]RedisCmd, 0, 3+len(memberKeys))
-	for _, k := range append([]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey}, memberKeys...) {
+	for _, k := range [3]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey} {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"EXPIRE", k, ttlSeconds}})
+	}
+	for _, k := range memberKeys {
 		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"EXPIRE", k, ttlSeconds}})
 	}
 	return e.ExecBatch(ctx, cmds)
@@ -808,7 +811,10 @@ func (e *ScriptExecutor) PersistTaskBundle(ctx context.Context, prefix, taskID s
 		return err
 	}
 	cmds := make([]RedisCmd, 0, 3+len(memberKeys))
-	for _, k := range append([]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey}, memberKeys...) {
+	for _, k := range [3]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey} {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"PERSIST", k}})
+	}
+	for _, k := range memberKeys {
 		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"PERSIST", k}})
 	}
 	return e.ExecBatch(ctx, cmds)
@@ -831,7 +837,10 @@ func (e *ScriptExecutor) DeleteTaskBundle(ctx context.Context, prefix, taskID st
 		return err
 	}
 	cmds := make([]RedisCmd, 0, 4+len(memberKeys))
-	for _, k := range append(memberKeys, bk.taskKey, bk.subIdxKey, bk.edgeIdxKey) {
+	for _, k := range memberKeys {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"DEL", k}})
+	}
+	for _, k := range [3]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey} {
 		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"DEL", k}})
 	}
 	cmds = append(cmds, RedisCmd{Key: shardKey, Args: []interface{}{"ZREM", shardKey, taskID}})

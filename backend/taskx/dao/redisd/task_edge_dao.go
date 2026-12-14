@@ -10,8 +10,6 @@ import (
 )
 
 type taskEdgeDAO struct {
-	client  v2.RedisClient
-	store   dao.Store
 	keys    *keyBuilder
 	scripts *ScriptExecutor
 }
@@ -24,8 +22,6 @@ func NewTaskEdgeDAOWithClient(client v2.RedisClient) dao.TaskEdgeDAO {
 // NewTaskEdgeDAOWithConfig creates a Redis-backed TaskEdgeDAO with custom key config.
 func NewTaskEdgeDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.TaskEdgeDAO {
 	return &taskEdgeDAO{
-		client:  client,
-		store:   NewStore(client),
 		keys:    newKeyBuilder(keyCfg),
 		scripts: GetScriptExecutor(client),
 	}
@@ -33,7 +29,10 @@ func NewTaskEdgeDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.Task
 
 // BuildEdgeInsertCmds builds Redis commands to insert/cache edges for taskID, storing EmptySentinel when data is empty.
 func BuildEdgeInsertCmds(keyCfg *KeyConfig, taskID string, data []model.TaskEdge) ([]RedisCmd, error) {
-	kb := newKeyBuilder(keyCfg)
+	return buildEdgeInsertCmds(newKeyBuilder(keyCfg), taskID, data)
+}
+
+func buildEdgeInsertCmds(kb *keyBuilder, taskID string, data []model.TaskEdge) ([]RedisCmd, error) {
 	if len(data) == 0 {
 		if taskID == "" {
 			return nil, nil
@@ -61,18 +60,9 @@ func (d *taskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEdge) (i
 	if len(data) == 0 {
 		return 0, nil
 	}
-	cmds := make([]RedisCmd, 0, len(data)*2)
-	for i := range data {
-		e := &data[i]
-		fields, err := toHash(e)
-		if err != nil {
-			return 0, fmt.Errorf("edge BatchInsert toHash: %w", err)
-		}
-		idxKey := d.keys.edgeIndexKey(e.TaskID)
-		cmds = append(cmds,
-			HSetCmd(d.keys.edgeKey(e.ID), fields),
-			RedisCmd{Key: idxKey, Args: []interface{}{"SADD", idxKey, e.ID}},
-		)
+	cmds, err := buildEdgeInsertCmds(d.keys, "", data)
+	if err != nil {
+		return 0, fmt.Errorf("edge BatchInsert: %w", err)
 	}
 	if batch := BatchFromContext(ctx); batch != nil {
 		batch.Add(cmds...)

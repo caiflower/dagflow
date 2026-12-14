@@ -15,7 +15,6 @@ const DefaultTableNameOfSubtask = "subtask"
 
 type subtaskDAO struct {
 	client    *dbv1.Client
-	store     dao.Store
 	tableName string
 }
 
@@ -29,7 +28,7 @@ func (d *subtaskDAO) db(ctx context.Context) bun.IDB {
 }
 
 func NewSubtaskDAOWithClient(client *dbv1.Client) dao.SubtaskDAO {
-	return &subtaskDAO{client: client, store: NewStore(client), tableName: DefaultTableNameOfSubtask}
+	return &subtaskDAO{client: client, tableName: DefaultTableNameOfSubtask}
 }
 
 func NewSubtaskDAO() dao.SubtaskDAO {
@@ -40,13 +39,7 @@ func NewSubtaskDAOWithConfig(client *dbv1.Client, tableName string) dao.SubtaskD
 	if tableName == "" {
 		tableName = DefaultTableNameOfSubtask
 	}
-	return &subtaskDAO{client: client, store: NewStore(client), tableName: tableName}
-}
-
-func (d *subtaskDAO) GetStore() dao.Store { return d.store }
-
-func (d *subtaskDAO) Insert(ctx context.Context, data *model.Subtask) (int64, error) {
-	return d.client.GetRowsAffected(d.db(ctx).NewInsert().Model(data).ModelTableExpr(d.tableName).Exec(ctx))
+	return &subtaskDAO{client: client, tableName: tableName}
 }
 
 func (d *subtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask) (int64, error) {
@@ -72,12 +65,6 @@ func (d *subtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask) (int
 	return count, nil
 }
 
-func (d *subtaskDAO) QueryPage(ctx context.Context, filter *model.SubtaskFilter) (res []model.Subtask, cnt int, err error) {
-	res = make([]model.Subtask, 0)
-	cnt, err = d.client.QueryPage(ctx, &res, filter)
-	return
-}
-
 func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, error) {
 	m := new(model.Subtask)
 	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id = ?", id).Limit(1).Scan(ctx)
@@ -88,22 +75,6 @@ func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, er
 		return nil, err
 	}
 	return m, err
-}
-
-func (d *subtaskDAO) DeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewDelete().Table(d.tableName).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-func (d *subtaskDAO) SoftDeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewUpdate().Table(d.tableName).Set("status = ?", -1).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 func (d *subtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.Subtask, error) {

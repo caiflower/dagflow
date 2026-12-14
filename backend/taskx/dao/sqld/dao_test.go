@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caiflower/common-tools/db/v1"
+	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/basic"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/stretchr/testify/assert"
@@ -157,8 +157,8 @@ func TestSubtaskDAO_CustomTableName(t *testing.T) {
 	cloneTableSchema(t, client, "subtask", "subtask_custom")
 
 	dao := NewSubtaskDAOWithConfig(client, "subtask_custom")
-	bean := &model.Subtask{ID: "s-custom", TaskID: "t1", TaskName: "demo", State: "pending", Status: 1}
-	_, err := dao.(*subtaskDAO).Insert(ctx, bean)
+	bean := model.Subtask{ID: "s-custom", TaskID: "t1", TaskName: "demo", State: "pending", Status: 1}
+	_, err := dao.BatchInsert(ctx, []model.Subtask{bean})
 	assert.NoError(t, err)
 
 	got, err := dao.GetByID(ctx, "s-custom")
@@ -188,14 +188,14 @@ func TestTaskEdgeDAO_CustomTableName(t *testing.T) {
 	cloneTableSchema(t, client, "task_edge", "task_edge_custom")
 
 	dao := NewTaskEdgeDAOWithConfig(client, "task_edge_custom")
-	bean := &model.TaskEdge{
+	bean := model.TaskEdge{
 		ID:            "e1",
 		TaskID:        "t1",
 		FromSubtaskID: "a",
 		ToSubtaskID:   "b",
 		EdgeType:      "control+data",
 	}
-	_, err := dao.(*taskEdgeDAO).Insert(ctx, bean)
+	_, err := dao.BatchInsert(ctx, []model.TaskEdge{bean})
 	assert.NoError(t, err)
 
 	edges, err := dao.GetByTaskID(ctx, "t1")

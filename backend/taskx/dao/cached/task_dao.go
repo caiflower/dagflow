@@ -39,17 +39,7 @@ func (d *cachedTaskDAO) Insert(ctx context.Context, data *model.Task) (int64, er
 		logger.Warn("[cachedTaskDAO] Insert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addCmds(cmds...)
-		return rows, nil
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return rows, nil
-	}
-	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	syncCmds(ctx, d.scripts, d.coord, cmds)
 	return rows, nil
 }
 
@@ -85,16 +75,7 @@ func (d *cachedTaskDAO) GetByIDs(ctx context.Context, taskIDs []string) ([]model
 		return d.sql.GetByIDs(ctx, taskIDs)
 	}
 
-	found := make(map[string]struct{}, len(cachedTasks))
-	for _, t := range cachedTasks {
-		found[t.ID] = struct{}{}
-	}
-	var missing []string
-	for _, id := range taskIDs {
-		if _, ok := found[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
+	missing := missingIDs(taskIDs, cachedTasks, func(t model.Task) string { return t.ID })
 	if len(missing) == 0 {
 		return cachedTasks, nil
 	}
@@ -152,22 +133,11 @@ func (d *cachedTaskDAO) CASWorkerAndState(ctx context.Context, taskID string, wo
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	syncOp := func(opCtx context.Context) error {
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
 		key := redisd.TaskKey(d.keyCfg.Prefix, taskID)
 		_, err := d.scripts.HSetIfExists(opCtx, key, "worker", worker, "state", state)
 		return err
-	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addImperative(syncOp)
-		return rows, nil
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return rows, nil
-	}
-	if err := syncOp(ctx); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	})
 	return rows, nil
 }
 
@@ -179,19 +149,9 @@ func (d *cachedTaskDAO) SetState(ctx context.Context, id string, state string) (
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addImperative(func(opCtx context.Context) error {
-			return d.syncSetState(opCtx, id, state)
-		})
-		return rows, nil
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return rows, nil
-	}
-	if err := d.syncSetState(ctx, id, state); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
+		return d.syncSetState(opCtx, id, state)
+	})
 	return rows, nil
 }
 
@@ -229,8 +189,7 @@ func (d *cachedTaskDAO) backfillTask(ctx context.Context, task *model.Task) {
 	}
 	if isTerminalState(task.State) && d.cfg.TerminalTTL > 0 {
 		if ttlSec := int64(d.cfg.TerminalTTL.Seconds()); ttlSec > 0 {
-			taskKey := redisd.TaskKey(d.keyCfg.Prefix, task.ID)
-			cmds = append(cmds, redisd.RedisCmd{Key: taskKey, Args: []interface{}{"EXPIRE", taskKey, ttlSec}})
+			cmds = append(cmds, expireCmd(redisd.TaskKey(d.keyCfg.Prefix, task.ID), ttlSec))
 		}
 	}
 	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {

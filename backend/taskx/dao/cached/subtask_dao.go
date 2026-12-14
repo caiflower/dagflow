@@ -32,17 +32,7 @@ func (d *cachedSubtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask
 		logger.Warn("[cachedSubtaskDAO] BatchInsert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addCmds(cmds...)
-		return rows, nil
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return rows, nil
-	}
-	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	syncCmds(ctx, d.scripts, d.coord, cmds)
 	return rows, nil
 }
 
@@ -96,16 +86,7 @@ func (d *cachedSubtaskDAO) GetByIDs(ctx context.Context, ids []string) ([]model.
 		return d.sql.GetByIDs(ctx, ids)
 	}
 
-	found := make(map[string]struct{}, len(cachedSubs))
-	for _, s := range cachedSubs {
-		found[s.ID] = struct{}{}
-	}
-	var missing []string
-	for _, id := range ids {
-		if _, ok := found[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
+	missing := missingIDs(ids, cachedSubs, func(s model.Subtask) string { return s.ID })
 	if len(missing) == 0 {
 		return cachedSubs, nil
 	}
@@ -191,22 +172,11 @@ func (d *cachedSubtaskDAO) SetRetry(ctx context.Context, id string, retry int8) 
 func (d *cachedSubtaskDAO) syncFieldsIfExists(ctx context.Context, id string, kvPairs ...interface{}) {
 	pairsCopy := make([]interface{}, len(kvPairs))
 	copy(pairsCopy, kvPairs)
-	syncOp := func(opCtx context.Context) error {
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
 		key := redisd.SubtaskKey(d.keyCfg.Prefix, id)
 		_, err := d.scripts.HSetIfExists(opCtx, key, pairsCopy...)
 		return err
-	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addImperative(syncOp)
-		return
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return
-	}
-	if err := syncOp(ctx); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	})
 }
 
 func (d *cachedSubtaskDAO) backfillSubtasks(ctx context.Context, subtasks []model.Subtask) {
@@ -226,13 +196,11 @@ func (d *cachedSubtaskDAO) backfillSubtasks(ctx context.Context, subtasks []mode
 			ttlSec = d.coord.BackfillTTLForTask(ctx, s.TaskID)
 			ttlByTask[s.TaskID] = ttlSec
 			if ttlSec > 0 {
-				idxKey := redisd.SubtaskIndexKey(d.keyCfg.Prefix, s.TaskID)
-				cmds = append(cmds, redisd.RedisCmd{Key: idxKey, Args: []interface{}{"EXPIRE", idxKey, ttlSec}})
+				cmds = append(cmds, expireCmd(redisd.SubtaskIndexKey(d.keyCfg.Prefix, s.TaskID), ttlSec))
 			}
 		}
 		if ttlSec > 0 {
-			subKey := redisd.SubtaskKey(d.keyCfg.Prefix, s.ID)
-			cmds = append(cmds, redisd.RedisCmd{Key: subKey, Args: []interface{}{"EXPIRE", subKey, ttlSec}})
+			cmds = append(cmds, expireCmd(redisd.SubtaskKey(d.keyCfg.Prefix, s.ID), ttlSec))
 		}
 	}
 	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {

@@ -221,12 +221,6 @@ func isValidJSONLiteral(s string) bool {
 	return false
 }
 
-// parseInt8 parses a string to int8, returning 0 on error.
-func parseInt8(s string) int8 {
-	n, _ := strconv.ParseInt(s, 10, 8)
-	return int8(n)
-}
-
 // parseInt parses a string to int, returning 0 on error.
 func parseInt(s string) int {
 	n, _ := strconv.Atoi(s)
@@ -237,11 +231,6 @@ func parseInt(s string) int {
 func parseInt32(s string) int32 {
 	n, _ := strconv.ParseInt(s, 10, 32)
 	return int32(n)
-}
-
-// parseBool parses a string to bool ("true" = true, else false).
-func parseBool(s string) bool {
-	return s == "true"
 }
 
 // cmd returns the redis Cmdable with key prefix support.

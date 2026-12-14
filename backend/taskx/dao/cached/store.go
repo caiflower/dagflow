@@ -47,6 +47,52 @@ func isExternalTx(ctx context.Context) bool {
 	return dao.TxFromContext(ctx) != nil && txBufferFromContext(ctx) == nil
 }
 
+func syncCmds(ctx context.Context, scripts *redisd.ScriptExecutor, coord *Coordinator, cmds []redisd.RedisCmd) {
+	if buf := txBufferFromContext(ctx); buf != nil {
+		buf.addCmds(cmds...)
+		return
+	}
+	if !coord.CanUseCache(ctx) {
+		coord.MarkDirty()
+		return
+	}
+	if err := scripts.ExecBatch(ctx, cmds); err != nil {
+		coord.MarkDegraded(err)
+	}
+}
+
+func syncOp(ctx context.Context, coord *Coordinator, op func(context.Context) error) {
+	if buf := txBufferFromContext(ctx); buf != nil {
+		buf.addImperative(op)
+		return
+	}
+	if !coord.CanUseCache(ctx) {
+		coord.MarkDirty()
+		return
+	}
+	if err := op(ctx); err != nil {
+		coord.MarkDegraded(err)
+	}
+}
+
+func expireCmd(key string, ttlSec int64) redisd.RedisCmd {
+	return redisd.RedisCmd{Key: key, Args: []interface{}{"EXPIRE", key, ttlSec}}
+}
+
+func missingIDs[T any](ids []string, items []T, idOf func(T) string) []string {
+	found := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		found[idOf(item)] = struct{}{}
+	}
+	var missing []string
+	for _, id := range ids {
+		if _, ok := found[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
 // cachedStore coordinates SQL transactions with post-commit Redis Lua flushes in strict FIFO order.
 type cachedStore struct {
 	sqlStore dao.Store

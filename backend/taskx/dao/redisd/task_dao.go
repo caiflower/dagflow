@@ -266,17 +266,13 @@ func setTaskState(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, 
 		execTimeStr = et
 	}
 
+	var zsetCmd RedisCmd
+	var zsetOp string
 	switch state {
 	case "succeeded", "failed":
 		shardKey := kb.todoShardSetKey(shardID)
-		cmds := []RedisCmd{
-			{Key: shardKey, Args: []interface{}{"ZREM", shardKey, id}},
-		}
-		if batch != nil {
-			batch.Add(cmds...)
-		} else if err := scripts.ExecBatch(ctx, cmds); err != nil {
-			return 0, fmt.Errorf("task SetState ZREM: %w", err)
-		}
+		zsetOp = "ZREM"
+		zsetCmd = RedisCmd{Key: shardKey, Args: []interface{}{"ZREM", shardKey, id}}
 	case "pending", "running":
 		var score float64
 		if execTimeStr != "" {
@@ -286,13 +282,14 @@ func setTaskState(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, 
 			}
 		}
 		shardKey := kb.todoShardSetKey(shardID)
-		cmds := []RedisCmd{
-			{Key: shardKey, Args: []interface{}{"ZADD", shardKey, strconv.FormatFloat(score, 'f', -1, 64), id}},
-		}
+		zsetOp = "ZADD"
+		zsetCmd = RedisCmd{Key: shardKey, Args: []interface{}{"ZADD", shardKey, strconv.FormatFloat(score, 'f', -1, 64), id}}
+	}
+	if len(zsetCmd.Args) > 0 {
 		if batch != nil {
-			batch.Add(cmds...)
-		} else if err := scripts.ExecBatch(ctx, cmds); err != nil {
-			return 0, fmt.Errorf("task SetState ZADD: %w", err)
+			batch.Add(zsetCmd)
+		} else if err := scripts.ExecBatch(ctx, []RedisCmd{zsetCmd}); err != nil {
+			return 0, fmt.Errorf("task SetState %s: %w", zsetOp, err)
 		}
 	}
 	return 1, nil
@@ -309,8 +306,4 @@ func taskScore(t *model.Task) float64 {
 // NowTime returns the current time formatted for last_run_time field.
 func NowTime() string {
 	return time.Now().Format("2006-01-02 15:04:05")
-}
-
-func nowTime() string {
-	return NowTime()
 }

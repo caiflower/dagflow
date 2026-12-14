@@ -54,9 +54,6 @@ type Task struct {
 	callback         DAGCallback
 	rollbackStrategy RollbackStrategy
 	customRollback   func(completed []string, failed string) []string
-
-	// Subgraph map (for subgraph nesting)
-	subGraphs map[string]*Task
 }
 
 // NewTask creates a new Task
@@ -74,7 +71,6 @@ func NewTask(taskName string) *Task {
 		subtaskMap:       make(map[string]*Subtask),
 		em:               newExecutorManager(),
 		rollbackStrategy: StrategyRollbackAll,
-		subGraphs:        make(map[string]*Task),
 	}
 }
 
@@ -230,11 +226,6 @@ func (s *Subtask) SetRetryInterval(retryInterval int32) *Subtask {
 	return s
 }
 
-// getInput returns the input (internal use)
-func (s *Subtask) getInput() string {
-	return s.subtask.Input
-}
-
 // SetInput sets the input
 func (s *Subtask) SetInput(content interface{}) *Subtask {
 	_tmp, err := tools.ToByte(content)
@@ -255,11 +246,6 @@ func (s *Subtask) SetRollbackExecutor(p executor.ExecutorProvider) *Subtask {
 // GetExecutor returns the executor
 func (s *Subtask) GetExecutor() executor.ExecutorProvider {
 	return s.provider
-}
-
-// unmarshalOutput deserializes the output (internal use)
-func (s *Subtask) unmarshalOutput(v interface{}) error {
-	return tools.DeByte([]byte(s.subtask.Output), v)
 }
 
 // IsFinished checks whether the subtask is finished
@@ -572,16 +558,6 @@ func (p *nameResolvingProvider) Protocol() executor.Protocol {
 	return p.inner.Protocol()
 }
 
-// addSubtaskGraph adds a subgraph node (internal use)
-func (t *Task) addSubtaskGraph(key string, subTask *Task) error {
-	if _, exists := t.subGraphs[key]; exists {
-		return fmt.Errorf("subtask graph key already exists: %s", key)
-	}
-	t.subGraphs[key] = subTask
-	// Add subgraph as a special node to the main graph
-	return t.dag.AddNode(key, AllPredecessor)
-}
-
 // Compile compiles the DAG
 func (t *Task) Compile() (*compiledDAG, error) {
 	compiled, err := t.dag.Compile()
@@ -764,19 +740,9 @@ func RegisterTaskExecutor(taskExecutor TaskExecutor) {
 	registerTaskExecutor(taskExecutor)
 }
 
-// getProvider returns the subtask executor (internal use; users should use Subtask.GetExecutor())
-func (t *Task) getProvider(taskName, subTaskName string) executor.ExecutorProvider {
-	return t.em.getProvider(taskName, subTaskName)
-}
-
 // getCallback returns the callback (internal use)
 func (t *Task) getCallback() DAGCallback {
 	return t.callback
-}
-
-// getRollbackStrategy returns the rollback strategy (internal use)
-func (t *Task) getRollbackStrategy() RollbackStrategy {
-	return t.rollbackStrategy
 }
 
 // GetRollbackableSubtasks returns the list of subtask IDs that need to be rolled back.
@@ -888,11 +854,6 @@ func (t *Task) LeafRollbackSubtasks() []*model.Subtask {
 	return leaves
 }
 
-// getCustomRollbackFunc returns the custom rollback function (internal use)
-func (t *Task) getCustomRollbackFunc() func(completed []string, failed string) []string {
-	return t.customRollback
-}
-
 // DAGCallback is the DAG lifecycle callback interface
 type DAGCallback interface {
 	OnSubtaskStart(ctx interface{}, key string, input any)
@@ -977,13 +938,6 @@ func (em *executorManager) registerRollbackProvider(taskName, subTaskName string
 	em.rollbackProviders[taskName+"/"+subTaskName] = p
 }
 
-func (em *executorManager) getTaskExecutor(taskName string) TaskExecutor {
-	em.mu.RLock()
-	defer em.mu.RUnlock()
-
-	return em.taskExecutors[taskName]
-}
-
 // getProvider looks up the subtask executor (instance-level)
 func (em *executorManager) getProvider(taskName, subTaskName string) executor.ExecutorProvider {
 	em.mu.RLock()
@@ -993,13 +947,6 @@ func (em *executorManager) getProvider(taskName, subTaskName string) executor.Ex
 		return providers[subTaskName]
 	}
 	return nil
-}
-
-func (em *executorManager) getRollbackProvider(taskName, subTaskName string) executor.ExecutorProvider {
-	em.mu.RLock()
-	defer em.mu.RUnlock()
-
-	return em.rollbackProviders[taskName+"/"+subTaskName]
 }
 
 // TaskData is the data passing structure during task execution

@@ -25,12 +25,7 @@ func NewBundle(
 	keyCfg *redisd.KeyConfig,
 	cacheCfg *CacheConfig,
 ) *Bundle {
-	normTables := tables
-	if normTables == nil {
-		normTables = sqld.DefaultTableConfig()
-	} else {
-		normTables = normTables.Normalize()
-	}
+	normTables := tables.Normalize()
 	sqlTask := sqld.NewTaskDAOWithConfig(sqlClient, normTables.Task)
 	sqlSubtask := sqld.NewSubtaskDAOWithConfig(sqlClient, normTables.Subtask)
 	sqlEdge := sqld.NewTaskEdgeDAOWithConfig(sqlClient, normTables.TaskEdge)
@@ -52,7 +47,6 @@ func NewBundleWithSQLDAOs(
 
 	redisTask := redisd.NewTaskDAOWithConfig(redisClient, normKeys)
 	redisSubtask := redisd.NewSubtaskDAOWithConfig(redisClient, normKeys)
-	redisEdge := redisd.NewTaskEdgeDAOWithConfig(redisClient, normKeys)
 
 	coord := NewCoordinator(redisClient, normKeys, normCache, sqlTask, sqlSubtask, sqlEdge)
 	store := newCachedStore(sqlTask.GetStore(), scripts, coord)
@@ -80,7 +74,6 @@ func NewBundleWithSQLDAOs(
 		},
 		TaskEdgeDAO: &cachedTaskEdgeDAO{
 			sql:     sqlEdge,
-			redis:   redisEdge,
 			client:  redisClient,
 			scripts: scripts,
 			keyCfg:  normKeys,

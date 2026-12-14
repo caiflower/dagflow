@@ -70,40 +70,6 @@ func (d *subtaskBakDAO) BatchInsert(ctx context.Context, data []model.SubtaskBak
 	return count, nil
 }
 
-func (d *subtaskBakDAO) GetByID(ctx context.Context, id string) (*model.SubtaskBak, error) {
-	m := new(model.SubtaskBak)
-	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id = ?", id).Limit(1).Scan(ctx)
-	if err != nil {
-		if d.client.ParseErr(err) == nil {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return m, err
-}
-
-func (d *subtaskBakDAO) QueryPage(ctx context.Context, filter *model.SubtaskBakFilter) (res []model.SubtaskBak, cnt int, err error) {
-	res = make([]model.SubtaskBak, 0)
-	cnt, err = d.client.QueryPage(ctx, &res, filter)
-	return
-}
-
-func (d *subtaskBakDAO) DeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewDelete().Table(d.tableName).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-func (d *subtaskBakDAO) SoftDeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewUpdate().Table(d.tableName).Set("status = ?", -1).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 func (d *subtaskBakDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.SubtaskBak, error) {
 	var subtasks []model.SubtaskBak
 	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id = ?", taskID).Scan(ctx, &subtasks)

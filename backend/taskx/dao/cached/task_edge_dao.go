@@ -12,7 +12,6 @@ import (
 
 type cachedTaskEdgeDAO struct {
 	sql     dao.TaskEdgeDAO
-	redis   dao.TaskEdgeDAO
 	client  v2.RedisClient
 	scripts *redisd.ScriptExecutor
 	keyCfg  *redisd.KeyConfig
@@ -32,17 +31,7 @@ func (d *cachedTaskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEd
 		logger.Warn("[cachedTaskEdgeDAO] BatchInsert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
-	if buf := txBufferFromContext(ctx); buf != nil {
-		buf.addCmds(cmds...)
-		return rows, nil
-	}
-	if !d.coord.CanUseCache(ctx) {
-		d.coord.MarkDirty()
-		return rows, nil
-	}
-	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
-		d.coord.MarkDegraded(err)
-	}
+	syncCmds(ctx, d.scripts, d.coord, cmds)
 	return rows, nil
 }
 
@@ -74,11 +63,9 @@ func (d *cachedTaskEdgeDAO) backfillEdges(ctx context.Context, taskID string, ed
 		return
 	}
 	if ttlSec := d.coord.BackfillTTLForTask(ctx, taskID); ttlSec > 0 {
-		idxKey := redisd.EdgeIndexKey(d.keyCfg.Prefix, taskID)
-		cmds = append(cmds, redisd.RedisCmd{Key: idxKey, Args: []interface{}{"EXPIRE", idxKey, ttlSec}})
+		cmds = append(cmds, expireCmd(redisd.EdgeIndexKey(d.keyCfg.Prefix, taskID), ttlSec))
 		for i := range edges {
-			edgeKey := redisd.EdgeKey(d.keyCfg.Prefix, edges[i].ID)
-			cmds = append(cmds, redisd.RedisCmd{Key: edgeKey, Args: []interface{}{"EXPIRE", edgeKey, ttlSec}})
+			cmds = append(cmds, expireCmd(redisd.EdgeKey(d.keyCfg.Prefix, edges[i].ID), ttlSec))
 		}
 	}
 	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {

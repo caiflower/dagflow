@@ -21,7 +21,6 @@ import (
 	"fmt"
 
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/caiflower/dagflow/taskx/executor"
@@ -169,10 +168,6 @@ type FieldMapping struct {
 
 // FieldPath 字段路径，用于 SetStaticValue
 type FieldPath []string
-
-func (f FieldPath) join() string {
-	return strings.Join(f, ".")
-}
 
 // Processor 处理器函数类型，用于 Pre/Post Processor
 type Processor func(ctx interface{}, data any) (any, error)

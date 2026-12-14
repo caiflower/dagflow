@@ -93,19 +93,3 @@ func (d *taskBakDAO) GetByIDs(ctx context.Context, ids []string) ([]model.TaskBa
 	}
 	return tasks, nil
 }
-
-func (d *taskBakDAO) DeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewDelete().Table(d.tableName).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-func (d *taskBakDAO) SoftDeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewUpdate().Table(d.tableName).Set("status = ?", -1).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}

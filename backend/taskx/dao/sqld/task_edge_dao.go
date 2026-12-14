@@ -13,7 +13,6 @@ const DefaultTableNameOfTaskEdge = "task_edge"
 
 type taskEdgeDAO struct {
 	client    *dbv1.Client
-	store     dao.Store
 	tableName string
 }
 
@@ -27,7 +26,7 @@ func (d *taskEdgeDAO) db(ctx context.Context) bun.IDB {
 }
 
 func NewTaskEdgeDAOWithClient(client *dbv1.Client) dao.TaskEdgeDAO {
-	return &taskEdgeDAO{client: client, store: NewStore(client), tableName: DefaultTableNameOfTaskEdge}
+	return &taskEdgeDAO{client: client, tableName: DefaultTableNameOfTaskEdge}
 }
 
 func NewTaskEdgeDAO() dao.TaskEdgeDAO {
@@ -38,13 +37,7 @@ func NewTaskEdgeDAOWithConfig(client *dbv1.Client, tableName string) dao.TaskEdg
 	if tableName == "" {
 		tableName = DefaultTableNameOfTaskEdge
 	}
-	return &taskEdgeDAO{client: client, store: NewStore(client), tableName: tableName}
-}
-
-func (d *taskEdgeDAO) GetStore() dao.Store { return d.store }
-
-func (d *taskEdgeDAO) Insert(ctx context.Context, data *model.TaskEdge) (int64, error) {
-	return d.client.GetRowsAffected(d.db(ctx).NewInsert().Model(data).ModelTableExpr(d.tableName).Exec(ctx))
+	return &taskEdgeDAO{client: client, tableName: tableName}
 }
 
 func (d *taskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEdge) (int64, error) {
@@ -70,20 +63,6 @@ func (d *taskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEdge) (i
 	return count, nil
 }
 
-func (d *taskEdgeDAO) QueryPage(ctx context.Context, filter *model.TaskEdgeFilter) (res []model.TaskEdge, cnt int, err error) {
-	res = make([]model.TaskEdge, 0)
-	cnt, err = d.client.QueryPage(ctx, &res, filter)
-	return
-}
-
-func (d *taskEdgeDAO) DeleteByID(ctx context.Context, id string) (int64, error) {
-	result, err := d.db(ctx).NewDelete().Table(d.tableName).Where("id = ?", id).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 func (d *taskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.TaskEdge, error) {
 	var edges []model.TaskEdge
 	err := d.client.GetDB().NewSelect().Model(&edges).ModelTableExpr(d.tableName).ColumnExpr("*").Where("task_id = ?", taskID).Scan(ctx, &edges)
@@ -91,12 +70,4 @@ func (d *taskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.T
 		return nil, err
 	}
 	return edges, nil
-}
-
-func (d *taskEdgeDAO) DeleteByTaskID(ctx context.Context, taskID string) (int64, error) {
-	result, err := d.db(ctx).NewDelete().Table(d.tableName).Where("task_id = ?", taskID).Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }

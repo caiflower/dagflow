@@ -266,15 +266,3 @@ func (ch *dagChannel) isSkipped() bool {
 
 	return ch.skipped
 }
-
-// getControlPredecessorStates 获取控制前驱状态
-func (ch *dagChannel) getControlPredecessorStates() map[string]dependencyState {
-	ch.mu.Lock()
-	defer ch.mu.Unlock()
-
-	result := make(map[string]dependencyState, len(ch.controlPredecessors))
-	for k, v := range ch.controlPredecessors {
-		result[k] = v
-	}
-	return result
-}

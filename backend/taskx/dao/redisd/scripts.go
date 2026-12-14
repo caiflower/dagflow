@@ -567,17 +567,7 @@ func (e *ScriptExecutor) GetByIndex(ctx context.Context, indexKey, entityPrefix,
 		if len(res) < 2 {
 			return true, nil, nil
 		}
-		rawItems, ok := res[1].([]interface{})
-		if !ok {
-			return true, nil, nil
-		}
-		out := make([]map[string]string, 0, len(rawItems))
-		for _, item := range rawItems {
-			if m := flatSliceToMap(item); len(m) > 0 {
-				out = append(out, m)
-			}
-		}
-		return true, out, nil
+		return true, parseHashList(res[1]), nil
 	}
 
 	c := e.client.Cmd()
@@ -649,17 +639,7 @@ func (e *ScriptExecutor) GetTodoByShards(ctx context.Context, shardKeys []string
 		if len(res) < 2 {
 			return true, nil, nil
 		}
-		rawItems, ok := res[1].([]interface{})
-		if !ok {
-			return true, nil, nil
-		}
-		out := make([]map[string]string, 0, len(rawItems))
-		for _, item := range rawItems {
-			if m := flatSliceToMap(item); len(m) > 0 {
-				out = append(out, m)
-			}
-		}
-		return true, out, nil
+		return true, parseHashList(res[1]), nil
 	}
 
 	c := e.client.Cmd()
@@ -736,155 +716,125 @@ func (e *ScriptExecutor) GetTodoByShards(ctx context.Context, shardKeys []string
 	return true, out, nil
 }
 
+type taskBundleKeys struct {
+	prefix     string
+	taskKey    string
+	subIdxKey  string
+	edgeIdxKey string
+	subPrefix  string
+	subSuffix  string
+	edgePrefix string
+	edgeSuffix string
+}
+
+func newTaskBundleKeys(prefix, taskID string) taskBundleKeys {
+	if prefix == "" {
+		prefix = DefaultKeyPrefix
+	}
+	return taskBundleKeys{
+		prefix:     prefix,
+		taskKey:    TaskKey(prefix, taskID),
+		subIdxKey:  SubtaskIndexKey(prefix, taskID),
+		edgeIdxKey: EdgeIndexKey(prefix, taskID),
+		subPrefix:  prefix + ":subtask:{",
+		subSuffix:  "}",
+		edgePrefix: prefix + ":edge:{",
+		edgeSuffix: "}",
+	}
+}
+
+func (e *ScriptExecutor) loadBundleMemberKeys(ctx context.Context, opName string, bk taskBundleKeys) ([]string, error) {
+	c := e.client.Cmd()
+	sids, err := c.SMembers(ctx, bk.subIdxKey).Result()
+	if err != nil && err != redis.Nil {
+		return nil, fmt.Errorf("%s SMembers subtasks: %w", opName, err)
+	}
+	eids, err := c.SMembers(ctx, bk.edgeIdxKey).Result()
+	if err != nil && err != redis.Nil {
+		return nil, fmt.Errorf("%s SMembers edges: %w", opName, err)
+	}
+	keys := make([]string, 0, len(sids)+len(eids))
+	for _, sid := range sids {
+		if sid != EmptySentinel {
+			keys = append(keys, SubtaskKey(bk.prefix, sid))
+		}
+	}
+	for _, eid := range eids {
+		if eid != EmptySentinel {
+			keys = append(keys, EdgeKey(bk.prefix, eid))
+		}
+	}
+	return keys, nil
+}
+
 // ExpireTaskBundle sets ttlSeconds on the task, its index sets, and all associated subtask and edge keys.
 func (e *ScriptExecutor) ExpireTaskBundle(ctx context.Context, prefix, taskID string, ttlSeconds int64) error {
 	if ttlSeconds <= 0 {
 		return nil
 	}
-	if prefix == "" {
-		prefix = DefaultKeyPrefix
-	}
-	taskKey := TaskKey(prefix, taskID)
-	subIdxKey := SubtaskIndexKey(prefix, taskID)
-	edgeIdxKey := EdgeIndexKey(prefix, taskID)
-	subPrefix, subSuffix := prefix+":subtask:{", "}"
-	edgePrefix, edgeSuffix := prefix+":edge:{", "}"
-
+	bk := newTaskBundleKeys(prefix, taskID)
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskExpireBundle,
-			[]string{taskKey, subIdxKey, edgeIdxKey},
-			ttlSeconds, subPrefix, subSuffix, edgePrefix, edgeSuffix,
+			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey},
+			ttlSeconds, bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
 		)
 		return err
 	}
 
-	c := e.client.Cmd()
-	sids, err := c.SMembers(ctx, subIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("ExpireTaskBundle SMembers subtasks: %w", err)
+	memberKeys, err := e.loadBundleMemberKeys(ctx, "ExpireTaskBundle", bk)
+	if err != nil {
+		return err
 	}
-	eids, err := c.SMembers(ctx, edgeIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("ExpireTaskBundle SMembers edges: %w", err)
-	}
-	cmds := make([]RedisCmd, 0, 3+len(sids)+len(eids))
-	cmds = append(cmds,
-		RedisCmd{Key: taskKey, Args: []interface{}{"EXPIRE", taskKey, ttlSeconds}},
-		RedisCmd{Key: subIdxKey, Args: []interface{}{"EXPIRE", subIdxKey, ttlSeconds}},
-		RedisCmd{Key: edgeIdxKey, Args: []interface{}{"EXPIRE", edgeIdxKey, ttlSeconds}},
-	)
-	for _, sid := range sids {
-		if sid != EmptySentinel {
-			k := SubtaskKey(prefix, sid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"EXPIRE", k, ttlSeconds}})
-		}
-	}
-	for _, eid := range eids {
-		if eid != EmptySentinel {
-			k := EdgeKey(prefix, eid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"EXPIRE", k, ttlSeconds}})
-		}
+	cmds := make([]RedisCmd, 0, 3+len(memberKeys))
+	for _, k := range append([]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey}, memberKeys...) {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"EXPIRE", k, ttlSeconds}})
 	}
 	return e.ExecBatch(ctx, cmds)
 }
 
 // PersistTaskBundle removes expiration from the task, its index sets, and all associated subtask and edge keys.
 func (e *ScriptExecutor) PersistTaskBundle(ctx context.Context, prefix, taskID string) error {
-	if prefix == "" {
-		prefix = DefaultKeyPrefix
-	}
-	taskKey := TaskKey(prefix, taskID)
-	subIdxKey := SubtaskIndexKey(prefix, taskID)
-	edgeIdxKey := EdgeIndexKey(prefix, taskID)
-	subPrefix, subSuffix := prefix+":subtask:{", "}"
-	edgePrefix, edgeSuffix := prefix+":edge:{", "}"
-
+	bk := newTaskBundleKeys(prefix, taskID)
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskPersistBundle,
-			[]string{taskKey, subIdxKey, edgeIdxKey},
-			subPrefix, subSuffix, edgePrefix, edgeSuffix,
+			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey},
+			bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
 		)
 		return err
 	}
 
-	c := e.client.Cmd()
-	sids, err := c.SMembers(ctx, subIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("PersistTaskBundle SMembers subtasks: %w", err)
+	memberKeys, err := e.loadBundleMemberKeys(ctx, "PersistTaskBundle", bk)
+	if err != nil {
+		return err
 	}
-	eids, err := c.SMembers(ctx, edgeIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("PersistTaskBundle SMembers edges: %w", err)
-	}
-	cmds := make([]RedisCmd, 0, 3+len(sids)+len(eids))
-	cmds = append(cmds,
-		RedisCmd{Key: taskKey, Args: []interface{}{"PERSIST", taskKey}},
-		RedisCmd{Key: subIdxKey, Args: []interface{}{"PERSIST", subIdxKey}},
-		RedisCmd{Key: edgeIdxKey, Args: []interface{}{"PERSIST", edgeIdxKey}},
-	)
-	for _, sid := range sids {
-		if sid != EmptySentinel {
-			k := SubtaskKey(prefix, sid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"PERSIST", k}})
-		}
-	}
-	for _, eid := range eids {
-		if eid != EmptySentinel {
-			k := EdgeKey(prefix, eid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"PERSIST", k}})
-		}
+	cmds := make([]RedisCmd, 0, 3+len(memberKeys))
+	for _, k := range append([]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey}, memberKeys...) {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"PERSIST", k}})
 	}
 	return e.ExecBatch(ctx, cmds)
 }
 
 // DeleteTaskBundle removes the task, its subtasks, edges, index sets, and todo ZSET entries.
 func (e *ScriptExecutor) DeleteTaskBundle(ctx context.Context, prefix, taskID string, shardID int32) error {
-	if prefix == "" {
-		prefix = DefaultKeyPrefix
-	}
-	taskKey := TaskKey(prefix, taskID)
-	subIdxKey := SubtaskIndexKey(prefix, taskID)
-	edgeIdxKey := EdgeIndexKey(prefix, taskID)
-	shardKey := TodoShardSetKey(prefix, shardID)
-	subPrefix, subSuffix := prefix+":subtask:{", "}"
-	edgePrefix, edgeSuffix := prefix+":edge:{", "}"
-
+	bk := newTaskBundleKeys(prefix, taskID)
+	shardKey := TodoShardSetKey(bk.prefix, shardID)
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskDeleteBundle,
-			[]string{taskKey, subIdxKey, edgeIdxKey, shardKey},
-			taskID, subPrefix, subSuffix, edgePrefix, edgeSuffix,
+			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey, shardKey},
+			taskID, bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
 		)
 		return err
 	}
 
-	c := e.client.Cmd()
-	sids, err := c.SMembers(ctx, subIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("DeleteTaskBundle SMembers subtasks: %w", err)
+	memberKeys, err := e.loadBundleMemberKeys(ctx, "DeleteTaskBundle", bk)
+	if err != nil {
+		return err
 	}
-	eids, err := c.SMembers(ctx, edgeIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("DeleteTaskBundle SMembers edges: %w", err)
+	cmds := make([]RedisCmd, 0, 4+len(memberKeys))
+	for _, k := range append(memberKeys, bk.taskKey, bk.subIdxKey, bk.edgeIdxKey) {
+		cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"DEL", k}})
 	}
-	cmds := make([]RedisCmd, 0, 4+len(sids)+len(eids))
-	for _, sid := range sids {
-		if sid != EmptySentinel {
-			k := SubtaskKey(prefix, sid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"DEL", k}})
-		}
-	}
-	for _, eid := range eids {
-		if eid != EmptySentinel {
-			k := EdgeKey(prefix, eid)
-			cmds = append(cmds, RedisCmd{Key: k, Args: []interface{}{"DEL", k}})
-		}
-	}
-	cmds = append(cmds,
-		RedisCmd{Key: taskKey, Args: []interface{}{"DEL", taskKey}},
-		RedisCmd{Key: subIdxKey, Args: []interface{}{"DEL", subIdxKey}},
-		RedisCmd{Key: edgeIdxKey, Args: []interface{}{"DEL", edgeIdxKey}},
-		RedisCmd{Key: shardKey, Args: []interface{}{"ZREM", shardKey, taskID}},
-	)
+	cmds = append(cmds, RedisCmd{Key: shardKey, Args: []interface{}{"ZREM", shardKey, taskID}})
 	return e.ExecBatch(ctx, cmds)
 }
 
@@ -899,6 +849,20 @@ func HSetCmd(key string, fields map[string]string) RedisCmd {
 		args = append(args, k, v)
 	}
 	return RedisCmd{Key: key, Args: args}
+}
+
+func parseHashList(raw interface{}) []map[string]string {
+	rawItems, ok := raw.([]interface{})
+	if !ok {
+		return nil
+	}
+	out := make([]map[string]string, 0, len(rawItems))
+	for _, item := range rawItems {
+		if m := flatSliceToMap(item); len(m) > 0 {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func flatSliceToMap(raw interface{}) map[string]string {

@@ -1396,9 +1396,6 @@ func (e *nonTypedExec) Protocol() executor.Protocol {
 func TestCompile_AssignableTypes(t *testing.T) {
 	task := NewTask("assignable-types-test")
 
-	type base struct{ Name string }
-	type extended struct{ Name string }
-
 	// 相同结构的不同类型定义在 Go 中不可赋值，这里测试可赋值场景
 	one := NewSubtask("one", executor.NewLocalExecutor(func(ctx context.Context, input map[string]any) (map[string]any, error) {
 		return input, nil

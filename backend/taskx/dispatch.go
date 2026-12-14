@@ -211,11 +211,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 		SingletonTaskDispatcher.taskCache = SingletonTaskDispatcher.newTaskCache()
 
 		normalizeRedisKeys := func() *redisd.KeyConfig {
-			keyCfg := cfg.RedisKeys
-			if keyCfg == nil {
-				keyCfg = redisd.DefaultKeyConfig()
-			}
-			keyCfg = keyCfg.Normalize()
+			keyCfg := cfg.RedisKeys.Normalize()
 			if cfg.RedisKeys == nil || cfg.RedisKeys.ShardCount <= 0 {
 				keyCfg.ShardCount = cfg.ShardCount
 			} else if keyCfg.ShardCount != cfg.ShardCount {
@@ -225,11 +221,8 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 		}
 
 		normalizeTables := func() *sqld.TableConfig {
-			tables := cfg.Tables
-			if tables == nil {
-				tables = sqld.DefaultTableConfig()
-			} else {
-				tables = tables.Normalize()
+			tables := cfg.Tables.Normalize()
+			if cfg.Tables != nil {
 				cfg.Tables = tables
 			}
 			return tables
@@ -1211,10 +1204,6 @@ func (t *taskDispatcher) deliverLocal(ctx context.Context, method string, ids []
 	if err != nil {
 		logger.Error("[deliverLocal] deliver %s failed. err: %v", method, err)
 	}
-}
-
-func (t *taskDispatcher) notifyLeaderHandleTaskImmediately(ctx context.Context, taskID string) {
-	t.notifyOwnerHandleTaskImmediately(ctx, taskID)
 }
 
 func (t *taskDispatcher) notifyOwnerHandleTaskImmediately(ctx context.Context, taskID string) {

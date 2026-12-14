@@ -55,8 +55,3 @@ func (s *sqlStore) RunInTx(ctx context.Context, fn func(ctx context.Context) err
 	}
 	return tx.Commit()
 }
-
-// Client returns the underlying dbv1.Client.
-func (s *sqlStore) Client() *dbv1.Client {
-	return s.client
-}

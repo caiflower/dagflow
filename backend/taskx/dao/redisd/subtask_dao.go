@@ -11,7 +11,6 @@ import (
 
 type subtaskDAO struct {
 	client  v2.RedisClient
-	store   dao.Store
 	keys    *keyBuilder
 	scripts *ScriptExecutor
 }
@@ -25,7 +24,6 @@ func NewSubtaskDAOWithClient(client v2.RedisClient) dao.SubtaskDAO {
 func NewSubtaskDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.SubtaskDAO {
 	return &subtaskDAO{
 		client:  client,
-		store:   NewStore(client),
 		keys:    newKeyBuilder(keyCfg),
 		scripts: GetScriptExecutor(client),
 	}
@@ -33,10 +31,13 @@ func NewSubtaskDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.Subta
 
 // BuildSubtaskInsertCmds builds Redis commands to insert/cache subtasks and their task index entries.
 func BuildSubtaskInsertCmds(keyCfg *KeyConfig, data []model.Subtask) ([]RedisCmd, error) {
+	return buildSubtaskInsertCmds(newKeyBuilder(keyCfg), data)
+}
+
+func buildSubtaskInsertCmds(kb *keyBuilder, data []model.Subtask) ([]RedisCmd, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
-	kb := newKeyBuilder(keyCfg)
 	cmds := make([]RedisCmd, 0, len(data)*2)
 	for i := range data {
 		s := &data[i]
@@ -44,9 +45,10 @@ func BuildSubtaskInsertCmds(keyCfg *KeyConfig, data []model.Subtask) ([]RedisCmd
 		if err != nil {
 			return nil, fmt.Errorf("subtask toHash: %w", err)
 		}
+		idxKey := kb.subtaskIndexKey(s.TaskID)
 		cmds = append(cmds,
 			HSetCmd(kb.subtaskKey(s.ID), fields),
-			RedisCmd{Key: kb.subtaskIndexKey(s.TaskID), Args: []interface{}{"SADD", kb.subtaskIndexKey(s.TaskID), s.ID}},
+			RedisCmd{Key: idxKey, Args: []interface{}{"SADD", idxKey, s.ID}},
 		)
 	}
 	return cmds, nil
@@ -56,18 +58,9 @@ func (d *subtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask) (int
 	if len(data) == 0 {
 		return 0, nil
 	}
-	cmds := make([]RedisCmd, 0, len(data)*2)
-	for i := range data {
-		s := &data[i]
-		fields, err := toHash(s)
-		if err != nil {
-			return 0, fmt.Errorf("subtask BatchInsert toHash: %w", err)
-		}
-		idxKey := d.keys.subtaskIndexKey(s.TaskID)
-		cmds = append(cmds,
-			HSetCmd(d.keys.subtaskKey(s.ID), fields),
-			RedisCmd{Key: idxKey, Args: []interface{}{"SADD", idxKey, s.ID}},
-		)
+	cmds, err := buildSubtaskInsertCmds(d.keys, data)
+	if err != nil {
+		return 0, fmt.Errorf("subtask BatchInsert: %w", err)
 	}
 	if batch := BatchFromContext(ctx); batch != nil {
 		batch.Add(cmds...)
@@ -176,65 +169,33 @@ func (d *subtaskDAO) GetByIDs(ctx context.Context, ids []string) ([]model.Subtas
 	return subtasks, nil
 }
 
-func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
+func (d *subtaskDAO) setFields(ctx context.Context, id, op string, kvPairs ...interface{}) error {
 	key := d.keys.subtaskKey(id)
-	ts := nowTime()
 	if batch := BatchFromContext(ctx); batch != nil {
-		batch.Add(RedisCmd{Key: key, Args: []interface{}{"HSET", key, "output", output, "state", state, "lastRunTime", ts}})
+		args := make([]interface{}, 0, 2+len(kvPairs))
+		args = append(args, "HSET", key)
+		args = append(args, kvPairs...)
+		batch.Add(RedisCmd{Key: key, Args: args})
 		return nil
 	}
-	if err := cmd(d.client).HSet(ctx, key, map[string]interface{}{
-		"output":      output,
-		"state":       state,
-		"lastRunTime": ts,
-	}).Err(); err != nil {
-		return fmt.Errorf("subtask SetOutputAndState HSet: %w", err)
+	if err := cmd(d.client).HSet(ctx, key, kvPairs...).Err(); err != nil {
+		return fmt.Errorf("subtask %s HSet: %w", op, err)
 	}
 	return nil
+}
+
+func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
+	return d.setFields(ctx, id, "SetOutputAndState", "output", output, "state", state, "lastRunTime", NowTime())
 }
 
 func (d *subtaskDAO) SetRollbackAndState(ctx context.Context, id, rollback, output string) error {
-	key := d.keys.subtaskKey(id)
-	ts := nowTime()
-	if batch := BatchFromContext(ctx); batch != nil {
-		batch.Add(RedisCmd{Key: key, Args: []interface{}{"HSET", key, "rollback", rollback, "output", output, "lastRunTime", ts}})
-		return nil
-	}
-	if err := cmd(d.client).HSet(ctx, key, map[string]interface{}{
-		"rollback":    rollback,
-		"output":      output,
-		"lastRunTime": ts,
-	}).Err(); err != nil {
-		return fmt.Errorf("subtask SetRollbackAndState HSet: %w", err)
-	}
-	return nil
+	return d.setFields(ctx, id, "SetRollbackAndState", "rollback", rollback, "output", output, "lastRunTime", NowTime())
 }
 
 func (d *subtaskDAO) SetInput(ctx context.Context, id, input string) error {
-	key := d.keys.subtaskKey(id)
-	if batch := BatchFromContext(ctx); batch != nil {
-		batch.Add(RedisCmd{Key: key, Args: []interface{}{"HSET", key, "input", input}})
-		return nil
-	}
-	if err := cmd(d.client).HSet(ctx, key, "input", input).Err(); err != nil {
-		return fmt.Errorf("subtask SetInput HSet: %w", err)
-	}
-	return nil
+	return d.setFields(ctx, id, "SetInput", "input", input)
 }
 
 func (d *subtaskDAO) SetRetry(ctx context.Context, id string, retry int8) error {
-	key := d.keys.subtaskKey(id)
-	ts := nowTime()
-	if batch := BatchFromContext(ctx); batch != nil {
-		batch.Add(RedisCmd{Key: key, Args: []interface{}{"HSET", key, "retry", retry, "state", "pending", "lastRunTime", ts}})
-		return nil
-	}
-	if err := cmd(d.client).HSet(ctx, key, map[string]interface{}{
-		"retry":       retry,
-		"state":       "pending",
-		"lastRunTime": ts,
-	}).Err(); err != nil {
-		return fmt.Errorf("subtask SetRetry HSet: %w", err)
-	}
-	return nil
+	return d.setFields(ctx, id, "SetRetry", "retry", retry, "state", "pending", "lastRunTime", NowTime())
 }

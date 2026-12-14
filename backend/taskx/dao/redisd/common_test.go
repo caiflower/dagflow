@@ -128,13 +128,8 @@ func TestFromHash_EmptyMap(t *testing.T) {
 }
 
 func TestParseHelpers(t *testing.T) {
-	assert.Equal(t, int8(3), parseInt8("3"))
-	assert.Equal(t, int8(0), parseInt8("invalid"))
 	assert.Equal(t, 42, parseInt("42"))
 	assert.Equal(t, 0, parseInt("bad"))
 	assert.Equal(t, int32(100), parseInt32("100"))
 	assert.Equal(t, int32(0), parseInt32("nope"))
-	assert.True(t, parseBool("true"))
-	assert.False(t, parseBool("false"))
-	assert.False(t, parseBool(""))
 }

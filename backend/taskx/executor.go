@@ -37,18 +37,6 @@ func registerProvider(taskName, subTaskName string, p executor.ExecutorProvider)
 	_providerRegistry.providers[taskName][subTaskName] = p
 }
 
-// registerProviders 批量注册执行器（全局）
-func registerProviders(taskName string, providers map[string]executor.ExecutorProvider) {
-	_providerRegistry.Lock()
-	defer _providerRegistry.Unlock()
-	if _providerRegistry.providers[taskName] == nil {
-		_providerRegistry.providers[taskName] = make(map[string]executor.ExecutorProvider)
-	}
-	for name, p := range providers {
-		_providerRegistry.providers[taskName][name] = p
-	}
-}
-
 // getProvider 查找子任务执行器（全局）
 func getProvider(taskName, subTaskName string) executor.ExecutorProvider {
 	_providerRegistry.RLock()

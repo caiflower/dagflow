@@ -67,15 +67,25 @@ type taskDispatcher struct {
 
 	cfg                    *Config
 	running                atomic.Value
-	runningL               atomic.Value
+	runningTick            atomic.Bool
 	allocateWorkerInflight *inflight.InFlight
 	inQueueTasks           sync.Map
 	delayQueue             *basic.DelayQueue
-	leaderStopChan         chan struct{}
-	lastMasterCallTime     atomic.Value   // last MasterCall time, used for throttling
+	lastMasterCallTime     atomic.Value   // last scan tick time, used for throttling
 	taskCache              *gocache.Cache // taskID -> *Task, caches compiled DAGs with automatic expiration cleanup
+	taskCacheShard         sync.Map       // taskID -> int32 shardID
 	randSource             *rand.Rand     // local random number generator to avoid global lock
 	randMu                 sync.Mutex     // protects randSource from concurrent access
+
+	routerMu         sync.Mutex
+	router           *shardRouter
+	dispatchMu       sync.Mutex
+	dispatchRunning  bool
+	dispatchStopChan chan struct{}
+	dispatchBuckets  []chan string
+	dispatchWG       sync.WaitGroup
+	closed           atomic.Bool
+	shardScanOffset  atomic.Uint64
 }
 
 type Config struct {
@@ -86,7 +96,15 @@ type Config struct {
 	SubtaskRollbackWorker    int           `yaml:"subtaskRollbackWorker" default:"50"`
 	SubtaskRollbackQueueSize int           `yaml:"subtaskRollbackQueueSize" default:"100"`
 	RemoteCallTimeout        time.Duration `yaml:"remoteCallTimeout" default:"3s"`
-	BackUpConfig             types.BackupConfig
+	// DispatchMode selects task dispatching mode: "master" (default) or "sharded".
+	DispatchMode string `yaml:"dispatchMode" default:"master"`
+	// ShardCount is the fixed number of logical shards used in sharded mode.
+	ShardCount int `yaml:"shardCount" default:"256"`
+	// DispatchWorker is the number of per-node bucketed dispatch goroutines.
+	DispatchWorker int `yaml:"dispatchWorker" default:"16"`
+	// ScanBatchLimit caps the number of tasks fetched per scan tick in sharded mode.
+	ScanBatchLimit int `yaml:"scanBatchLimit" default:"1000"`
+	BackUpConfig   types.BackupConfig
 	// StorageBackend selects the persistence backend: "sql" (default) or "redis".
 	StorageBackend string `yaml:"storageBackend" default:"sql"`
 	// RedisClient is required when StorageBackend is "redis".
@@ -110,9 +128,38 @@ type affinity struct {
 // masterCallMinInterval is the minimum interval between MasterCall invocations to avoid frequent DB queries
 const masterCallMinInterval = 5 * time.Second
 
+func normalizeDispatchConfig(cfg *Config) {
+	switch cfg.DispatchMode {
+	case "", DispatchModeMaster:
+		cfg.DispatchMode = DispatchModeMaster
+	case DispatchModeSharded:
+	default:
+		panic(fmt.Sprintf("taskx: invalid DispatchMode %q, valid values: master, sharded", cfg.DispatchMode))
+	}
+	if cfg.ShardCount <= 0 {
+		cfg.ShardCount = DefaultShardCount
+	}
+	if cfg.ShardCount > MaxShardCount {
+		panic(fmt.Sprintf("taskx: ShardCount %d exceeds max %d", cfg.ShardCount, MaxShardCount))
+	}
+	if cfg.DispatchWorker <= 0 {
+		cfg.DispatchWorker = DefaultDispatchWorker
+	}
+	if cfg.DispatchWorker > MaxDispatchWorker {
+		panic(fmt.Sprintf("taskx: DispatchWorker %d exceeds max %d", cfg.DispatchWorker, MaxDispatchWorker))
+	}
+	if cfg.ScanBatchLimit <= 0 {
+		cfg.ScanBatchLimit = DefaultScanBatchLimit
+	}
+	if cfg.ScanBatchLimit > MaxScanBatchLimit {
+		panic(fmt.Sprintf("taskx: ScanBatchLimit %d exceeds max %d", cfg.ScanBatchLimit, MaxScanBatchLimit))
+	}
+}
+
 func InitTaskDispatcher(cfg *Config) {
 	initOnce.Do(func() {
 		_ = tools.DoTagFunc(cfg, []tools.FnObj{{Fn: tools.SetDefaultValueIfNil}})
+		normalizeDispatchConfig(cfg)
 
 		// Validate StorageBackend
 		switch cfg.StorageBackend {
@@ -139,13 +186,19 @@ func InitTaskDispatcher(cfg *Config) {
 		SingletonTaskDispatcher.delayQueue = basic.NewDelayQueue()
 		SingletonTaskDispatcher.randSource = rand.New(rand.NewSource(time.Now().UnixNano()))
 		SingletonTaskDispatcher.allocateWorkerInflight = inflight.NewInFlight()
-		SingletonTaskDispatcher.taskCache = gocache.New(30*time.Second, 60*time.Second)
+		SingletonTaskDispatcher.taskCache = SingletonTaskDispatcher.newTaskCache()
 
 		// Register DAOs based on storage backend
 		if cfg.StorageBackend == "redis" {
 			keyCfg := cfg.RedisKeys
 			if keyCfg == nil {
 				keyCfg = redisd.DefaultKeyConfig()
+			}
+			keyCfg = keyCfg.Normalize()
+			if cfg.RedisKeys == nil || cfg.RedisKeys.ShardCount <= 0 {
+				keyCfg.ShardCount = cfg.ShardCount
+			} else if keyCfg.ShardCount != cfg.ShardCount {
+				panic(fmt.Sprintf("taskx: RedisKeys.ShardCount (%d) must match Config.ShardCount (%d)", keyCfg.ShardCount, cfg.ShardCount))
 			}
 			bean.AddBean(redisd.NewTaskDAOWithConfig(cfg.RedisClient, keyCfg))
 			bean.AddBean(redisd.NewTaskBakDAOWithConfig(cfg.RedisClient, keyCfg))
@@ -156,7 +209,7 @@ func InitTaskDispatcher(cfg *Config) {
 				cfg.BackUpConfig.Age = 24 * time.Hour
 			}
 			bean.AddBean(redisd.NewTaskEdgeArchiveDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(&backup.RedisBackupManager{})
+			bean.AddBean(&backup.RedisBackupManager{KeyPrefix: keyCfg.Prefix})
 			bean.AddBean(&query.RedisTaskQueryService{})
 		} else {
 			tables := cfg.Tables
@@ -186,6 +239,7 @@ func InitTaskDispatcher(cfg *Config) {
 func InitTaskDispatcherWithDB(cfg *Config, client *dbv1.Client) {
 	initOnce.Do(func() {
 		_ = tools.DoTagFunc(cfg, []tools.FnObj{{Fn: tools.SetDefaultValueIfNil}})
+		normalizeDispatchConfig(cfg)
 
 		_tr.subtaskWorker = cfg.SubtaskWorker
 		_tr.taskWorker = cfg.TaskWorker
@@ -201,7 +255,7 @@ func InitTaskDispatcherWithDB(cfg *Config, client *dbv1.Client) {
 		SingletonTaskDispatcher.delayQueue = basic.NewDelayQueue()
 		SingletonTaskDispatcher.randSource = rand.New(rand.NewSource(time.Now().UnixNano()))
 		SingletonTaskDispatcher.allocateWorkerInflight = inflight.NewInFlight()
-		SingletonTaskDispatcher.taskCache = gocache.New(30*time.Second, 60*time.Second)
+		SingletonTaskDispatcher.taskCache = SingletonTaskDispatcher.newTaskCache()
 
 		tables := cfg.Tables
 		if tables == nil {
@@ -235,82 +289,135 @@ func StopReceiver() {
 	_tr.Close()
 }
 
+// StopDispatcher stops the local task dispatcher loop and clears cached DAGs.
+func StopDispatcher() {
+	SingletonTaskDispatcher.shutdown(true)
+}
+
 func (t *taskDispatcher) MasterCall() {
-	if t.Cluster == nil {
-		logger.Trace("[MasterCall] Cluster is nil, skip")
+	t.scheduleTick(true)
+}
+
+func (t *taskDispatcher) SlaverCall(_ string) {
+	if !t.isSharded() {
 		return
 	}
-	if t.runningL.Load() != nil && t.runningL.Load().(bool) {
-		logger.Trace("[MasterCall] already running, skip")
+	t.scheduleTick(false)
+}
+
+func (t *taskDispatcher) scheduleTick(includeBackup bool) {
+	if t.closed.Load() {
 		return
+	}
+	if t.Cluster == nil {
+		logger.Trace("[scheduleTick] Cluster is nil, skip")
+		return
+	}
+	if !t.Cluster.IsReady() {
+		logger.Trace("[scheduleTick] Cluster not ready, skip")
+		return
+	}
+	if t.isSharded() {
+		t.startDispatchLoop()
 	}
 
 	// Throttle: skip if less than masterCallMinInterval since last call
 	if lastCall := t.lastMasterCallTime.Load(); lastCall != nil {
 		if time.Since(lastCall.(time.Time)) < masterCallMinInterval {
-			logger.Trace("[MasterCall] throttled, lastCall=%v, elapsed=%v", lastCall.(time.Time).Format("15:04:05.000"), time.Since(lastCall.(time.Time)))
+			logger.Trace("[scheduleTick] throttled, lastCall=%v, elapsed=%v", lastCall.(time.Time).Format("15:04:05.000"), time.Since(lastCall.(time.Time)))
 			return
 		}
 	}
 
-	logger.Debug("[MasterCall] executing, isLeader=%v, isReady=%v", t.Cluster.IsLeader(), t.Cluster.IsReady())
+	if !t.runningTick.CompareAndSwap(false, true) {
+		logger.Trace("[scheduleTick] already running, skip")
+		return
+	}
 
-	t.runningL.Store(true)
+	logger.Debug("[scheduleTick] executing, mode=%s isLeader=%v isReady=%v", t.getRouter().Mode(), t.Cluster.IsLeader(), t.Cluster.IsReady())
+
 	t.lastMasterCallTime.Store(time.Now())
 
 	golocalv1.PutTraceID(tools.UUID())
 	defer func() {
 		golocalv1.Clean()
-		t.runningL.Store(false)
+		t.runningTick.Store(false)
 	}()
 
 	// handle task
 	t.handleTask(context.TODO())
-	// back task
-	t.backupTask()
+	// backup task and broadcast authoritative alive-node view (leader only)
+	if includeBackup {
+		if t.isSharded() {
+			t.broadcastAliveNodes(context.TODO())
+		}
+		t.backupTask()
+	}
 }
 
-// OnStartedLeading handles task distribution when becoming leader
-func (t *taskDispatcher) OnStartedLeading() {
-	logger.Info("[taskDispatcher] node %s starts dispatching tasks", t.Cluster.GetMyName())
-	t.running.Store(true)
-	t.leaderStopChan = make(chan struct{})
-
-	// Start delay queue processor
-	for t.running.Load().(bool) {
-		// Take task from delay queue (supports stop signal)
-		item := t.delayQueue.TakeWithStop(t.leaderStopChan)
-		if item == nil {
-			// Stop signal received
-			logger.Info("[taskDispatcher] leader stop signal received, exiting dispatch loop")
-			return
-		}
-
-		// Handle batch task IDs
-		var taskIDs = item.([]string)
-
-		// Batch handle tasks
-		if len(taskIDs) > 0 {
-			logger.Trace("[OnStartedLeading] took taskIDs=%v from delayQueue", taskIDs)
-
-			for _, v := range taskIDs {
-				t.inQueueTasks.Delete(v)
-			}
-
-			t.handleTaskImmediately(context.TODO(), taskIDs)
-		}
+func (t *taskDispatcher) broadcastAliveNodes(ctx context.Context) {
+	if t.closed.Load() || t.Cluster == nil || !t.Cluster.IsLeader() {
+		return
 	}
+	aliveNodes := t.Cluster.GetAliveNodeNames()
+	if len(aliveNodes) <= 1 {
+		return
+	}
+	myName := t.Cluster.GetMyName()
+	timeout := t.remoteCallTimeout()
+	for _, nodeName := range aliveNodes {
+		if nodeName == myName {
+			continue
+		}
+		go func(target string, leader string, nodes []string) {
+			if t.closed.Load() {
+				return
+			}
+			conn, err := t.Cluster.GetGRPCClient(target)
+			if err != nil {
+				logger.Trace("[broadcastAliveNodes] get gRPC client for %s failed: %v", target, err)
+				return
+			}
+			callCtx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			client := proto.NewTaskXServiceClient(conn)
+			if _, err := client.SyncAliveNodes(callCtx, &proto.SyncAliveNodesRequest{
+				AliveNodes: nodes,
+				LeaderName: leader,
+			}); err != nil {
+				logger.Trace("[broadcastAliveNodes] sync alive nodes to %s failed: %v", target, err)
+			}
+		}(nodeName, myName, aliveNodes)
+	}
+}
+
+// OnStartedLeading starts local task dispatching when becoming leader.
+func (t *taskDispatcher) OnStartedLeading() {
+	t.getRouter().ClearAuthoritativeAliveNodes()
+	t.startDispatchLoop()
 }
 
 func (t *taskDispatcher) OnStoppedLeading() {
-	logger.Info("[taskDispatcher] node %s stops dispatching tasks", t.Cluster.GetMyName())
-	t.running.Store(false)
-	// Close leaderStopChan to interrupt the blocking wait in TakeWithStop
-	if t.leaderStopChan != nil {
-		close(t.leaderStopChan)
+	logger.Info("[taskDispatcher] node %s stopped leading", t.Cluster.GetMyName())
+	if t.isSharded() {
+		t.evictNonOwnedTaskCache()
+		return
 	}
-	// Flush task cache
-	t.taskCache.Flush()
+	t.stopDispatchLoop(true)
+}
+
+// OnStartedFollowing starts local shard dispatching in sharded mode.
+func (t *taskDispatcher) OnStartedFollowing(_ string) {
+	if t.isSharded() {
+		t.startDispatchLoop()
+	}
+}
+
+func (t *taskDispatcher) OnStoppedFollowing() {
+	t.getRouter().ClearAuthoritativeAliveNodes()
+	if t.isSharded() {
+		t.evictNonOwnedTaskCache()
+	}
 }
 
 func SubmitTask(ctx context.Context, task *Task) error {
@@ -319,6 +426,7 @@ func SubmitTask(ctx context.Context, task *Task) error {
 
 func (t *taskDispatcher) SubmitTask(ctx context.Context, task *Task) error {
 	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
+	taskBean.ShardID = t.getRouter().ShardIDForTask(taskBean.ID)
 
 	if types.TaskAffinityType(taskBean.AffinityType) != types.AffinityRandom && taskBean.PrimaryWorker == "" {
 		nodeName := t.selectNodeByAffinity(types.AffinityRandom, "", "")
@@ -355,8 +463,8 @@ func (t *taskDispatcher) SubmitTask(ctx context.Context, task *Task) error {
 
 	if task.task.Urgent {
 		taskID := taskBean.ID
-		logger.Debug("[SubmitTask] urgent task %s, notifying leader %s (myName=%s)", taskID, t.Cluster.GetLeaderName(), t.Cluster.GetMyName())
-		t.notifyLeaderHandleTaskImmediately(ctx, taskID)
+		logger.Debug("[SubmitTask] urgent task %s (shard=%d), notifying owner (myName=%s)", taskID, taskBean.ShardID, t.Cluster.GetMyName())
+		t.notifyOwnerHandleTaskImmediately(ctx, taskID)
 	}
 
 	return nil
@@ -368,6 +476,7 @@ func SubmitTaskWithTx(task *Task, tx *bun.Tx) error {
 
 func (t *taskDispatcher) SubmitTaskWithTx(ctx context.Context, task *Task, tx *bun.Tx) error {
 	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
+	taskBean.ShardID = t.getRouter().ShardIDForTask(taskBean.ID)
 
 	// If no rollback executor, set rollback to NoneRollback (consistent with SubmitTask)
 	for i, subtask := range subtaskBeans {
@@ -476,9 +585,27 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	endTime := basic.NewFromTime(now.Add(2 * time.Minute))
 
 	// Get tasks by filter
-	tasks, err := t.TaskDao.GetTodoTask(ctx, []string{string(types.TaskPending), string(types.TaskRunning)}, endTime)
+	states := []string{string(types.TaskPending), string(types.TaskRunning)}
+	var (
+		tasks []model.Task
+		err   error
+	)
+	router := t.getRouter()
+	if router.IsSharded() {
+		localShards, changed := router.LocalShards()
+		if changed {
+			t.evictNonOwnedTaskCache()
+		}
+		if len(localShards) == 0 {
+			return
+		}
+		rotated := rotateShards(localShards, t.shardScanOffset.Add(1)-1)
+		tasks, err = t.TaskDao.GetTodoTaskByShards(ctx, rotated, states, endTime, t.scanBatchLimit())
+	} else {
+		tasks, err = t.TaskDao.GetTodoTask(ctx, states, endTime)
+	}
 	if err != nil {
-		logger.Error("[MasterCall] get tasks failed. err: %v", err)
+		logger.Error("[handleTask] get tasks failed. err: %v", err)
 		return
 	}
 	logger.Info("[handleTask] found %d todo tasks", len(tasks))
@@ -494,10 +621,9 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	}
 
 	for _, task := range tasks {
-		if _, ok := t.inQueueTasks.Load(task.ID); ok {
+		if _, loaded := t.inQueueTasks.LoadOrStore(task.ID, true); loaded {
 			continue
 		}
-		t.inQueueTasks.Store(task.ID, true)
 		if !task.ExecuteTime.IsZero() {
 			// Scheduled task
 			scheduledTasks = append(scheduledTasks, struct {
@@ -518,7 +644,7 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 
 	// Add scheduled tasks
 	for _, task := range scheduledTasks {
-		logger.Trace("[MasterCall] add scheduled task %v, executeTime = %s", task.taskID, task.executeTime.Format("2006-01-02 15:04:05.000"))
+		logger.Trace("[handleTask] add scheduled task %v, executeTime = %s", task.taskID, task.executeTime.Format("2006-01-02 15:04:05.000"))
 		t.delayQueue.Add([]string{task.taskID}, task.executeTime)
 	}
 }
@@ -560,7 +686,7 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 			}
 			logger.Trace("[analysisTask] task=%s synced DB state to %s", task.GetID(), task.getState())
 			// Task finished (rollback finished), remove from cache to prevent memory leaks
-			t.taskCache.Delete(task.GetID())
+			t.deleteTaskCache(task.GetID())
 			return
 		}
 		// Rollback is still pending, fall through to rollback section
@@ -611,7 +737,7 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		_, _ = t.TaskDao.SetState(ctx, task.GetID(), string(types.TaskFailed))
 		task.task.State = string(types.TaskFailed)
 		// Task completed (rollback finished), remove from cache to prevent memory leaks
-		t.taskCache.Delete(task.GetID())
+		t.deleteTaskCache(task.GetID())
 		return
 	}
 
@@ -953,35 +1079,39 @@ func (t *taskDispatcher) randIntn(n int) int {
 }
 
 func (t *taskDispatcher) selectNodeByAffinity(taskAffinityType types.TaskAffinityType, primaryWorker string, currentNode string) string {
-	aliveNodes, lostNodes := t.Cluster.GetAliveNodeNames(), t.Cluster.GetLostNodeNames()
+	aliveNodes := t.getRouter().effectiveAliveNodes()
 
 	if len(aliveNodes) == 0 {
 		logger.Warn("[selectNode] no alive nodes available")
 		return ""
 	}
 
+	isAlive := func(node string) bool {
+		return node != "" && tools.StringSliceContains(aliveNodes, node)
+	}
+
 	switch taskAffinityType {
 	case types.AffinityForceSameNode:
-		if primaryWorker != "" && tools.StringSliceContains(aliveNodes, primaryWorker) && !tools.StringSliceContains(lostNodes, primaryWorker) {
+		if isAlive(primaryWorker) {
 			return primaryWorker
 		}
-		if currentNode != "" && tools.StringSliceContains(aliveNodes, currentNode) && !tools.StringSliceContains(lostNodes, currentNode) {
+		if isAlive(currentNode) {
 			return currentNode
 		}
 		// ForceSameNode but no primaryWorker specified and no current worker, pick randomly
 		return aliveNodes[t.randIntn(len(aliveNodes))]
 	case types.AffinityPreferSameNode:
-		if primaryWorker != "" && tools.StringSliceContains(aliveNodes, primaryWorker) && !tools.StringSliceContains(lostNodes, primaryWorker) {
+		if isAlive(primaryWorker) {
 			return primaryWorker
 		}
-		if currentNode != "" && !tools.StringSliceContains(lostNodes, currentNode) {
+		if isAlive(currentNode) {
 			return currentNode
 		}
 		return aliveNodes[t.randIntn(len(aliveNodes))]
 	case types.AffinityRandom:
 		fallthrough
 	default:
-		if currentNode != "" && !tools.StringSliceContains(lostNodes, currentNode) {
+		if isAlive(currentNode) {
 			return currentNode
 		}
 		return aliveNodes[t.randIntn(len(aliveNodes))]
@@ -1061,53 +1191,71 @@ func (t *taskDispatcher) deliverLocal(ctx context.Context, method string, ids []
 }
 
 func (t *taskDispatcher) notifyLeaderHandleTaskImmediately(ctx context.Context, taskID string) {
-	logger.Trace("[notifyLeaderHandleTaskImmediately] taskID=%s leader=%s myName=%s", taskID, t.Cluster.GetLeaderName(), t.Cluster.GetMyName())
-	if t.Cluster.GetLeaderName() == t.Cluster.GetMyName() {
+	t.notifyOwnerHandleTaskImmediately(ctx, taskID)
+}
+
+func (t *taskDispatcher) notifyOwnerHandleTaskImmediately(ctx context.Context, taskID string) {
+	t.notifyOwnerByShard(ctx, taskID, t.getRouter().ShardIDForTask(taskID))
+}
+
+func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, shardID int32) {
+	router := t.getRouter()
+	myName := t.Cluster.GetMyName()
+	targetNode := router.Owner(shardID)
+	logger.Trace("[notifyOwnerByShard] taskID=%s shard=%d owner=%s myName=%s mode=%s", taskID, shardID, targetNode, myName, router.Mode())
+	if targetNode == myName {
 		t.enqueueTaskIDs([]string{taskID})
 		return
 	}
 
 	traceID := golocalv1.GetTraceID()
+	timeout := t.remoteCallTimeout()
 
 	const maxRetries = 3
 	var lastErr error
 	for i := 0; i < maxRetries; i++ {
-		leaderName := t.Cluster.GetLeaderName()
-		if leaderName == t.Cluster.GetMyName() {
+		targetNode = router.Owner(shardID)
+		if targetNode == myName {
 			t.enqueueTaskIDs([]string{taskID})
 			return
 		}
+		if targetNode == "" {
+			lastErr = errors.New("no owner node available")
+			if i < maxRetries-1 {
+				time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
+			}
+			continue
+		}
 
-		conn, err := t.Cluster.GetGRPCClient(leaderName)
+		conn, err := t.Cluster.GetGRPCClient(targetNode)
 		if err != nil {
 			lastErr = err
 			if i < maxRetries-1 {
-				logger.Warn("[notifyLeader] task %s get gRPC client for leader '%s' failed (attempt %d/%d). err: %v", taskID, leaderName, i+1, maxRetries, err)
+				logger.Warn("[notifyOwner] task %s get gRPC client for owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
 				time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
 			}
 			continue
 		}
 
 		client := proto.NewTaskXServiceClient(conn)
-		callCtx, cancel := context.WithTimeout(ctx, t.cfg.RemoteCallTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		_, err = client.HandleTaskImmediately(callCtx, &proto.HandleTaskImmediatelyRequest{TaskIds: []string{taskID}, TraceId: traceID})
 		cancel()
 		if err == nil {
-			logger.Debug("[notifyLeader] task %s notified leader %s via gRPC successfully", taskID, leaderName)
+			logger.Debug("[notifyOwner] task %s notified owner %s via gRPC successfully", taskID, targetNode)
 			return
 		}
 		lastErr = err
-		logger.Warn("[notifyLeader] task %s gRPC call to leader '%s' failed (attempt %d/%d). err: %v", taskID, leaderName, i+1, maxRetries, err)
+		logger.Warn("[notifyOwner] task %s gRPC call to owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
 		if i < maxRetries-1 {
-			logger.Warn("[notifyLeader] task %s remote call 'handleTaskImmediately' failed (attempt %d/%d). err: %v", taskID, i+1, maxRetries, err)
 			time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
 		}
 	}
-	logger.Warn("[notifyLeader] task %s remote call 'handleTaskImmediately' failed after %d attempts. err: %v", taskID, maxRetries, lastErr)
+	logger.Warn("[notifyOwner] task %s remote call 'handleTaskImmediately' failed after %d attempts. err: %v", taskID, maxRetries, lastErr)
 }
 
 // enqueueTaskIDs pushes task IDs into the delay queue with immediate priority and deduplication.
-// Returns immediately without blocking; the single OnStartedLeading goroutine processes them asynchronously.
+// Returns immediately without blocking; the bucketed dispatch worker pool processes them asynchronously.
 func (t *taskDispatcher) enqueueTaskIDs(taskIDs []string) {
 	if t.delayQueue == nil || len(taskIDs) == 0 {
 		return
@@ -1127,11 +1275,12 @@ func (t *taskDispatcher) enqueueTaskIDs(taskIDs []string) {
 func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []string) {
 	logger.Trace("[handleTaskImmediately] tasks %v, isReady=%v, isLeader=%v", taskIDs, t.Cluster.IsReady(), t.Cluster.IsLeader())
 
+	router := t.getRouter()
 	if !t.Cluster.IsReady() {
 		logger.Warn("[handleTaskImmediately] cluster not ready, skip")
 		return
 	}
-	if !t.Cluster.IsLeader() {
+	if !router.IsSharded() && !t.Cluster.IsLeader() {
 		logger.Warn("[handleTaskImmediately] not leader, skip")
 		return
 	}
@@ -1154,10 +1303,20 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 	for i := range tasks {
 		dbTask := &tasks[i]
 
+		if router.IsSharded() && !router.IsOwner(dbTask.ShardID) {
+			logger.Trace("[handleTaskImmediately] task=%s shard=%d not owned by %s, skip", dbTask.ID, dbTask.ShardID, t.Cluster.GetMyName())
+			t.deleteTaskCache(dbTask.ID)
+			// Legacy tasks (shard_id=0) may be routed here via hash(taskID); single-hop forward to actual shard owner.
+			if dbTask.ShardID != router.ShardIDForTask(dbTask.ID) && router.IsOwner(router.ShardIDForTask(dbTask.ID)) {
+				go t.notifyOwnerByShard(context.Background(), dbTask.ID, dbTask.ShardID)
+			}
+			continue
+		}
+
 		// Skip finished tasks and remove from cache to prevent memory leaks
 		if isFinished(dbTask.State) {
 			logger.Trace("[handleTaskImmediately] task=%s state=%s is finished, skip", dbTask.ID, dbTask.State)
-			t.taskCache.Delete(dbTask.ID)
+			t.deleteTaskCache(dbTask.ID)
 			continue
 		}
 
@@ -1286,6 +1445,7 @@ func (t *taskDispatcher) getOrInitTask(ctx context.Context, dbTask *model.Task, 
 
 	// Write to cache (go-cache auto-expires and cleans up after 30s)
 	t.taskCache.SetDefault(dbTask.ID, task)
+	t.taskCacheShard.Store(dbTask.ID, dbTask.ShardID)
 
 	return task
 }
@@ -1460,12 +1620,12 @@ func (t *taskDispatcher) RetryTask(ctx context.Context, taskID string) (int, err
 	}
 
 	// 8. Clear task cache to force DAG recompilation
-	t.taskCache.Delete(taskID)
+	t.deleteTaskCache(taskID)
 
-	logger.Info("[RetryTask] task %s reset to pending, %d subtasks reset, notifying leader", taskID, resetCount)
+	logger.Info("[RetryTask] task %s reset to pending, %d subtasks reset, notifying owner", taskID, resetCount)
 
-	// 9. Notify leader to handle task immediately
-	t.notifyLeaderHandleTaskImmediately(ctx, taskID)
+	// 9. Notify owner of the persisted shard to handle task immediately
+	t.notifyOwnerByShard(ctx, taskID, task.ShardID)
 
 	return resetCount, nil
 }

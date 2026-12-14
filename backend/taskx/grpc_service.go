@@ -40,3 +40,8 @@ func (s *taskXServiceServer) HandleTaskImmediately(_ context.Context, req *proto
 	s.receiver.TaskDispatcher.enqueueTaskIDs(req.TaskIds)
 	return &proto.HandleTaskImmediatelyResponse{}, nil
 }
+
+func (s *taskXServiceServer) SyncAliveNodes(_ context.Context, req *proto.SyncAliveNodesRequest) (*proto.SyncAliveNodesResponse, error) {
+	s.receiver.TaskDispatcher.updateAliveNodes(req.LeaderName, req.AliveNodes)
+	return &proto.SyncAliveNodesResponse{}, nil
+}

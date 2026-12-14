@@ -220,5 +220,5 @@ func (t *taskReceiver) notifyLeader(taskID string) {
 	if t.TaskDispatcher == nil {
 		return
 	}
-	t.TaskDispatcher.notifyLeaderHandleTaskImmediately(context.Background(), taskID)
+	t.TaskDispatcher.notifyOwnerHandleTaskImmediately(context.Background(), taskID)
 }

@@ -15,6 +15,7 @@ import (
 type RedisBackupManager struct {
 	RedisClient v2.RedisClient `autowired:""`
 	TaskDao     dao.TaskDAO    `autowired:""`
+	KeyPrefix   string
 }
 
 func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConfig) (int, error) {
@@ -38,12 +39,16 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 		tasks = tasks[:cfg.BatchSize]
 	}
 
-	prefix := redisd.DefaultKeyConfig().Prefix
+	prefix := m.KeyPrefix
+	if prefix == "" {
+		prefix = redisd.DefaultKeyConfig().Prefix
+	}
 	pipe := c.Pipeline()
 	for _, task := range tasks {
 		taskID := task.ID
 		pipe.Del(ctx, redisd.TaskKey(prefix, taskID))
-		pipe.SRem(ctx, redisd.TodoSetKey(prefix))
+		pipe.ZRem(ctx, redisd.TodoSetKey(prefix), taskID)
+		pipe.ZRem(ctx, redisd.TodoShardSetKey(prefix, task.ShardID), taskID)
 		subtaskIDs, _ := c.SMembers(ctx, redisd.SubtaskIndexKey(prefix, taskID)).Result()
 		for _, sid := range subtaskIDs {
 			pipe.Del(ctx, redisd.SubtaskKey(prefix, sid))

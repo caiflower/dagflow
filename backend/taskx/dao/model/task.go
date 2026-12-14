@@ -28,6 +28,7 @@ type Task struct {
 	AffinityType     string     `bun:"affinity_type" json:"affinityType"`                 // 亲和性类型(SameNode, ForceSameNode, Random)
 	PrimaryWorker    string     `bun:"primary_worker" json:"primaryWorker"`               // 主要执行节点
 	RollbackStrategy string     `bun:"rollback_strategy,notnull" json:"rollbackStrategy"` // 回滚策略(rollback_all, rollback_failed, rollback_custom)
+	ShardID          int32      `bun:"shard_id,notnull,default:0" json:"shardID"`
 }
 
 type TaskFilter struct {

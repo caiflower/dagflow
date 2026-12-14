@@ -59,10 +59,12 @@ func (d *TaskxDaemon) Close() {
 	if d.ProviderSync != nil {
 		d.ProviderSync.Stop()
 	}
-	taskx.StopReceiver()
+	// Close cluster first to stop job trackers and leadership callbacks before tearing down local pools.
 	if d.Cluster != nil {
 		d.Cluster.Close()
 	}
+	taskx.StopDispatcher()
+	taskx.StopReceiver()
 	logger.Info("TaskxDaemon stopped")
 }
 
@@ -92,6 +94,10 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client) {
 		TaskWorker:               5,
 		TaskQueueSize:            100,
 		RemoteCallTimeout:        3 * time.Second,
+		DispatchMode:             constants.Prop.Dispatch.Mode,
+		ShardCount:               constants.Prop.Dispatch.ShardCount,
+		DispatchWorker:           constants.Prop.Dispatch.Worker,
+		ScanBatchLimit:           constants.Prop.Dispatch.ScanBatchLimit,
 		Tables:                   constants.Prop.Tables.TaskxTables(),
 	}, dbClient)
 

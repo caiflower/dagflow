@@ -9,32 +9,45 @@ import (
 	v2 "github.com/caiflower/common-tools/redis/v2"
 )
 
-// Default key prefix for all taskx Redis keys.
-const DefaultKeyPrefix = "taskx"
+// Default key prefix and shard count for all taskx Redis keys.
+const (
+	DefaultKeyPrefix = "taskx"
+	DefaultShardCount = 256
+)
 
-// KeyConfig holds configurable key prefix for Redis storage.
+// KeyConfig holds configurable key prefix and shard count for Redis storage.
 type KeyConfig struct {
-	Prefix string `yaml:"prefix" json:"prefix"`
+	Prefix     string `yaml:"prefix" json:"prefix"`
+	ShardCount int    `yaml:"shardCount" json:"shardCount"`
 }
 
 func DefaultKeyConfig() *KeyConfig {
-	return &KeyConfig{Prefix: DefaultKeyPrefix}
+	return &KeyConfig{Prefix: DefaultKeyPrefix, ShardCount: DefaultShardCount}
 }
 
 func (c *KeyConfig) Normalize() *KeyConfig {
-	if c == nil || c.Prefix == "" {
+	if c == nil {
 		return DefaultKeyConfig()
 	}
-	return c
+	res := *c
+	if res.Prefix == "" {
+		res.Prefix = DefaultKeyPrefix
+	}
+	if res.ShardCount <= 0 {
+		res.ShardCount = DefaultShardCount
+	}
+	return &res
 }
 
 // keyBuilder constructs Redis keys with the configured prefix.
 type keyBuilder struct {
-	prefix string
+	prefix     string
+	shardCount int
 }
 
 func newKeyBuilder(cfg *KeyConfig) *keyBuilder {
-	return &keyBuilder{prefix: cfg.Normalize().Prefix}
+	norm := cfg.Normalize()
+	return &keyBuilder{prefix: norm.Prefix, shardCount: norm.ShardCount}
 }
 
 // --- Entity keys (Hash) ---
@@ -63,6 +76,10 @@ func (k *keyBuilder) bakSubtaskKey(id string) string {
 
 func (k *keyBuilder) todoSetKey() string {
 	return k.prefix + ":todo"
+}
+
+func (k *keyBuilder) todoShardSetKey(shardID int32) string {
+	return fmt.Sprintf("%s:todo:shard:%d", k.prefix, shardID)
 }
 
 func (k *keyBuilder) subtaskIndexKey(taskID string) string {
@@ -276,6 +293,13 @@ func TodoSetKey(prefix string) string {
 		prefix = DefaultKeyPrefix
 	}
 	return prefix + ":todo"
+}
+
+func TodoShardSetKey(prefix string, shardID int32) string {
+	if prefix == "" {
+		prefix = DefaultKeyPrefix
+	}
+	return fmt.Sprintf("%s:todo:shard:%d", prefix, shardID)
 }
 
 func SubtaskIndexKey(prefix, taskID string) string {

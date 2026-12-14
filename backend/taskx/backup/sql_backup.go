@@ -61,7 +61,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 			CreateTime: task.CreateTime, LastRunTime: task.LastRunTime,
 			ExecuteTime: task.ExecuteTime, Status: task.Status,
 			AffinityType: task.AffinityType, PrimaryWorker: task.PrimaryWorker,
-			RollbackStrategy: task.RollbackStrategy,
+			RollbackStrategy: task.RollbackStrategy, ShardID: task.ShardID,
 		}
 	}
 	tx.Add(func(tx *bun.Tx) error {

@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/caiflower/common-tools/db/v1"
+	"github.com/caiflower/common-tools/pkg/basic"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/stretchr/testify/assert"
 )
@@ -205,4 +207,41 @@ func TestTaskEdgeDAO_CustomTableName(t *testing.T) {
 	edges, err = defaultDAO.GetByTaskID(ctx, "t1")
 	assert.NoError(t, err)
 	assert.Empty(t, edges)
+}
+
+// TestTaskDAO_GetTodoTaskByShards verifies shard-scoped queries and limit enforcement on SQL backend.
+func TestTaskDAO_GetTodoTaskByShards(t *testing.T) {
+	client := createTestDB(t)
+	defer client.Close()
+	ctx := context.Background()
+	dao := NewTaskDAOWithClient(client)
+
+	now := basic.NewFromTime(time.Now().Add(time.Minute))
+	samples := []*model.Task{
+		{ID: "t-s0-a", TaskName: "a", State: "pending", Status: 1, ShardID: 0},
+		{ID: "t-s0-b", TaskName: "b", State: "running", Status: 1, ShardID: 0},
+		{ID: "t-s1-a", TaskName: "c", State: "pending", Status: 1, ShardID: 1},
+		{ID: "t-s2-a", TaskName: "d", State: "pending", Status: 1, ShardID: 2},
+		{ID: "t-s1-done", TaskName: "e", State: "succeeded", Status: 1, ShardID: 1},
+	}
+	for _, s := range samples {
+		_, err := dao.Insert(ctx, s)
+		assert.NoError(t, err)
+	}
+
+	got, err := dao.GetTodoTaskByShards(ctx, []int32{0, 1}, []string{"pending", "running"}, now, 0)
+	assert.NoError(t, err)
+	assert.Len(t, got, 3)
+	for _, item := range got {
+		assert.Contains(t, []int32{0, 1}, item.ShardID)
+		assert.NotEqual(t, "t-s1-done", item.ID)
+	}
+
+	limited, err := dao.GetTodoTaskByShards(ctx, []int32{0, 1}, []string{"pending", "running"}, now, 2)
+	assert.NoError(t, err)
+	assert.Len(t, limited, 2)
+
+	empty, err := dao.GetTodoTaskByShards(ctx, nil, []string{"pending"}, now, 10)
+	assert.NoError(t, err)
+	assert.Empty(t, empty)
 }

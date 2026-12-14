@@ -13,3 +13,9 @@ tables:
 retry:
   default_retry: 3
   default_retry_interval: 10
+
+dispatch:
+  mode: "master"
+  shard_count: 256
+  worker: 16
+  scan_batch_limit: 1000

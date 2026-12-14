@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v7.34.1
-// source: taskx/proto/taskx.proto
+// source: taskx.proto
 
 package proto
 
@@ -23,6 +23,7 @@ const (
 	TaskXService_DeliverSubtask_FullMethodName         = "/taskx.TaskXService/DeliverSubtask"
 	TaskXService_DeliverSubtaskRollback_FullMethodName = "/taskx.TaskXService/DeliverSubtaskRollback"
 	TaskXService_HandleTaskImmediately_FullMethodName  = "/taskx.TaskXService/HandleTaskImmediately"
+	TaskXService_SyncAliveNodes_FullMethodName         = "/taskx.TaskXService/SyncAliveNodes"
 )
 
 // TaskXServiceClient is the client API for TaskXService service.
@@ -33,6 +34,7 @@ type TaskXServiceClient interface {
 	DeliverSubtask(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	DeliverSubtaskRollback(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	HandleTaskImmediately(ctx context.Context, in *HandleTaskImmediatelyRequest, opts ...grpc.CallOption) (*HandleTaskImmediatelyResponse, error)
+	SyncAliveNodes(ctx context.Context, in *SyncAliveNodesRequest, opts ...grpc.CallOption) (*SyncAliveNodesResponse, error)
 }
 
 type taskXServiceClient struct {
@@ -83,6 +85,16 @@ func (c *taskXServiceClient) HandleTaskImmediately(ctx context.Context, in *Hand
 	return out, nil
 }
 
+func (c *taskXServiceClient) SyncAliveNodes(ctx context.Context, in *SyncAliveNodesRequest, opts ...grpc.CallOption) (*SyncAliveNodesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SyncAliveNodesResponse)
+	err := c.cc.Invoke(ctx, TaskXService_SyncAliveNodes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TaskXServiceServer is the server API for TaskXService service.
 // All implementations must embed UnimplementedTaskXServiceServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type TaskXServiceServer interface {
 	DeliverSubtask(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	DeliverSubtaskRollback(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	HandleTaskImmediately(context.Context, *HandleTaskImmediatelyRequest) (*HandleTaskImmediatelyResponse, error)
+	SyncAliveNodes(context.Context, *SyncAliveNodesRequest) (*SyncAliveNodesResponse, error)
 	mustEmbedUnimplementedTaskXServiceServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedTaskXServiceServer) DeliverSubtaskRollback(context.Context, *
 }
 func (UnimplementedTaskXServiceServer) HandleTaskImmediately(context.Context, *HandleTaskImmediatelyRequest) (*HandleTaskImmediatelyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HandleTaskImmediately not implemented")
+}
+func (UnimplementedTaskXServiceServer) SyncAliveNodes(context.Context, *SyncAliveNodesRequest) (*SyncAliveNodesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SyncAliveNodes not implemented")
 }
 func (UnimplementedTaskXServiceServer) mustEmbedUnimplementedTaskXServiceServer() {}
 func (UnimplementedTaskXServiceServer) testEmbeddedByValue()                      {}
@@ -206,6 +222,24 @@ func _TaskXService_HandleTaskImmediately_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TaskXService_SyncAliveNodes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SyncAliveNodesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TaskXServiceServer).SyncAliveNodes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TaskXService_SyncAliveNodes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TaskXServiceServer).SyncAliveNodes(ctx, req.(*SyncAliveNodesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TaskXService_ServiceDesc is the grpc.ServiceDesc for TaskXService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -229,7 +263,11 @@ var TaskXService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "HandleTaskImmediately",
 			Handler:    _TaskXService_HandleTaskImmediately_Handler,
 		},
+		{
+			MethodName: "SyncAliveNodes",
+			Handler:    _TaskXService_SyncAliveNodes_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "taskx/proto/taskx.proto",
+	Metadata: "taskx.proto",
 }

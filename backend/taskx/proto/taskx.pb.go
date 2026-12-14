@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v7.34.1
-// source: taskx/proto/taskx.proto
+// source: taskx.proto
 
 package proto
 
@@ -31,7 +31,7 @@ type DeliverRequest struct {
 
 func (x *DeliverRequest) Reset() {
 	*x = DeliverRequest{}
-	mi := &file_taskx_proto_taskx_proto_msgTypes[0]
+	mi := &file_taskx_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +43,7 @@ func (x *DeliverRequest) String() string {
 func (*DeliverRequest) ProtoMessage() {}
 
 func (x *DeliverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_taskx_proto_msgTypes[0]
+	mi := &file_taskx_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,7 +56,7 @@ func (x *DeliverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliverRequest.ProtoReflect.Descriptor instead.
 func (*DeliverRequest) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_taskx_proto_rawDescGZIP(), []int{0}
+	return file_taskx_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *DeliverRequest) GetIds() []string {
@@ -81,7 +81,7 @@ type DeliverResponse struct {
 
 func (x *DeliverResponse) Reset() {
 	*x = DeliverResponse{}
-	mi := &file_taskx_proto_taskx_proto_msgTypes[1]
+	mi := &file_taskx_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -93,7 +93,7 @@ func (x *DeliverResponse) String() string {
 func (*DeliverResponse) ProtoMessage() {}
 
 func (x *DeliverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_taskx_proto_msgTypes[1]
+	mi := &file_taskx_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -106,7 +106,7 @@ func (x *DeliverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliverResponse.ProtoReflect.Descriptor instead.
 func (*DeliverResponse) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_taskx_proto_rawDescGZIP(), []int{1}
+	return file_taskx_proto_rawDescGZIP(), []int{1}
 }
 
 type HandleTaskImmediatelyRequest struct {
@@ -119,7 +119,7 @@ type HandleTaskImmediatelyRequest struct {
 
 func (x *HandleTaskImmediatelyRequest) Reset() {
 	*x = HandleTaskImmediatelyRequest{}
-	mi := &file_taskx_proto_taskx_proto_msgTypes[2]
+	mi := &file_taskx_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +131,7 @@ func (x *HandleTaskImmediatelyRequest) String() string {
 func (*HandleTaskImmediatelyRequest) ProtoMessage() {}
 
 func (x *HandleTaskImmediatelyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_taskx_proto_msgTypes[2]
+	mi := &file_taskx_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +144,7 @@ func (x *HandleTaskImmediatelyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleTaskImmediatelyRequest.ProtoReflect.Descriptor instead.
 func (*HandleTaskImmediatelyRequest) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_taskx_proto_rawDescGZIP(), []int{2}
+	return file_taskx_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *HandleTaskImmediatelyRequest) GetTaskIds() []string {
@@ -169,7 +169,7 @@ type HandleTaskImmediatelyResponse struct {
 
 func (x *HandleTaskImmediatelyResponse) Reset() {
 	*x = HandleTaskImmediatelyResponse{}
-	mi := &file_taskx_proto_taskx_proto_msgTypes[3]
+	mi := &file_taskx_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -181,7 +181,7 @@ func (x *HandleTaskImmediatelyResponse) String() string {
 func (*HandleTaskImmediatelyResponse) ProtoMessage() {}
 
 func (x *HandleTaskImmediatelyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_taskx_proto_msgTypes[3]
+	mi := &file_taskx_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -194,14 +194,102 @@ func (x *HandleTaskImmediatelyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleTaskImmediatelyResponse.ProtoReflect.Descriptor instead.
 func (*HandleTaskImmediatelyResponse) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_taskx_proto_rawDescGZIP(), []int{3}
+	return file_taskx_proto_rawDescGZIP(), []int{3}
 }
 
-var File_taskx_proto_taskx_proto protoreflect.FileDescriptor
+type SyncAliveNodesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AliveNodes    []string               `protobuf:"bytes,1,rep,name=alive_nodes,json=aliveNodes,proto3" json:"alive_nodes,omitempty"`
+	LeaderName    string                 `protobuf:"bytes,2,opt,name=leader_name,json=leaderName,proto3" json:"leader_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
 
-const file_taskx_proto_taskx_proto_rawDesc = "" +
+func (x *SyncAliveNodesRequest) Reset() {
+	*x = SyncAliveNodesRequest{}
+	mi := &file_taskx_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncAliveNodesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncAliveNodesRequest) ProtoMessage() {}
+
+func (x *SyncAliveNodesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_taskx_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncAliveNodesRequest.ProtoReflect.Descriptor instead.
+func (*SyncAliveNodesRequest) Descriptor() ([]byte, []int) {
+	return file_taskx_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SyncAliveNodesRequest) GetAliveNodes() []string {
+	if x != nil {
+		return x.AliveNodes
+	}
+	return nil
+}
+
+func (x *SyncAliveNodesRequest) GetLeaderName() string {
+	if x != nil {
+		return x.LeaderName
+	}
+	return ""
+}
+
+type SyncAliveNodesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncAliveNodesResponse) Reset() {
+	*x = SyncAliveNodesResponse{}
+	mi := &file_taskx_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncAliveNodesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncAliveNodesResponse) ProtoMessage() {}
+
+func (x *SyncAliveNodesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_taskx_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncAliveNodesResponse.ProtoReflect.Descriptor instead.
+func (*SyncAliveNodesResponse) Descriptor() ([]byte, []int) {
+	return file_taskx_proto_rawDescGZIP(), []int{5}
+}
+
+var File_taskx_proto protoreflect.FileDescriptor
+
+const file_taskx_proto_rawDesc = "" +
 	"\n" +
-	"\x17taskx/proto/taskx.proto\x12\x05taskx\"=\n" +
+	"\vtaskx.proto\x12\x05taskx\"=\n" +
 	"\x0eDeliverRequest\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x11\n" +
@@ -209,68 +297,79 @@ const file_taskx_proto_taskx_proto_rawDesc = "" +
 	"\x1cHandleTaskImmediatelyRequest\x12\x19\n" +
 	"\btask_ids\x18\x01 \x03(\tR\ataskIds\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x1f\n" +
-	"\x1dHandleTaskImmediatelyResponse2\xba\x02\n" +
+	"\x1dHandleTaskImmediatelyResponse\"Y\n" +
+	"\x15SyncAliveNodesRequest\x12\x1f\n" +
+	"\valive_nodes\x18\x01 \x03(\tR\n" +
+	"aliveNodes\x12\x1f\n" +
+	"\vleader_name\x18\x02 \x01(\tR\n" +
+	"leaderName\"\x18\n" +
+	"\x16SyncAliveNodesResponse2\x89\x03\n" +
 	"\fTaskXService\x12<\n" +
 	"\vDeliverTask\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12?\n" +
 	"\x0eDeliverSubtask\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12G\n" +
 	"\x16DeliverSubtaskRollback\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12b\n" +
-	"\x15HandleTaskImmediately\x12#.taskx.HandleTaskImmediatelyRequest\x1a$.taskx.HandleTaskImmediatelyResponseB/Z-github.com/caiflower/common-tools/taskx/protob\x06proto3"
+	"\x15HandleTaskImmediately\x12#.taskx.HandleTaskImmediatelyRequest\x1a$.taskx.HandleTaskImmediatelyResponse\x12M\n" +
+	"\x0eSyncAliveNodes\x12\x1c.taskx.SyncAliveNodesRequest\x1a\x1d.taskx.SyncAliveNodesResponseB/Z-github.com/caiflower/common-tools/taskx/protob\x06proto3"
 
 var (
-	file_taskx_proto_taskx_proto_rawDescOnce sync.Once
-	file_taskx_proto_taskx_proto_rawDescData []byte
+	file_taskx_proto_rawDescOnce sync.Once
+	file_taskx_proto_rawDescData []byte
 )
 
-func file_taskx_proto_taskx_proto_rawDescGZIP() []byte {
-	file_taskx_proto_taskx_proto_rawDescOnce.Do(func() {
-		file_taskx_proto_taskx_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_taskx_proto_taskx_proto_rawDesc), len(file_taskx_proto_taskx_proto_rawDesc)))
+func file_taskx_proto_rawDescGZIP() []byte {
+	file_taskx_proto_rawDescOnce.Do(func() {
+		file_taskx_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_taskx_proto_rawDesc), len(file_taskx_proto_rawDesc)))
 	})
-	return file_taskx_proto_taskx_proto_rawDescData
+	return file_taskx_proto_rawDescData
 }
 
-var file_taskx_proto_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_taskx_proto_taskx_proto_goTypes = []any{
+var file_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_taskx_proto_goTypes = []any{
 	(*DeliverRequest)(nil),                // 0: taskx.DeliverRequest
 	(*DeliverResponse)(nil),               // 1: taskx.DeliverResponse
 	(*HandleTaskImmediatelyRequest)(nil),  // 2: taskx.HandleTaskImmediatelyRequest
 	(*HandleTaskImmediatelyResponse)(nil), // 3: taskx.HandleTaskImmediatelyResponse
+	(*SyncAliveNodesRequest)(nil),         // 4: taskx.SyncAliveNodesRequest
+	(*SyncAliveNodesResponse)(nil),        // 5: taskx.SyncAliveNodesResponse
 }
-var file_taskx_proto_taskx_proto_depIdxs = []int32{
+var file_taskx_proto_depIdxs = []int32{
 	0, // 0: taskx.TaskXService.DeliverTask:input_type -> taskx.DeliverRequest
 	0, // 1: taskx.TaskXService.DeliverSubtask:input_type -> taskx.DeliverRequest
 	0, // 2: taskx.TaskXService.DeliverSubtaskRollback:input_type -> taskx.DeliverRequest
 	2, // 3: taskx.TaskXService.HandleTaskImmediately:input_type -> taskx.HandleTaskImmediatelyRequest
-	1, // 4: taskx.TaskXService.DeliverTask:output_type -> taskx.DeliverResponse
-	1, // 5: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
-	1, // 6: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
-	3, // 7: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
+	4, // 4: taskx.TaskXService.SyncAliveNodes:input_type -> taskx.SyncAliveNodesRequest
+	1, // 5: taskx.TaskXService.DeliverTask:output_type -> taskx.DeliverResponse
+	1, // 6: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
+	1, // 7: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
+	3, // 8: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
+	5, // 9: taskx.TaskXService.SyncAliveNodes:output_type -> taskx.SyncAliveNodesResponse
+	5, // [5:10] is the sub-list for method output_type
+	0, // [0:5] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_taskx_proto_taskx_proto_init() }
-func file_taskx_proto_taskx_proto_init() {
-	if File_taskx_proto_taskx_proto != nil {
+func init() { file_taskx_proto_init() }
+func file_taskx_proto_init() {
+	if File_taskx_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_taskx_proto_taskx_proto_rawDesc), len(file_taskx_proto_taskx_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_taskx_proto_rawDesc), len(file_taskx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_taskx_proto_taskx_proto_goTypes,
-		DependencyIndexes: file_taskx_proto_taskx_proto_depIdxs,
-		MessageInfos:      file_taskx_proto_taskx_proto_msgTypes,
+		GoTypes:           file_taskx_proto_goTypes,
+		DependencyIndexes: file_taskx_proto_depIdxs,
+		MessageInfos:      file_taskx_proto_msgTypes,
 	}.Build()
-	File_taskx_proto_taskx_proto = out.File
-	file_taskx_proto_taskx_proto_goTypes = nil
-	file_taskx_proto_taskx_proto_depIdxs = nil
+	File_taskx_proto = out.File
+	file_taskx_proto_goTypes = nil
+	file_taskx_proto_depIdxs = nil
 }

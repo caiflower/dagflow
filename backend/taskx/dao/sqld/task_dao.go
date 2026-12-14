@@ -110,6 +110,28 @@ func (d *taskDAO) GetTodoTask(ctx context.Context, taskState []string, t basic.T
 	return res, err
 }
 
+// GetTodoTaskByShards queries todo tasks owned by the given shard IDs.
+func (d *taskDAO) GetTodoTaskByShards(ctx context.Context, shardIDs []int32, taskState []string, t basic.Time, limit int) ([]model.Task, error) {
+	if len(shardIDs) == 0 || len(taskState) == 0 {
+		return nil, nil
+	}
+	var res []model.Task
+	q := d.client.GetDB().NewSelect().
+		Model(&res).
+		ModelTableExpr(d.tableName).
+		Where("shard_id IN (?)", bun.List(shardIDs)).
+		Where("status = ?", 1).
+		Where("state IN (?)", bun.List(taskState)).
+		Where("execute_time < ? or execute_time IS NULL", t.DBString())
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	if err := q.Scan(ctx, &res); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
 func (d *taskDAO) GetOldTasks(ctx context.Context, taskState []string, beforeCreateTime basic.Time) ([]model.Task, error) {
 	var res []model.Task
 	err := d.client.GetDB().NewSelect().

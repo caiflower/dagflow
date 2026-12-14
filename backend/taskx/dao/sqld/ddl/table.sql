@@ -18,11 +18,13 @@ CREATE TABLE IF NOT EXISTS `task` (
       `affinity_type` VARCHAR(20) COMMENT '亲和性类型(SameNode, ForceSameNode, Random)',
       `primary_worker` VARCHAR(128) COMMENT '主要执行节点',
       `rollback_strategy` VARCHAR(20) NOT NULL DEFAULT 'rollback_all' COMMENT '回滚策略(rollback_all, rollback_failed, rollback_custom)',
+      `shard_id` INT NOT NULL DEFAULT 0 COMMENT 'logical dispatch shard id',
       INDEX idx_request_id (`request_id`),
       INDEX idx_state (`state`),
       INDEX idx_execute_time (`execute_time`),
       INDEX idx_affinity_type (`affinity_type`),
       INDEX idx_primary_worker (`primary_worker`),
+      INDEX idx_shard_status_state_exec (`shard_id`, `status`, `state`, `execute_time`),
       UNIQUE INDEX idx_id (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_bin;
 
@@ -85,6 +87,7 @@ CREATE TABLE IF NOT EXISTS `task_archive` (
     `affinity_type` VARCHAR(20) COMMENT '亲和性类型(SameNode, ForceSameNode, Random)',
     `primary_worker` VARCHAR(128) COMMENT '主要执行节点',
     `rollback_strategy` VARCHAR(20) NOT NULL DEFAULT 'rollback_all' COMMENT '回滚策略(rollback_all, rollback_failed, rollback_custom)',
+    `shard_id` INT NOT NULL DEFAULT 0 COMMENT 'logical dispatch shard id',
     INDEX idx_request_id (`request_id`),
     INDEX idx_state (`state`),
     INDEX idx_execute_time (`execute_time`),

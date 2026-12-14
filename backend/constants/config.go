@@ -26,11 +26,20 @@ var DefaultConfig config.DefaultConfig
 
 // Config 业务配置（由 etc/config.yaml 加载）
 type Config struct {
-	GoMaxProcs    int          `yaml:"go_max_procs" json:"go_max_procs"`
-	RedisEmbedded bool         `yaml:"redis_embedded" json:"redis_embedded"`
-	GRPC          GRPCConfig   `yaml:"grpc" json:"grpc"`
-	Tables        TablesConfig `yaml:"tables" json:"tables"`
-	Retry         RetryConfig  `yaml:"retry" json:"retry"`
+	GoMaxProcs    int            `yaml:"go_max_procs" json:"go_max_procs"`
+	RedisEmbedded bool           `yaml:"redis_embedded" json:"redis_embedded"`
+	GRPC          GRPCConfig     `yaml:"grpc" json:"grpc"`
+	Tables        TablesConfig   `yaml:"tables" json:"tables"`
+	Retry         RetryConfig    `yaml:"retry" json:"retry"`
+	Dispatch      DispatchConfig `yaml:"dispatch" json:"dispatch"`
+}
+
+// DispatchConfig configures taskx task dispatching mode and sharding parameters.
+type DispatchConfig struct {
+	Mode           string `yaml:"mode" json:"mode"`
+	ShardCount     int    `yaml:"shard_count" json:"shard_count"`
+	Worker         int    `yaml:"worker" json:"worker"`
+	ScanBatchLimit int    `yaml:"scan_batch_limit" json:"scan_batch_limit"`
 }
 
 // RetryConfig configures default subtask retry behavior for DAG executions.

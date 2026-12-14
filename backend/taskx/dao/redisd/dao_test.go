@@ -551,3 +551,124 @@ func TestStore_RunInTx_AtomicBatch(t *testing.T) {
 	edges, _ := edgeDao.GetByTaskID(ctx, "atomic-1")
 	assert.Len(t, edges, 1)
 }
+
+// TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat verifies shard-scoped Redis ZSet scanning and legacy key fallback.
+func TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	dao := NewTaskDAOWithConfig(rc, &KeyConfig{Prefix: "taskx", ShardCount: 16})
+	ctx := context.Background()
+
+	tasks := []*model.Task{
+		{ID: "rt-s0", TaskName: "s0", State: "pending", Status: 1, ShardID: 0},
+		{ID: "rt-s3", TaskName: "s3", State: "pending", Status: 1, ShardID: 3},
+		{ID: "rt-s7", TaskName: "s7", State: "running", Status: 1, ShardID: 7},
+	}
+	for _, item := range tasks {
+		_, err := dao.Insert(ctx, item)
+		require.NoError(t, err)
+	}
+
+	// Simulate a pre-upgrade task stored in the legacy single todo ZSet with shardID=0.
+	legacyTask := &model.Task{ID: "rt-legacy", TaskName: "legacy", State: "pending", Status: 1, ShardID: 0}
+	fields, err := toHash(legacyTask)
+	require.NoError(t, err)
+	rc.Cmd().HSet(ctx, TaskKey("taskx", legacyTask.ID), fields)
+	rc.Cmd().ZAdd(ctx, TodoSetKey("taskx"), redis.Z{Score: 0, Member: legacyTask.ID})
+
+	endTime := basic.NewFromTime(time.Now().Add(time.Minute))
+
+	// Scanning shard 3 only returns rt-s3.
+	s3, err := dao.GetTodoTaskByShards(ctx, []int32{3}, []string{"pending", "running"}, endTime, 10)
+	require.NoError(t, err)
+	require.Len(t, s3, 1)
+	assert.Equal(t, "rt-s3", s3[0].ID)
+
+	// Scanning shard 0 picks up both rt-s0 and legacy rt-legacy.
+	s0, err := dao.GetTodoTaskByShards(ctx, []int32{0}, []string{"pending", "running"}, endTime, 10)
+	require.NoError(t, err)
+	ids0 := map[string]bool{}
+	for _, item := range s0 {
+		ids0[item.ID] = true
+	}
+	assert.True(t, ids0["rt-s0"])
+	assert.True(t, ids0["rt-legacy"])
+
+	// Master-mode GetTodoTask still sees all tasks across shards and legacy key.
+	all, err := dao.GetTodoTask(ctx, []string{"pending", "running"}, endTime)
+	require.NoError(t, err)
+	assert.Len(t, all, 4)
+
+	// Terminal SetState removes the task from its shard ZSet.
+	_, err = dao.SetState(ctx, "rt-s3", "succeeded")
+	require.NoError(t, err)
+	s3After, err := dao.GetTodoTaskByShards(ctx, []int32{3}, []string{"pending", "running"}, endTime, 10)
+	require.NoError(t, err)
+	assert.Empty(t, s3After)
+}
+
+// TestTaskDAO_SetState_RetryReaddsToShardZSet verifies resetting a failed task to pending restores it to its shard ZSet.
+func TestTaskDAO_SetState_RetryReaddsToShardZSet(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	dao := NewTaskDAOWithConfig(rc, &KeyConfig{Prefix: "taskx", ShardCount: 16})
+	ctx := context.Background()
+
+	_, err := dao.Insert(ctx, &model.Task{ID: "rt-retry", TaskName: "retry", State: "pending", Status: 1, ShardID: 5})
+	require.NoError(t, err)
+
+	endTime := basic.NewFromTime(time.Now().Add(time.Minute))
+
+	// Mark failed -> removed from shard ZSet.
+	_, err = dao.SetState(ctx, "rt-retry", "failed")
+	require.NoError(t, err)
+	got, err := dao.GetTodoTaskByShards(ctx, []int32{5}, []string{"pending", "running"}, endTime, 10)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Reset to pending (RetryTask) -> re-added to shard 5 ZSet.
+	_, err = dao.SetState(ctx, "rt-retry", "pending")
+	require.NoError(t, err)
+	got, err = dao.GetTodoTaskByShards(ctx, []int32{5}, []string{"pending", "running"}, endTime, 10)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "rt-retry", got[0].ID)
+}
+
+// TestTaskDAO_GetTodoTaskByShards_RoundRobinFairness verifies a busy low shard cannot starve higher shards under limit.
+func TestTaskDAO_GetTodoTaskByShards_RoundRobinFairness(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	dao := NewTaskDAOWithConfig(rc, &KeyConfig{Prefix: "taskx", ShardCount: 16})
+	ctx := context.Background()
+
+	for i := 0; i < 30; i++ {
+		_, err := dao.Insert(ctx, &model.Task{
+			ID:       "s1-" + string(rune('a'+i%26)) + string(rune('0'+i/26)),
+			TaskName: "busy",
+			State:    "pending",
+			Status:   1,
+			ShardID:  1,
+		})
+		require.NoError(t, err)
+	}
+	for i := 0; i < 5; i++ {
+		_, err := dao.Insert(ctx, &model.Task{
+			ID:       "s9-" + string(rune('0'+i)),
+			TaskName: "high",
+			State:    "pending",
+			Status:   1,
+			ShardID:  9,
+		})
+		require.NoError(t, err)
+	}
+
+	endTime := basic.NewFromTime(time.Now().Add(time.Minute))
+	got, err := dao.GetTodoTaskByShards(ctx, []int32{1, 9}, []string{"pending"}, endTime, 10)
+	require.NoError(t, err)
+	require.Len(t, got, 10)
+
+	shardCounts := map[int32]int{}
+	for _, item := range got {
+		shardCounts[item.ShardID]++
+	}
+	assert.Equal(t, 5, shardCounts[1])
+	assert.Equal(t, 5, shardCounts[9])
+}

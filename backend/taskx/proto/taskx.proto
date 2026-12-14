@@ -9,6 +9,7 @@ service TaskXService {
   rpc DeliverSubtask(DeliverRequest) returns (DeliverResponse);
   rpc DeliverSubtaskRollback(DeliverRequest) returns (DeliverResponse);
   rpc HandleTaskImmediately(HandleTaskImmediatelyRequest) returns (HandleTaskImmediatelyResponse);
+  rpc SyncAliveNodes(SyncAliveNodesRequest) returns (SyncAliveNodesResponse);
 }
 
 message DeliverRequest {
@@ -25,4 +26,12 @@ message HandleTaskImmediatelyRequest {
 }
 
 message HandleTaskImmediatelyResponse {
+}
+
+message SyncAliveNodesRequest {
+  repeated string alive_nodes = 1;
+  string leader_name = 2;
+}
+
+message SyncAliveNodesResponse {
 }

@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS task (
     status TINYINT /* 任务状态(0:禁用, 1:启用) */,
     affinity_type VARCHAR(20) /* 亲和性类型(SameNode, ForceSameNode, Random) */,
     primary_worker VARCHAR(128) /* 主要执行节点 */,
-    rollback_strategy VARCHAR(20) NOT NULL DEFAULT 'rollback_all' /* 回滚策略(rollback_all, rollback_failed, rollback_custom) */
+    rollback_strategy VARCHAR(20) NOT NULL DEFAULT 'rollback_all' /* 回滚策略(rollback_all, rollback_failed, rollback_custom) */,
+    shard_id INT NOT NULL DEFAULT 0 /* logical dispatch shard id */
     );
 
 -- 为task表创建索引
@@ -26,6 +27,7 @@ CREATE INDEX IF NOT EXISTS idx_task_state ON task(state);
 CREATE INDEX IF NOT EXISTS idx_task_execute_time ON task(execute_time);
 CREATE INDEX IF NOT EXISTS idx_task_affinity_type ON task(affinity_type);
 CREATE INDEX IF NOT EXISTS idx_task_primary_worker ON task(primary_worker);
+CREATE INDEX IF NOT EXISTS idx_task_shard_status_state_exec ON task(shard_id, status, state, execute_time);
 
 -- 2. 创建subtask表（无内联索引）
 CREATE TABLE IF NOT EXISTS subtask (
@@ -87,7 +89,8 @@ CREATE TABLE IF NOT EXISTS task_archive (
     status TINYINT /* 任务状态(0:禁用, 1:启用) */,
     affinity_type VARCHAR(20) /* 亲和性类型(SameNode, ForceSameNode, Random) */,
     primary_worker VARCHAR(128) /* 主要执行节点 */,
-    rollback_strategy VARCHAR(20) NOT NULL DEFAULT 'rollback_all' /* 回滚策略(rollback_all, rollback_failed, rollback_custom) */
+    rollback_strategy VARCHAR(20) NOT NULL DEFAULT 'rollback_all' /* 回滚策略(rollback_all, rollback_failed, rollback_custom) */,
+    shard_id INT NOT NULL DEFAULT 0 /* logical dispatch shard id */
     );
 
 -- 为task_archive表创建索引

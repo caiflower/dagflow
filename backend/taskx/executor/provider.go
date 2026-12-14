@@ -3,7 +3,17 @@ package executor
 import (
 	"context"
 	"reflect"
+
+	"github.com/caiflower/common-tools/pkg/json"
 )
+
+func unmarshalJSON(data []byte, target any) error {
+	return json.Unmarshal(data, target)
+}
+
+func marshalJSON(v any) ([]byte, error) {
+	return json.Marshal(v)
+}
 
 // ExecutorProvider 执行器提供者接口（最小接口，仅2个方法）
 // 各实现使用泛型替代 interface{} 以提供编译时类型安全

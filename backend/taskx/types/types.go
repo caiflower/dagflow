@@ -30,3 +30,53 @@ type TaskDetail struct {
 type TaskQueryService interface {
 	GetTasks(ctx context.Context, taskIDs []string) ([]TaskDetail, error)
 }
+
+type TaskState string
+
+const (
+	TaskPending   TaskState = "pending"
+	TaskRunning   TaskState = "running"
+	TaskSucceeded TaskState = "succeeded"
+	TaskFailed    TaskState = "failed"
+	TaskSkipped   TaskState = "skipped"
+)
+
+type TaskRollbackState string
+
+const (
+	RollbackPending   TaskRollbackState = "rollback_pending"
+	RollingBack       TaskRollbackState = "rolling_back"
+	RollbackSucceeded TaskRollbackState = "rollback_succeeded"
+	RollbackFailed    TaskRollbackState = "rollback_failed"
+	NoneRollback      TaskRollbackState = "none_rollback"
+)
+
+type TaskAffinityType string
+
+const (
+	AffinityRandom         TaskAffinityType = "random"
+	AffinityForceSameNode  TaskAffinityType = "force_same_node"
+	AffinityPreferSameNode TaskAffinityType = "prefer_same_node"
+)
+
+const (
+	DefaultRetryCount    int8  = 3
+	DefaultRetryInterval int32 = 0
+)
+
+const (
+	TriggerModeAllPredecessor = "all_predecessor"
+	TriggerModeAnyPredecessor = "any_predecessor"
+)
+
+const (
+	EdgeTypeControl        = "control"
+	EdgeTypeData           = "data"
+	EdgeTypeControlAndData = "control+data"
+)
+
+const (
+	RollbackStrategyAll    = "rollback_all"
+	RollbackStrategyFailed = "rollback_failed"
+	RollbackStrategyCustom = "rollback_custom"
+)

@@ -250,7 +250,15 @@ func (s *Subtask) GetExecutor() executor.ExecutorProvider {
 
 // IsFinished checks whether the subtask is finished
 func (s *Subtask) IsFinished() bool {
-	return s.subtask.State == string(types.TaskSucceeded) || s.subtask.State == string(types.TaskFailed)
+	return isFinished(s.subtask.State)
+}
+
+func isFinished(state string) bool {
+	return state == string(types.TaskFailed) || state == string(types.TaskSucceeded)
+}
+
+func isRollbackFinished(state string) bool {
+	return state == string(types.RollbackFailed) || state == string(types.RollbackSucceeded) || state == string(types.NoneRollback)
 }
 
 // IsSkipped checks whether the subtask is skipped

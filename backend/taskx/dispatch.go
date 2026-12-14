@@ -90,6 +90,14 @@ type taskDispatcher struct {
 	cacheCoordinator *cached.Coordinator
 }
 
+// Re-exported types for backward compatibility.
+type (
+	BackupConfig     = types.BackupConfig
+	BackupManager    = types.BackupManager
+	TaskDetail       = types.TaskDetail
+	TaskQueryService = types.TaskQueryService
+)
+
 type Config struct {
 	TaskWorker               int           `yaml:"taskWorker" default:"20"`
 	TaskQueueSize            int           `yaml:"taskQueueSize" default:"100"`

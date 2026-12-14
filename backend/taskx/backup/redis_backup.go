@@ -26,7 +26,6 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded)}
 	}
 
-	c := m.RedisClient.Cmd()
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))
 	if err != nil {
 		logger.Error("[RedisBackupManager] query tasks for cleanup failed. err: %v", err)
@@ -43,22 +42,12 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 	if prefix == "" {
 		prefix = redisd.DefaultKeyConfig().Prefix
 	}
-	pipe := c.Pipeline()
+	scripts := redisd.GetScriptExecutor(m.RedisClient)
 	for _, task := range tasks {
-		taskID := task.ID
-		pipe.Del(ctx, redisd.TaskKey(prefix, taskID))
-		pipe.ZRem(ctx, redisd.TodoSetKey(prefix), taskID)
-		pipe.ZRem(ctx, redisd.TodoShardSetKey(prefix, task.ShardID), taskID)
-		subtaskIDs, _ := c.SMembers(ctx, redisd.SubtaskIndexKey(prefix, taskID)).Result()
-		for _, sid := range subtaskIDs {
-			pipe.Del(ctx, redisd.SubtaskKey(prefix, sid))
+		if err := scripts.DeleteTaskBundle(ctx, prefix, task.ID, task.ShardID); err != nil {
+			logger.Error("[RedisBackupManager] delete task bundle %s failed. err: %v", task.ID, err)
+			return 0, err
 		}
-		pipe.Del(ctx, redisd.SubtaskIndexKey(prefix, taskID))
-		pipe.Del(ctx, redisd.EdgeIndexKey(prefix, taskID))
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		logger.Error("[RedisBackupManager] pipeline exec failed. err: %v", err)
-		return 0, err
 	}
 
 	logger.Info("[RedisBackupManager] cleaned up %d expired tasks", len(tasks))

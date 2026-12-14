@@ -5,51 +5,59 @@ import (
 
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao"
-	"github.com/redis/go-redis/v9"
 )
 
-// redisStore implements dao.Store for Redis.
-// RunInTx uses a pipeline to batch commands and executes them atomically.
+// redisStore implements dao.Store for Redis using ScriptManager Lua batch execution.
 type redisStore struct {
-	client v2.RedisClient
+	client  v2.RedisClient
+	scripts *ScriptExecutor
 }
 
-// pipelineKey is the context key for storing the Redis pipeline during RunInTx.
-type pipelineKey struct{}
-
-// NewStore creates a Redis-backed Store.
-func NewStore(client v2.RedisClient) dao.Store {
-	return &redisStore{client: client}
+// CmdBatch collects Redis commands inside a RunInTx boundary for atomic Lua execution.
+type CmdBatch struct {
+	Cmds []RedisCmd
 }
 
-// RunInTx executes fn within an atomic pipeline context.
-// If a pipeline already exists in the context (nested call), it reuses it.
-func (s *redisStore) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	// If already in a pipeline context, reuse it (nested transaction)
-	if existing := ctx.Value(pipelineKey{}); existing != nil {
-		return fn(ctx)
-	}
-
-	// Create a new pipeline
-	pipe := cmd(s.client).Pipeline()
-	txCtx := context.WithValue(ctx, pipelineKey{}, pipe)
-
-	// Execute the function (collects commands into the pipeline)
-	if err := fn(txCtx); err != nil {
-		return err
-	}
-
-	// Execute all collected commands atomically
-	_, err := pipe.Exec(ctx)
-	return err
+// Add appends one or more commands to the batch.
+func (b *CmdBatch) Add(cmds ...RedisCmd) {
+	b.Cmds = append(b.Cmds, cmds...)
 }
 
-// getPipe returns the redis.Pipeliner from context if present, nil otherwise.
-func getPipe(ctx context.Context) redis.Pipeliner {
-	if p := ctx.Value(pipelineKey{}); p != nil {
-		if pipe, ok := p.(redis.Pipeliner); ok {
-			return pipe
+type batchKey struct{}
+
+// WithBatchContext attaches a CmdBatch to ctx so DAO writes queue commands instead of executing immediately.
+func WithBatchContext(ctx context.Context, batch *CmdBatch) context.Context {
+	return context.WithValue(ctx, batchKey{}, batch)
+}
+
+// BatchFromContext retrieves an active CmdBatch from ctx, or nil if none is present.
+func BatchFromContext(ctx context.Context) *CmdBatch {
+	if b := ctx.Value(batchKey{}); b != nil {
+		if batch, ok := b.(*CmdBatch); ok {
+			return batch
 		}
 	}
 	return nil
+}
+
+// NewStore creates a Redis-backed Store.
+func NewStore(client v2.RedisClient) dao.Store {
+	return &redisStore{
+		client:  client,
+		scripts: GetScriptExecutor(client),
+	}
+}
+
+// RunInTx collects all commands produced by fn and executes them via Lua batch_exec.
+func (s *redisStore) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if existing := BatchFromContext(ctx); existing != nil {
+		return fn(ctx)
+	}
+
+	batch := &CmdBatch{}
+	txCtx := WithBatchContext(ctx, batch)
+	if err := fn(txCtx); err != nil {
+		return err
+	}
+	return s.scripts.ExecBatch(ctx, batch.Cmds)
 }

@@ -1,0 +1,185 @@
+# DAGFlow Redis Key 设计与内容说明
+
+本文档完整说明 DAGFlow 中所有 Redis Key 的命名规范、数据结构、存储内容、生命周期（TTL / 清理策略）以及在不同存储模式（`redis` / `both`）下的行为差异，便于开发排障与线上运维。
+
+---
+
+## 1. 命名规范与前缀配置
+
+- **`taskx` DAO 层所有 Key**均以 `{prefix}` 为前缀，默认值为 `taskx`，可通过 `backend/etc/config.yaml` 中的 `storage.redis_key_prefix`（或 `taskx.Config.RedisKeys.Prefix`）自定义。
+- **实体与任务索引 Key** 采用 Redis Cluster Hash Tag（`{id}`），保证同一 `taskID` 下的 `task:{taskID}`、`task:{taskID}:subtasks`、`task:{taskID}:edges` 落在同一 Hash Slot。
+- **存储模式差异**：
+  - `storage.backend: "sql"`：不使用 `taskx` Redis Key。
+  - `storage.backend: "redis"`：Redis 作为唯一持久化存储，所有活跃任务 Key 默认无 TTL，由 `RedisBackupManager` 定期清理。
+  - `storage.backend: "both"`：SQL 作为持久化真源，Redis 作为 Write-Through 缓存层；仅缓存活跃表（`Task` / `Subtask` / `TaskEdge`），归档表（`*_archive`）直连 SQL；任务进入终态后由 `TerminalTTL` 自动过期，并由 `HybridBackupManager` 归档时顺带清理残留 Key。
+
+---
+
+## 2. Redis Key 总览表
+
+| Key 模板 | 类型 | 用途 | 适用模式 | TTL / 清理策略 |
+| :--- | :--- | :--- | :--- | :--- |
+| `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `redis` / `both` | 活跃期无 TTL；`both` 终态设 `terminal_ttl`（默认 `1h`）；归档时删除 |
+| `{prefix}:subtask:{subtaskID}` | Hash | 单个子任务节点详情 | `redis` / `both` | 同所属任务 |
+| `{prefix}:edge:{edgeID}` | Hash | 单条 DAG 边（控制/数据依赖）详情 | `redis` / `both` | 同所属任务 |
+| `{prefix}:todo:shard:{shardID}` | ZSet | 分片待调度队列（按执行时间排序） | `redis` / `both` | 无 TTL；终态 `ZREM`，重试重新 `ZADD` |
+| `{prefix}:task:{taskID}:subtasks` | Set | 任务到子任务 ID 的关联索引 | `redis` / `both` | 同所属任务 |
+| `{prefix}:task:{taskID}:edges` | Set | 任务到边 ID 的关联索引（含空边哨兵） | `redis` / `both` | 同所属任务 |
+| `{prefix}:cache:warmed` | String | 缓存预热完成哨兵与时间戳 | `both` | 无 TTL；Redis 重启/清空后消失并触发自动预热 |
+| `{prefix}:cache:warmup:lock` | String | 集群预热分布式互斥锁 | `both` | `warmup_lock_ttl`（默认 `30s`）；预热结束由 Lua 校验 owner 后释放 |
+| `dagflow:node:{nodeID}` | String | 远程执行器节点注册信息（`node_registry`） | 全部模式 | `5m`（心跳续期） |
+| `dagflow:func:{funcName}` | Set | 函数名到注册节点 ID 的映射（`node_registry`） | 全部模式 | 随节点注册/反注册维护 |
+
+---
+
+## 3. 实体数据 Key（Hash）详解
+
+实体 Hash 均通过 `redisd.toHash` / `fromHash` 序列化：Go 结构体先按 `json` tag 转为扁平 `map[string]string`，**JSON 字符串类型字段会自动去除外层双引号**以便 Lua 脚本直接做等值比对（如 CAS 校验 `worker`）。
+
+### 3.1 `{prefix}:task:{taskID}`（Hash）
+存储 `model.Task` 的完整字段：
+
+| Field | 类型说明 | 含义 |
+| :--- | :--- | :--- |
+| `id` | string | 任务唯一 ID |
+| `requestID` | string | 外部请求幂等 ID |
+| `taskName` | string | 所属 Flow / 任务名称 |
+| `input` | string | 任务输入参数（通常为 JSON 字符串） |
+| `output` | string | 任务输出结果（通常为 JSON 字符串） |
+| `worker` | string | 当前抢占执行该任务的节点名（CAS 比较字段） |
+| `retry` | int8 | 剩余重试次数 |
+| `retryInterval` | int32 | 重试间隔（秒） |
+| `urgent` | bool | 是否紧急任务（`"true"` / `"false"`） |
+| `state` | string | 任务状态：`pending` / `running` / `succeeded` / `failed` |
+| `description` | string | 任务描述 |
+| `createTime` | string | 创建时间（`basic.Time` 序列化字符串） |
+| `lastRunTime` | string | 最后执行时间 |
+| `executeTime` | string | 计划执行时间（用于计算 ZSet Score） |
+| `status` | int8 | 逻辑状态：`1` 启用、`0` 禁用、`-1` 软删除（读时过滤 `status <= 0`） |
+| `affinityType` | string | 节点亲和性策略：`SameNode` / `ForceSameNode` / `Random` |
+| `primaryWorker` | string | 亲和性主节点名 |
+| `rollbackStrategy` | string | 回滚策略：`rollback_all` / `rollback_failed` / `rollback_custom` |
+| `shardID` | int32 | 所属逻辑分片编号（`0 .. shardCount-1`） |
+
+### 3.2 `{prefix}:subtask:{subtaskID}`（Hash）
+存储 `model.Subtask` 的完整字段：
+
+| Field | 类型说明 | 含义 |
+| :--- | :--- | :--- |
+| `id` | string | 子任务唯一 ID |
+| `taskID` | string | 所属主任务 ID |
+| `preSubtaskID` | string | 前置子任务 ID 列表 |
+| `taskName` | string | 子任务节点名称 |
+| `triggerMode` | string | 触发模式：`all_predecessor` / `any_predecessor` |
+| `priority` | int | 调度优先级 |
+| `timeout` | int | 执行超时时间（秒） |
+| `input` | string | 子任务输入参数 |
+| `output` | string | 子任务输出结果 |
+| `state` | string | 子任务状态：`pending` / `running` / `succeeded` / `failed` |
+| `worker` | string | 当前抢占执行该子任务的节点名（CAS 比较字段） |
+| `retry` | int8 | 剩余重试次数 |
+| `retryInterval` | int32 | 重试间隔（秒） |
+| `rollback` | string | 回滚状态 / 策略 |
+| `lastRunTime` | string | 最后执行时间（更新时写入 `2006-01-02 15:04:05`） |
+| `status` | int8 | 逻辑状态：`1` 启用、`0` 禁用、`-1` 软删除 |
+| `settings` | string | 扩展配置 JSON（如分支条件 `branch_config`） |
+
+### 3.3 `{prefix}:edge:{edgeID}`（Hash）
+存储 `model.TaskEdge` 的完整字段：
+
+| Field | 类型说明 | 含义 |
+| :--- | :--- | :--- |
+| `id` | string | 边唯一 ID |
+| `taskID` | string | 所属主任务 ID |
+| `fromSubtaskID` | string | 上游源子任务 ID |
+| `toSubtaskID` | string | 下游目标子任务 ID |
+| `edgeType` | string | 边类型：`control` / `data` / `control+data` |
+| `fieldMappings` | string | 数据映射配置 JSON |
+| `createTime` | string | 创建时间 |
+
+---
+
+## 4. 调度与关联索引 Key（ZSet / Set）详解
+
+### 4.1 `{prefix}:todo:shard:{shardID}`（ZSet）
+- **作用**：分片级待调度任务索引，支持 `master` 模式（扫描全部分片）与 `sharded` 模式（节点只扫描自己拥有的分片）的高效到期扫描。
+- **内容**：
+  - `Member`：`taskID`
+  - `Score`：`task.ExecuteTime.Time().Unix()`（秒级 Unix 时间戳；若 `ExecuteTime` 为零值则 `Score = 0`，表示立即调度）。
+- **变更时机**：
+  - 任务写入时入队（`both` 模式下若写入时已是终态则不入队）；
+  - 任务状态变更为 `succeeded` / `failed` 时执行 `ZREM` 移出队列；
+  - 任务重试状态变更为 `pending` / `running` 时重新 `ZADD` 放回队列；
+  - 归档清理时执行 `ZREM` 兜底清理。
+
+### 4.2 `{prefix}:task:{taskID}:subtasks`（Set）
+- **作用**：按 `taskID` 快速反查其下所有子任务（支撑 `SubtaskDAO.GetByTaskID` 以及终态 TTL / 清理时的整组级联操作）。
+- **内容**：`Member` 为各个 `subtaskID`。
+
+### 4.3 `{prefix}:task:{taskID}:edges`（Set）
+- **作用**：按 `taskID` 快速反查其下所有 DAG 边（支撑 `TaskEdgeDAO.GetByTaskID` 以及终态 TTL / 清理时的整组级联操作）。
+- **内容**：
+  - 正常情况：`Member` 为各个 `edgeID`；
+  - **空边哨兵 `__empty__`**：当某个单节点 DAG 在 SQL 中确实有 0 条边时，回填或预热会向该 Set 写入特殊成员 `"__empty__"`。读取脚本 `get_by_index` 检测到 Key 存在但仅含 `"__empty__"` 时返回“缓存命中且边列表为空”，从而精准区分“缓存未命中（需回源 SQL）”与“已缓存但确实 0 条边”，避免穿透 SQL。
+
+---
+
+## 5. 缓存协调与预热控制 Key（仅 `both` 模式）
+
+### 5.1 `{prefix}:cache:warmed`（String）
+- **作用**：
+  1. **调度扫描零开销哨兵**：`get_todo_by_shards` Lua 脚本以 `KEYS[1]` 校验该 Key 是否存在；若不存在（冷启动或 Redis 重启清空），直接返回 `NOT_WARMED`，调度器立刻回退 SQL 并异步触发预热，杜绝空缓存导致漏调待执行任务。
+  2. **多节点防重复预热**：保存最近一次预热完成的纳秒级 Unix 时间戳（如 `"1797243351025033000"`）。当其他节点在 Redis 恢复后准备预热时，若发现该时间戳晚于自身最后一次降级/失步时间，直接清零 `needRewarm` 并跳过冗余预热。
+- **TTL**：无过期时间（仅在 Redis 重启或人工清空时消失）。
+
+### 5.2 `{prefix}:cache:warmup:lock`（String）
+- **作用**：分布式互斥锁，防止 Redis 重启或多节点同时启动时并发全量预热打爆 SQL。
+- **内容**：128-bit 加密随机十六进制字符串（如 `"a3f8..."`）作为锁持有者 `owner`。
+- **TTL 与释放**：通过 `SET ... NX EX <warmup_lock_ttl>`（默认 `30s`）加锁，结束时通过 Lua 脚本 `unlock_if_owner` 原子比对 `owner` 后删除，防止超时误删其他节点的锁。
+
+---
+
+## 6. Key 生命周期与 TTL / 清理机制（`both` 模式）
+
+```text
+[任务提交 RunInTx]
+  SQL Commit 成功 ──▶ batch_exec 写入 task / subtasks / edges / 索引 Set / todo:shard ZSet（无 TTL）
+                             │
+                             ▼
+[执行流转 CAS / SetOutput / SetInput / SetRetry]
+  SQL 更新成功 ──▶ hset_if_exists 条件更新（若 Key 已被驱逐则跳过，绝不写入残缺 Hash）
+                             │
+                             ▼
+[任务进入终态 succeeded / failed]
+  SQL 更新成功 ──▶ task_set_state_single + ZREM 移出 todo:shard
+                ──▶ task_expire_bundle 对 task + 索引 Set + 全部 subtask/edge 统一设置 EXPIRE = terminal_ttl
+                             │
+             ┌───────────────┴───────────────┐
+             ▼                               ▼
+[任务被重试 pending / running]       [归档任务 HybridBackupManager]
+  • 若 Key 未过期：PERSIST 取消 TTL    • SQL 迁移至 *_archive 表并删主表
+    并重新 ZADD 回 todo:shard          • task_delete_bundle 幂等删除 Redis 残留 Key
+  • 若 Key 已过期：SyncTask 从 SQL     • 后续详情查询由 SQLTaskQueryService 自动回退归档表
+    重新回填完整任务（无 TTL）
+```
+
+> **历史终态回源保护**：若终态任务已按 `terminal_ttl` 过期但尚未归档，后续读取 `GetByID` / `GetByTaskID` 回源 SQL 主表命中后，回填 Redis 时会自动附带 `terminal_ttl`，避免历史查询造成 Redis 内存持续膨胀。
+
+---
+
+## 7. Redis Cluster 与 Lua 脚本管理说明
+
+- 所有 `redisd` / `cached` 的复合读写与批处理均由 `common-tools/redis/v2` 的 `v2.ScriptManager` 统一管理（`EVALSHA` + `NOSCRIPT` 自动回退 `EVAL` 并异步重载），彻底替代了原 `Pipeline` 实现。
+- **单机 / 哨兵模式**：跨 Key 批量操作通过单次 Lua 脚本完成（`ExecBatch` 按单批最多 200 条命令分块，防止阻塞或超包限制）。
+- **Redis Cluster 模式**：由于 `subtask:{subtaskID}`、`edge:{edgeID}`、`todo:shard:{shardID}` 与 `task:{taskID}` 分属不同 Slot，`ScriptExecutor` 会自动检测 `*redis.ClusterClient`，按 CRC16-CCITT Hash Slot（`redisd.HashSlot`）分桶执行同 Slot Lua 脚本，并在初始化时通过 `ForEachMaster` 预加载脚本到所有 Master 节点。
+
+---
+
+## 8. 附录：非 `taskx` 模块的 Redis Key（`node_registry`）
+
+主服务中的远程执行器注册中心（`backend/internal/node_registry/registry.go`）使用独立前缀 `dagflow:`，与 `taskx` 互不冲突：
+
+| Key 模板 | 类型 | 内容与作用 | TTL |
+| :--- | :--- | :--- | :--- |
+| `dagflow:node:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`），记录在线远程执行器节点 | `5m`（心跳超时阈值 `30s`） |
+| `dagflow:func:{funcName}` | Set | 注册了该远程函数的所有 `nodeID` 集合，用于按函数名发现可用执行节点 | 无 TTL（随注册/注销维护） |

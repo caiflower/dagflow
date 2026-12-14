@@ -17,7 +17,11 @@
 package constants
 
 import (
+	"time"
+
 	"github.com/caiflower/common-tools/global/config"
+	"github.com/caiflower/dagflow/taskx/dao/cached"
+	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
 )
 
@@ -32,6 +36,35 @@ type Config struct {
 	Tables        TablesConfig   `yaml:"tables" json:"tables"`
 	Retry         RetryConfig    `yaml:"retry" json:"retry"`
 	Dispatch      DispatchConfig `yaml:"dispatch" json:"dispatch"`
+	Storage       StorageConfig  `yaml:"storage" json:"storage"`
+}
+
+// StorageConfig configures taskx DAO storage backend ("sql", "redis", or "both") and cache parameters.
+type StorageConfig struct {
+	Backend         string        `yaml:"backend" json:"backend"`
+	RedisKeyPrefix  string        `yaml:"redis_key_prefix" json:"redis_key_prefix"`
+	TerminalTTL     time.Duration `yaml:"terminal_ttl" json:"terminal_ttl"`
+	DegradeCooldown time.Duration `yaml:"degrade_cooldown" json:"degrade_cooldown"`
+	WarmupLockTTL   time.Duration `yaml:"warmup_lock_ttl" json:"warmup_lock_ttl"`
+	WarmupBatchSize int           `yaml:"warmup_batch_size" json:"warmup_batch_size"`
+}
+
+// TaskxRedisKeys converts storage Redis key settings into redisd.KeyConfig.
+func (c StorageConfig) TaskxRedisKeys(shardCount int) *redisd.KeyConfig {
+	return (&redisd.KeyConfig{
+		Prefix:     c.RedisKeyPrefix,
+		ShardCount: shardCount,
+	}).Normalize()
+}
+
+// TaskxCacheConfig converts storage cache settings into cached.CacheConfig.
+func (c StorageConfig) TaskxCacheConfig() *cached.CacheConfig {
+	return (&cached.CacheConfig{
+		TerminalTTL:     c.TerminalTTL,
+		DegradeCooldown: c.DegradeCooldown,
+		WarmupLockTTL:   c.WarmupLockTTL,
+		WarmupBatchSize: c.WarmupBatchSize,
+	}).Normalize()
 }
 
 // DispatchConfig configures taskx task dispatching mode and sharding parameters.

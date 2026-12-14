@@ -187,7 +187,7 @@ func TestIntegration_StorageSwitchInjection(t *testing.T) {
 // TestIntegration_GetTaskOutput tests the pattern used by dispatch.GetTaskOutput:
 // Check bak first, then fall back to active data.
 func TestIntegration_GetTaskOutput(t *testing.T) {
-	rc, mr := createTestRedis(t)
+	rc, _ := createTestRedis(t)
 	ctx := context.Background()
 
 	subDao := NewSubtaskDAOWithClient(rc)
@@ -216,25 +216,15 @@ func TestIntegration_GetTaskOutput(t *testing.T) {
 			Output: `{"step":"active"}`, Status: 1},
 	})
 
-	// No backup exists → should get active data
+	// No backup exists in Redis mode → active task is returned
 	bak, _ := taskBakDao.GetByID(ctx, "out-1")
-	assert.Nil(t, bak, "no backup should exist yet")
+	assert.Nil(t, bak, "redisd taskBakDAO is a no-op")
 
 	task, _ := taskDao.GetByID(ctx, "out-1")
 	require.NotNil(t, task)
 	assert.Equal(t, `{"result":"active"}`, task.Output)
 
-	// Simulate backup: manually insert bak data
-	mr.HSet("taskx:bak:task:{out-bak}", "id", "out-bak")
-	mr.HSet("taskx:bak:task:{out-bak}", "taskName", "backup-test")
-	mr.HSet("taskx:bak:task:{out-bak}", "output", `{"result":"backed-up"}`)
-	mr.HSet("taskx:bak:task:{out-bak}", "status", "1")
-
-	bakTask, _ := taskBakDao.GetByID(ctx, "out-bak")
-	require.NotNil(t, bakTask)
-	assert.Equal(t, `{"result":"backed-up"}`, bakTask.Output)
-
-	// Verify subtask bak is also empty for active task
+	// Verify subtask bak is also nil
 	bakSubs, _ := subBakDao.GetByTaskID(ctx, "out-1")
 	assert.Nil(t, bakSubs)
 }

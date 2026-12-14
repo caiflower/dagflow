@@ -3,19 +3,20 @@ package redisd
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/basic"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
-	"github.com/redis/go-redis/v9"
 )
 
 type taskDAO struct {
-	client v2.RedisClient
-	store  dao.Store
-	keys   *keyBuilder
+	client  v2.RedisClient
+	store   dao.Store
+	keys    *keyBuilder
+	scripts *ScriptExecutor
 }
 
 // NewTaskDAOWithClient creates a Redis-backed TaskDAO.
@@ -26,13 +27,34 @@ func NewTaskDAOWithClient(client v2.RedisClient) dao.TaskDAO {
 // NewTaskDAOWithConfig creates a Redis-backed TaskDAO with custom key config.
 func NewTaskDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.TaskDAO {
 	return &taskDAO{
-		client: client,
-		store:  NewStore(client),
-		keys:   newKeyBuilder(keyCfg),
+		client:  client,
+		store:   NewStore(client),
+		keys:    newKeyBuilder(keyCfg),
+		scripts: GetScriptExecutor(client),
 	}
 }
 
 func (d *taskDAO) GetStore() dao.Store { return d.store }
+
+// BuildTaskInsertCmds builds Redis commands to insert/cache a task and its todo shard ZSET entry (when active).
+func BuildTaskInsertCmds(keyCfg *KeyConfig, data *model.Task) ([]RedisCmd, error) {
+	kb := newKeyBuilder(keyCfg)
+	fields, err := toHash(data)
+	if err != nil {
+		return nil, fmt.Errorf("task toHash: %w", err)
+	}
+	key := kb.taskKey(data.ID)
+	cmds := make([]RedisCmd, 0, 2)
+	cmds = append(cmds, HSetCmd(key, fields))
+	if data.State != "succeeded" && data.State != "failed" {
+		shardKey := kb.todoShardSetKey(data.ShardID)
+		cmds = append(cmds, RedisCmd{
+			Key:  shardKey,
+			Args: []interface{}{"ZADD", shardKey, strconv.FormatFloat(taskScore(data), 'f', -1, 64), data.ID},
+		})
+	}
+	return cmds, nil
+}
 
 func (d *taskDAO) Insert(ctx context.Context, data *model.Task) (int64, error) {
 	fields, err := toHash(data)
@@ -40,17 +62,18 @@ func (d *taskDAO) Insert(ctx context.Context, data *model.Task) (int64, error) {
 		return 0, fmt.Errorf("task Insert toHash: %w", err)
 	}
 	key := d.keys.taskKey(data.ID)
-	c := cmd(d.client)
-
-	pipe := getPipe(ctx)
 	shardKey := d.keys.todoShardSetKey(data.ShardID)
-	if pipe != nil {
-		pipe.HSet(ctx, key, fields)
-		pipe.ZAdd(ctx, shardKey, redis.Z{Score: taskScore(data), Member: data.ID})
+	cmds := []RedisCmd{
+		HSetCmd(key, fields),
+		{Key: shardKey, Args: []interface{}{"ZADD", shardKey, strconv.FormatFloat(taskScore(data), 'f', -1, 64), data.ID}},
+	}
+	if batch := BatchFromContext(ctx); batch != nil {
+		batch.Add(cmds...)
 		return 1, nil
 	}
-	c.HSet(ctx, key, fields)
-	c.ZAdd(ctx, shardKey, redis.Z{Score: taskScore(data), Member: data.ID})
+	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
+		return 0, fmt.Errorf("task Insert batch_exec: %w", err)
+	}
 	return 1, nil
 }
 
@@ -79,20 +102,18 @@ func (d *taskDAO) GetByIDs(ctx context.Context, taskIDs []string) ([]model.Task,
 	if len(taskIDs) == 0 {
 		return nil, nil
 	}
-	c := cmd(d.client)
-	pipe := c.Pipeline()
-	cmds := make([]*redis.MapStringStringCmd, len(taskIDs))
+	keys := make([]string, len(taskIDs))
 	for i, id := range taskIDs {
-		cmds[i] = pipe.HGetAll(ctx, d.keys.taskKey(id))
+		keys[i] = d.keys.taskKey(id)
 	}
-	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		return nil, fmt.Errorf("task GetByIDs pipeline: %w", err)
+	maps, err := d.scripts.HGetAllBatch(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("task GetByIDs hgetall_batch: %w", err)
 	}
 
 	var tasks []model.Task
-	for _, cmd := range cmds {
-		m, err := cmd.Result()
-		if err != nil || len(m) == 0 {
+	for _, m := range maps {
+		if len(m) == 0 {
 			continue
 		}
 		task := new(model.Task)
@@ -114,32 +135,31 @@ func (d *taskDAO) GetTodoTask(ctx context.Context, taskState []string, t basic.T
 	return d.GetTodoTaskByShards(ctx, allShards, taskState, t, 0)
 }
 
-// GetTodoTaskByShards queries todo tasks from the specified Redis shard sorted sets.
+// GetTodoTaskByShards queries todo tasks from the specified Redis shard sorted sets via Lua.
 func (d *taskDAO) GetTodoTaskByShards(ctx context.Context, shardIDs []int32, taskState []string, t basic.Time, limit int) ([]model.Task, error) {
+	_, tasks, err := getTodoTaskByShards(ctx, d.scripts, d.keys, shardIDs, taskState, t, limit, "")
+	return tasks, err
+}
+
+// GetTodoTasksByShardsWithSentinel queries todo tasks and checks sentinelKey existence in the same Lua call.
+func GetTodoTasksByShardsWithSentinel(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, shardIDs []int32, taskState []string, t basic.Time, limit int, sentinelKey string) (bool, []model.Task, error) {
+	return getTodoTaskByShards(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), shardIDs, taskState, t, limit, sentinelKey)
+}
+
+func getTodoTaskByShards(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, shardIDs []int32, taskState []string, t basic.Time, limit int, sentinelKey string) (bool, []model.Task, error) {
 	if len(shardIDs) == 0 || len(taskState) == 0 {
-		return nil, nil
+		return true, nil, nil
 	}
-	c := cmd(d.client)
 	score := float64(t.Time().Unix())
-	zRange := &redis.ZRangeBy{
-		Min: "-inf",
-		Max: fmt.Sprintf("%f", score),
-	}
 
-	keys := make([]string, 0, len(shardIDs)+1)
-	includeLegacy := false
+	keys := make([]string, 0, len(shardIDs))
 	for _, s := range shardIDs {
-		keys = append(keys, d.keys.todoShardSetKey(s))
-		if s == 0 {
-			includeLegacy = true
-		}
-	}
-	if includeLegacy {
-		keys = append(keys, d.keys.todoSetKey())
+		keys = append(keys, kb.todoShardSetKey(s))
 	}
 
+	perShard := 0
 	if limit > 0 {
-		perShard := limit
+		perShard = limit
 		if len(keys) > 1 {
 			perShard = (limit/len(keys))*2 + 1
 			if perShard < 16 {
@@ -149,92 +169,28 @@ func (d *taskDAO) GetTodoTaskByShards(ctx context.Context, shardIDs []int32, tas
 				perShard = limit
 			}
 		}
-		zRange.Offset = 0
-		zRange.Count = int64(perShard)
 	}
 
-	pipe := c.Pipeline()
-	zCmds := make([]*redis.StringSliceCmd, len(keys))
-	for i, k := range keys {
-		zCmds[i] = pipe.ZRangeByScore(ctx, k, zRange)
+	warmed, maps, err := scripts.GetTodoByShards(
+		ctx, keys, score, perShard, limit,
+		kb.prefix+":task:{", "}", sentinelKey, taskState,
+	)
+	if err != nil {
+		return false, nil, fmt.Errorf("task GetTodoTaskByShards lua: %w", err)
 	}
-	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		return nil, fmt.Errorf("task GetTodoTaskByShards ZRangeByScore pipeline: %w", err)
-	}
-
-	// Collect IDs round-robin across shards so no single shard starves others under limit.
-	lists := make([][]string, 0, len(zCmds))
-	maxLen := 0
-	for _, zc := range zCmds {
-		part, err := zc.Result()
-		if err != nil || len(part) == 0 {
-			continue
-		}
-		lists = append(lists, part)
-		if len(part) > maxLen {
-			maxLen = len(part)
-		}
+	if !warmed {
+		return false, nil, nil
 	}
 
-	seen := make(map[string]struct{})
-	ids := make([]string, 0)
-	for pos := 0; pos < maxLen; pos++ {
-		for _, part := range lists {
-			if pos >= len(part) {
-				continue
-			}
-			id := part[pos]
-			if _, ok := seen[id]; ok {
-				continue
-			}
-			seen[id] = struct{}{}
-			ids = append(ids, id)
-			if limit > 0 && len(ids) >= limit {
-				break
-			}
-		}
-		if limit > 0 && len(ids) >= limit {
-			break
-		}
-	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-
-	return d.fetchTasksFiltered(ctx, ids, taskState)
-}
-
-func (d *taskDAO) fetchTasksFiltered(ctx context.Context, ids []string, taskState []string) ([]model.Task, error) {
-	c := cmd(d.client)
-	stateSet := make(map[string]bool, len(taskState))
-	for _, s := range taskState {
-		stateSet[s] = true
-	}
-
-	pipe := c.Pipeline()
-	hashCmds := make([]*redis.MapStringStringCmd, len(ids))
-	for i, id := range ids {
-		hashCmds[i] = pipe.HGetAll(ctx, d.keys.taskKey(id))
-	}
-	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		return nil, fmt.Errorf("task fetchTasksFiltered pipeline: %w", err)
-	}
-
-	var tasks []model.Task
-	for _, hcmd := range hashCmds {
-		m, err := hcmd.Result()
-		if err != nil || len(m) == 0 {
-			continue
-		}
+	tasks := make([]model.Task, 0, len(maps))
+	for _, m := range maps {
 		task := new(model.Task)
 		if err := fromHash(m, task); err != nil {
 			continue
 		}
-		if task.Status > 0 && stateSet[task.State] {
-			tasks = append(tasks, *task)
-		}
+		tasks = append(tasks, *task)
 	}
-	return tasks, nil
+	return true, tasks, nil
 }
 
 func (d *taskDAO) GetOldTasks(ctx context.Context, taskState []string, beforeCreateTime basic.Time) ([]model.Task, error) {
@@ -242,8 +198,7 @@ func (d *taskDAO) GetOldTasks(ctx context.Context, taskState []string, beforeCre
 }
 
 func (d *taskDAO) CASWorkerAndState(ctx context.Context, taskID string, worker, state string, oldWorker string) (int64, error) {
-	c := cmd(d.client)
-	result, err := casWorkerAndState.Run(ctx, c, []string{d.keys.taskKey(taskID)}, oldWorker, worker, state).Int64()
+	result, err := d.scripts.CASWorkerAndState(ctx, d.keys.taskKey(taskID), oldWorker, worker, state)
 	if err != nil {
 		return 0, fmt.Errorf("task CASWorkerAndState: %w", err)
 	}
@@ -251,65 +206,93 @@ func (d *taskDAO) CASWorkerAndState(ctx context.Context, taskID string, worker, 
 }
 
 func (d *taskDAO) SetState(ctx context.Context, id string, state string) (int64, error) {
-	key := d.keys.taskKey(id)
-	c := cmd(d.client)
+	return setTaskState(ctx, d.scripts, d.keys, id, state, false)
+}
 
-	pipe := getPipe(ctx)
-	if pipe != nil {
-		pipe.HSet(ctx, key, "state", state)
-	} else {
-		if err := c.HSet(ctx, key, "state", state).Err(); err != nil {
-			return 0, fmt.Errorf("task SetState HSet: %w", err)
-		}
-	}
+// SetTaskStateIfExists updates task state and todo shard ZSET only when the task hash already exists in Redis.
+func SetTaskStateIfExists(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, id, state string) (bool, error) {
+	n, err := setTaskState(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), id, state, true)
+	return n > 0, err
+}
 
-	// Maintain shard todo sorted set membership on terminal and retry transitions.
-	switch state {
-	case "succeeded", "failed":
-		shardIDStr, err := c.HGet(ctx, key, "shardID").Result()
-		if err != nil && err != redis.Nil {
-			return 0, fmt.Errorf("task SetState HGet shardID: %w", err)
-		}
-		shardKey := d.keys.todoShardSetKey(parseInt32(shardIDStr))
-		if pipe != nil {
-			pipe.ZRem(ctx, shardKey, id)
-			pipe.ZRem(ctx, d.keys.todoSetKey(), id)
-		} else {
-			if err := c.ZRem(ctx, shardKey, id).Err(); err != nil {
-				return 0, fmt.Errorf("task SetState ZRem shard: %w", err)
-			}
-			if err := c.ZRem(ctx, d.keys.todoSetKey(), id).Err(); err != nil {
-				return 0, fmt.Errorf("task SetState ZRem legacy: %w", err)
-			}
-		}
-	case "pending", "running":
-		vals, err := c.HMGet(ctx, key, "shardID", "executeTime").Result()
-		if err != nil && err != redis.Nil {
-			return 0, fmt.Errorf("task SetState HMGet shardID/executeTime: %w", err)
-		}
-		var shardID int32
-		var score float64
-		if len(vals) > 0 {
-			if s, ok := vals[0].(string); ok {
-				shardID = parseInt32(s)
-			}
-		}
-		if len(vals) > 1 {
-			if s, ok := vals[1].(string); ok && s != "" {
-				tmp := &model.Task{}
-				if err := fromHash(map[string]string{"executeTime": s}, tmp); err == nil && !tmp.ExecuteTime.IsZero() {
-					score = float64(tmp.ExecuteTime.Time().Unix())
+func setTaskState(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, id, state string, onlyIfExists bool) (int64, error) {
+	key := kb.taskKey(id)
+	batch := BatchFromContext(ctx)
+
+	var shardID int32
+	var execTimeStr string
+	if batch != nil {
+		// Queue state update and resolve shardID/executeTime from pending batch or Redis so todo ZSET stays in sync.
+		batch.Add(RedisCmd{Key: key, Args: []interface{}{"HSET", key, "state", state}})
+		foundInBatch := false
+		for i := len(batch.Cmds) - 1; i >= 0; i-- {
+			c := batch.Cmds[i]
+			if c.Key == key && len(c.Args) >= 4 && toString(c.Args[0]) == "HSET" {
+				for j := 2; j+1 < len(c.Args); j += 2 {
+					switch toString(c.Args[j]) {
+					case "shardID":
+						shardID = parseInt32(toString(c.Args[j+1]))
+						foundInBatch = true
+					case "executeTime":
+						execTimeStr = toString(c.Args[j+1])
+					}
+				}
+				if foundInBatch {
+					break
 				}
 			}
 		}
-		shardKey := d.keys.todoShardSetKey(shardID)
-		member := redis.Z{Score: score, Member: id}
-		if pipe != nil {
-			pipe.ZAdd(ctx, shardKey, member)
-		} else {
-			if err := c.ZAdd(ctx, shardKey, member).Err(); err != nil {
-				return 0, fmt.Errorf("task SetState ZAdd shard: %w", err)
+		if !foundInBatch {
+			vals, err := scripts.client.Cmd().HMGet(ctx, key, "shardID", "executeTime").Result()
+			if err != nil {
+				return 0, fmt.Errorf("task SetState HMGet: %w", err)
 			}
+			if len(vals) > 0 && vals[0] != nil {
+				shardID = parseInt32(toString(vals[0]))
+			}
+			if len(vals) > 1 && vals[1] != nil {
+				execTimeStr = toString(vals[1])
+			}
+		}
+	} else {
+		updated, sid, et, err := scripts.TaskSetStateSingle(ctx, key, state, onlyIfExists)
+		if err != nil {
+			return 0, fmt.Errorf("task SetState lua: %w", err)
+		}
+		if !updated {
+			return 0, nil
+		}
+		shardID = sid
+		execTimeStr = et
+	}
+
+	switch state {
+	case "succeeded", "failed":
+		shardKey := kb.todoShardSetKey(shardID)
+		cmds := []RedisCmd{
+			{Key: shardKey, Args: []interface{}{"ZREM", shardKey, id}},
+		}
+		if batch != nil {
+			batch.Add(cmds...)
+		} else if err := scripts.ExecBatch(ctx, cmds); err != nil {
+			return 0, fmt.Errorf("task SetState ZREM: %w", err)
+		}
+	case "pending", "running":
+		var score float64
+		if execTimeStr != "" {
+			tmp := &model.Task{}
+			if err := fromHash(map[string]string{"executeTime": execTimeStr}, tmp); err == nil && !tmp.ExecuteTime.IsZero() {
+				score = float64(tmp.ExecuteTime.Time().Unix())
+			}
+		}
+		shardKey := kb.todoShardSetKey(shardID)
+		cmds := []RedisCmd{
+			{Key: shardKey, Args: []interface{}{"ZADD", shardKey, strconv.FormatFloat(score, 'f', -1, 64), id}},
+		}
+		if batch != nil {
+			batch.Add(cmds...)
+		} else if err := scripts.ExecBatch(ctx, cmds); err != nil {
+			return 0, fmt.Errorf("task SetState ZADD: %w", err)
 		}
 	}
 	return 1, nil
@@ -323,7 +306,11 @@ func taskScore(t *model.Task) float64 {
 	return float64(t.ExecuteTime.Time().Unix())
 }
 
-// nowTime returns the current time formatted for last_run_time field.
-func nowTime() string {
+// NowTime returns the current time formatted for last_run_time field.
+func NowTime() string {
 	return time.Now().Format("2006-01-02 15:04:05")
+}
+
+func nowTime() string {
+	return NowTime()
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/inflight"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao"
+	"github.com/caiflower/dagflow/taskx/dao/cached"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
@@ -86,6 +87,7 @@ type taskDispatcher struct {
 	dispatchWG       sync.WaitGroup
 	closed           atomic.Bool
 	shardScanOffset  atomic.Uint64
+	cacheCoordinator *cached.Coordinator
 }
 
 type Config struct {
@@ -105,17 +107,19 @@ type Config struct {
 	// ScanBatchLimit caps the number of tasks fetched per scan tick in sharded mode.
 	ScanBatchLimit int `yaml:"scanBatchLimit" default:"1000"`
 	BackUpConfig   types.BackupConfig
-	// StorageBackend selects the persistence backend: "sql" (default) or "redis".
+	// StorageBackend selects the persistence backend: "sql" (default), "redis", or "both".
 	StorageBackend string `yaml:"storageBackend" default:"sql"`
-	// RedisClient is required when StorageBackend is "redis".
+	// RedisClient is required when StorageBackend is "redis" or "both".
 	RedisClient v2.RedisClient `yaml:"-" json:"-"`
 	// Tables overrides the physical table names used by the taskx DAO
 	// models. Any field left empty falls back to the default value
 	// (the same name used in the model's bun:"table:..." tag). When nil,
-	// all five tables use their default names. Only used when StorageBackend is "sql".
+	// all tables use their default names. Used when StorageBackend is "sql" or "both".
 	Tables *sqld.TableConfig `yaml:"tables" json:"tables"`
-	// RedisKeys configures the key prefix for Redis storage. Only used when StorageBackend is "redis".
+	// RedisKeys configures the key prefix for Redis storage. Used when StorageBackend is "redis" or "both".
 	RedisKeys *redisd.KeyConfig `yaml:"redisKeys" json:"redisKeys"`
+	// CacheConfig configures TTL, degrade cooldown, and warmup settings when StorageBackend is "both".
+	CacheConfig *cached.CacheConfig `yaml:"cacheConfig" json:"cacheConfig"`
 }
 
 type affinity struct {
@@ -157,11 +161,19 @@ func normalizeDispatchConfig(cfg *Config) {
 }
 
 func InitTaskDispatcher(cfg *Config) {
+	initTaskDispatcher(cfg, nil)
+}
+
+// InitTaskDispatcherWithDB initializes the taskx dispatcher with an existing DB client.
+func InitTaskDispatcherWithDB(cfg *Config, client *dbv1.Client) {
+	initTaskDispatcher(cfg, client)
+}
+
+func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 	initOnce.Do(func() {
 		_ = tools.DoTagFunc(cfg, []tools.FnObj{{Fn: tools.SetDefaultValueIfNil}})
 		normalizeDispatchConfig(cfg)
 
-		// Validate StorageBackend
 		switch cfg.StorageBackend {
 		case "sql", "":
 			cfg.StorageBackend = "sql"
@@ -169,8 +181,15 @@ func InitTaskDispatcher(cfg *Config) {
 			if cfg.RedisClient == nil {
 				panic("taskx: StorageBackend=redis requires Config.RedisClient to be set")
 			}
+		case "both":
+			if dbClient == nil {
+				panic("taskx: StorageBackend=both requires a non-nil SQL DB client (use InitTaskDispatcherWithDB)")
+			}
+			if cfg.RedisClient == nil {
+				panic("taskx: StorageBackend=both requires Config.RedisClient to be set")
+			}
 		default:
-			panic(fmt.Sprintf("taskx: invalid StorageBackend %q, valid values: sql, redis", cfg.StorageBackend))
+			panic(fmt.Sprintf("taskx: invalid StorageBackend %q, valid values: sql, redis, both", cfg.StorageBackend))
 		}
 
 		_tr.subtaskWorker = cfg.SubtaskWorker
@@ -183,13 +202,15 @@ func InitTaskDispatcher(cfg *Config) {
 		_tr.subtaskInflight = inflight.NewInFlight()
 		_tr.taskInflight = inflight.NewInFlight()
 		SingletonTaskDispatcher.cfg = cfg
+		if dbClient != nil {
+			SingletonTaskDispatcher.DBClient = dbClient
+		}
 		SingletonTaskDispatcher.delayQueue = basic.NewDelayQueue()
 		SingletonTaskDispatcher.randSource = rand.New(rand.NewSource(time.Now().UnixNano()))
 		SingletonTaskDispatcher.allocateWorkerInflight = inflight.NewInFlight()
 		SingletonTaskDispatcher.taskCache = SingletonTaskDispatcher.newTaskCache()
 
-		// Register DAOs based on storage backend
-		if cfg.StorageBackend == "redis" {
+		normalizeRedisKeys := func() *redisd.KeyConfig {
 			keyCfg := cfg.RedisKeys
 			if keyCfg == nil {
 				keyCfg = redisd.DefaultKeyConfig()
@@ -200,6 +221,23 @@ func InitTaskDispatcher(cfg *Config) {
 			} else if keyCfg.ShardCount != cfg.ShardCount {
 				panic(fmt.Sprintf("taskx: RedisKeys.ShardCount (%d) must match Config.ShardCount (%d)", keyCfg.ShardCount, cfg.ShardCount))
 			}
+			return keyCfg
+		}
+
+		normalizeTables := func() *sqld.TableConfig {
+			tables := cfg.Tables
+			if tables == nil {
+				tables = sqld.DefaultTableConfig()
+			} else {
+				tables = tables.Normalize()
+				cfg.Tables = tables
+			}
+			return tables
+		}
+
+		switch cfg.StorageBackend {
+		case "redis":
+			keyCfg := normalizeRedisKeys()
 			bean.AddBean(redisd.NewTaskDAOWithConfig(cfg.RedisClient, keyCfg))
 			bean.AddBean(redisd.NewTaskBakDAOWithConfig(cfg.RedisClient, keyCfg))
 			bean.AddBean(redisd.NewSubtaskDAOWithConfig(cfg.RedisClient, keyCfg))
@@ -209,23 +247,36 @@ func InitTaskDispatcher(cfg *Config) {
 				cfg.BackUpConfig.Age = 24 * time.Hour
 			}
 			bean.AddBean(redisd.NewTaskEdgeArchiveDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(&backup.RedisBackupManager{KeyPrefix: keyCfg.Prefix})
+			bean.AddBean(&backup.RedisBackupManager{RedisClient: cfg.RedisClient, KeyPrefix: keyCfg.Prefix})
 			bean.AddBean(&query.RedisTaskQueryService{})
-		} else {
-			tables := cfg.Tables
-			if tables == nil {
-				tables = sqld.DefaultTableConfig()
-			} else {
-				tables = tables.Normalize()
-				cfg.Tables = tables
-			}
-			bean.AddBean(sqld.NewTaskDAOWithConfig(nil, tables.Task))
-			bean.AddBean(sqld.NewTaskBakDAOWithConfig(nil, tables.TaskBak))
-			bean.AddBean(sqld.NewSubtaskDAOWithConfig(nil, tables.Subtask))
-			bean.AddBean(sqld.NewSubtaskBakDAOWithConfig(nil, tables.SubtaskBak))
-			bean.AddBean(sqld.NewTaskEdgeDAOWithConfig(nil, tables.TaskEdge))
-			bean.AddBean(sqld.NewTaskEdgeArchiveDAOWithConfig(nil, tables.TaskEdgeArchive))
-			bean.AddBean(&backup.SQLBackupManager{})
+		case "both":
+			tables := normalizeTables()
+			keyCfg := normalizeRedisKeys()
+			bundle := cached.NewBundle(dbClient, tables, cfg.RedisClient, keyCfg, cfg.CacheConfig)
+			SingletonTaskDispatcher.cacheCoordinator = bundle.Coordinator
+			bean.AddBean(bundle.TaskDAO)
+			bean.AddBean(bundle.SubtaskDAO)
+			bean.AddBean(bundle.TaskEdgeDAO)
+			bean.AddBean(sqld.NewTaskBakDAOWithConfig(dbClient, tables.TaskBak))
+			bean.AddBean(sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak))
+			bean.AddBean(sqld.NewTaskEdgeArchiveDAOWithConfig(dbClient, tables.TaskEdgeArchive))
+			bean.AddBean(&backup.HybridBackupManager{
+				DBClient:    dbClient,
+				Tables:      tables,
+				RedisClient: cfg.RedisClient,
+				KeyPrefix:   keyCfg.Prefix,
+			})
+			bean.AddBean(&query.SQLTaskQueryService{})
+			bundle.Coordinator.TriggerWarmup()
+		default:
+			tables := normalizeTables()
+			bean.AddBean(sqld.NewTaskDAOWithConfig(dbClient, tables.Task))
+			bean.AddBean(sqld.NewTaskBakDAOWithConfig(dbClient, tables.TaskBak))
+			bean.AddBean(sqld.NewSubtaskDAOWithConfig(dbClient, tables.Subtask))
+			bean.AddBean(sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak))
+			bean.AddBean(sqld.NewTaskEdgeDAOWithConfig(dbClient, tables.TaskEdge))
+			bean.AddBean(sqld.NewTaskEdgeArchiveDAOWithConfig(dbClient, tables.TaskEdgeArchive))
+			bean.AddBean(&backup.SQLBackupManager{Tables: tables})
 			bean.AddBean(&query.SQLTaskQueryService{})
 		}
 
@@ -234,48 +285,17 @@ func InitTaskDispatcher(cfg *Config) {
 	})
 }
 
-// InitTaskDispatcherWithDB 初始化 taskx dispatcher，使用已有的 DB client。
-// 适用于主应用已经创建了 DB client 的场景。
-func InitTaskDispatcherWithDB(cfg *Config, client *dbv1.Client) {
-	initOnce.Do(func() {
-		_ = tools.DoTagFunc(cfg, []tools.FnObj{{Fn: tools.SetDefaultValueIfNil}})
-		normalizeDispatchConfig(cfg)
+// SyncTaskToCache loads a committed task from SQL into Redis when running in "both" mode.
+func SyncTaskToCache(ctx context.Context, taskID string) error {
+	return SingletonTaskDispatcher.SyncTaskToCache(ctx, taskID)
+}
 
-		_tr.subtaskWorker = cfg.SubtaskWorker
-		_tr.taskWorker = cfg.TaskWorker
-		_tr.subtaskRollbackWorker = cfg.SubtaskRollbackWorker
-		_tr.subtaskQueueSize = cfg.SubtaskQueueSize
-		_tr.taskQueueSize = cfg.TaskQueueSize
-		_tr.subtaskRollbackQueueSize = cfg.SubtaskRollbackQueueSize
-		_tr.cfg = cfg
-		_tr.subtaskInflight = inflight.NewInFlight()
-		_tr.taskInflight = inflight.NewInFlight()
-		SingletonTaskDispatcher.cfg = cfg
-		SingletonTaskDispatcher.DBClient = client
-		SingletonTaskDispatcher.delayQueue = basic.NewDelayQueue()
-		SingletonTaskDispatcher.randSource = rand.New(rand.NewSource(time.Now().UnixNano()))
-		SingletonTaskDispatcher.allocateWorkerInflight = inflight.NewInFlight()
-		SingletonTaskDispatcher.taskCache = SingletonTaskDispatcher.newTaskCache()
-
-		tables := cfg.Tables
-		if tables == nil {
-			tables = sqld.DefaultTableConfig()
-		} else {
-			tables = tables.Normalize()
-			cfg.Tables = tables
-		}
-		bean.AddBean(sqld.NewTaskDAOWithConfig(client, tables.Task))
-		bean.AddBean(sqld.NewTaskBakDAOWithConfig(client, tables.TaskBak))
-		bean.AddBean(sqld.NewSubtaskDAOWithConfig(client, tables.Subtask))
-		bean.AddBean(sqld.NewSubtaskBakDAOWithConfig(client, tables.SubtaskBak))
-		bean.AddBean(sqld.NewTaskEdgeDAOWithConfig(client, tables.TaskEdge))
-		bean.AddBean(sqld.NewTaskEdgeArchiveDAOWithConfig(client, tables.TaskEdgeArchive))
-		bean.AddBean(&backup.SQLBackupManager{})
-		bean.AddBean(&query.SQLTaskQueryService{})
-
-		bean.AddBean(SingletonTaskDispatcher)
-		bean.AddBean(_tr)
-	})
+// SyncTaskToCache loads a committed task from SQL into Redis when running in "both" mode.
+func (t *taskDispatcher) SyncTaskToCache(ctx context.Context, taskID string) error {
+	if t.cacheCoordinator == nil {
+		return nil
+	}
+	return t.cacheCoordinator.SyncTask(ctx, taskID)
 }
 
 // StartReceiver 启动 taskx receiver 的 worker pool。
@@ -474,6 +494,9 @@ func SubmitTaskWithTx(task *Task, tx *bun.Tx) error {
 	return SingletonTaskDispatcher.SubmitTaskWithTx(golocalv1.GetContext(), task, tx)
 }
 
+// SubmitTaskWithTx submits a task within a caller-managed SQL transaction.
+// In StorageBackend="both" mode, Redis is not updated until the caller commits tx;
+// callers should invoke SyncTaskToCache(ctx, taskID) after tx.Commit() (or prefer SubmitTask).
 func (t *taskDispatcher) SubmitTaskWithTx(ctx context.Context, task *Task, tx *bun.Tx) error {
 	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
 	taskBean.ShardID = t.getRouter().ShardIDForTask(taskBean.ID)

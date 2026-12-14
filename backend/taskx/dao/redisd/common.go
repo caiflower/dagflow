@@ -64,19 +64,7 @@ func (k *keyBuilder) edgeKey(id string) string {
 	return fmt.Sprintf("%s:edge:{%s}", k.prefix, id)
 }
 
-func (k *keyBuilder) bakTaskKey(id string) string {
-	return fmt.Sprintf("%s:bak:task:{%s}", k.prefix, id)
-}
-
-func (k *keyBuilder) bakSubtaskKey(id string) string {
-	return fmt.Sprintf("%s:bak:subtask:{%s}", k.prefix, id)
-}
-
 // --- Index keys (Sorted Set / Set) ---
-
-func (k *keyBuilder) todoSetKey() string {
-	return k.prefix + ":todo"
-}
 
 func (k *keyBuilder) todoShardSetKey(shardID int32) string {
 	return fmt.Sprintf("%s:todo:shard:%d", k.prefix, shardID)
@@ -88,10 +76,6 @@ func (k *keyBuilder) subtaskIndexKey(taskID string) string {
 
 func (k *keyBuilder) edgeIndexKey(taskID string) string {
 	return fmt.Sprintf("%s:task:{%s}:edges", k.prefix, taskID)
-}
-
-func (k *keyBuilder) bakSubtaskIndexKey(taskID string) string {
-	return fmt.Sprintf("%s:bak:task:{%s}:subtasks", k.prefix, taskID)
 }
 
 // --- Serialization helpers ---
@@ -286,13 +270,6 @@ func EdgeKey(prefix, id string) string {
 		prefix = DefaultKeyPrefix
 	}
 	return fmt.Sprintf("%s:edge:{%s}", prefix, id)
-}
-
-func TodoSetKey(prefix string) string {
-	if prefix == "" {
-		prefix = DefaultKeyPrefix
-	}
-	return prefix + ":todo"
 }
 
 func TodoShardSetKey(prefix string, shardID int32) string {

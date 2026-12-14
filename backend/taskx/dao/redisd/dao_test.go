@@ -437,15 +437,11 @@ func TestKeyBuilder_HashTagConsistency(t *testing.T) {
 	taskKey := kb.taskKey(taskID)
 	subtaskIdx := kb.subtaskIndexKey(taskID)
 	edgeIdx := kb.edgeIndexKey(taskID)
-	bakTaskKey := kb.bakTaskKey(taskID)
-	bakSubtaskIdx := kb.bakSubtaskIndexKey(taskID)
 
 	tag := "{" + taskID + "}"
 	assert.Contains(t, taskKey, tag, "task key must contain hash tag")
 	assert.Contains(t, subtaskIdx, tag, "subtask index key must contain hash tag")
 	assert.Contains(t, edgeIdx, tag, "edge index key must contain hash tag")
-	assert.Contains(t, bakTaskKey, tag, "bak task key must contain hash tag")
-	assert.Contains(t, bakSubtaskIdx, tag, "bak subtask index key must contain hash tag")
 }
 
 func TestKeyBuilder_HashTagExtractedCorrectly(t *testing.T) {
@@ -552,8 +548,8 @@ func TestStore_RunInTx_AtomicBatch(t *testing.T) {
 	assert.Len(t, edges, 1)
 }
 
-// TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat verifies shard-scoped Redis ZSet scanning and legacy key fallback.
-func TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat(t *testing.T) {
+// TestTaskDAO_GetTodoTaskByShards verifies shard-scoped Redis ZSet scanning.
+func TestTaskDAO_GetTodoTaskByShards(t *testing.T) {
 	rc, _ := createTestRedis(t)
 	dao := NewTaskDAOWithConfig(rc, &KeyConfig{Prefix: "taskx", ShardCount: 16})
 	ctx := context.Background()
@@ -568,13 +564,6 @@ func TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Simulate a pre-upgrade task stored in the legacy single todo ZSet with shardID=0.
-	legacyTask := &model.Task{ID: "rt-legacy", TaskName: "legacy", State: "pending", Status: 1, ShardID: 0}
-	fields, err := toHash(legacyTask)
-	require.NoError(t, err)
-	rc.Cmd().HSet(ctx, TaskKey("taskx", legacyTask.ID), fields)
-	rc.Cmd().ZAdd(ctx, TodoSetKey("taskx"), redis.Z{Score: 0, Member: legacyTask.ID})
-
 	endTime := basic.NewFromTime(time.Now().Add(time.Minute))
 
 	// Scanning shard 3 only returns rt-s3.
@@ -583,20 +572,16 @@ func TestTaskDAO_GetTodoTaskByShards_AndLegacyCompat(t *testing.T) {
 	require.Len(t, s3, 1)
 	assert.Equal(t, "rt-s3", s3[0].ID)
 
-	// Scanning shard 0 picks up both rt-s0 and legacy rt-legacy.
+	// Scanning shard 0 returns rt-s0.
 	s0, err := dao.GetTodoTaskByShards(ctx, []int32{0}, []string{"pending", "running"}, endTime, 10)
 	require.NoError(t, err)
-	ids0 := map[string]bool{}
-	for _, item := range s0 {
-		ids0[item.ID] = true
-	}
-	assert.True(t, ids0["rt-s0"])
-	assert.True(t, ids0["rt-legacy"])
+	require.Len(t, s0, 1)
+	assert.Equal(t, "rt-s0", s0[0].ID)
 
-	// Master-mode GetTodoTask still sees all tasks across shards and legacy key.
+	// Master-mode GetTodoTask sees all tasks across shards.
 	all, err := dao.GetTodoTask(ctx, []string{"pending", "running"}, endTime)
 	require.NoError(t, err)
-	assert.Len(t, all, 4)
+	assert.Len(t, all, 3)
 
 	// Terminal SetState removes the task from its shard ZSet.
 	_, err = dao.SetState(ctx, "rt-s3", "succeeded")

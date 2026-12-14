@@ -87,6 +87,9 @@ func (d *taskDAO) SoftDeleteByID(ctx context.Context, id string) (int64, error) 
 }
 
 func (d *taskDAO) GetByIDs(ctx context.Context, taskIDs []string) ([]model.Task, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
 	var tasks []model.Task
 	err := d.client.GetDB().NewSelect().Model(&tasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id IN (?)", bun.In(taskIDs)).Scan(ctx)
 	if err != nil {
@@ -100,6 +103,7 @@ func (d *taskDAO) GetTodoTask(ctx context.Context, taskState []string, t basic.T
 	err := d.client.GetDB().NewSelect().
 		Model(&res).
 		ModelTableExpr(d.tableName).
+		ColumnExpr("*").
 		Where("state IN (?)", bun.List(taskState)).
 		Where("execute_time < ? or execute_time IS NULL", t.DBString()).
 		Where("status = ?", 1).
@@ -119,6 +123,7 @@ func (d *taskDAO) GetTodoTaskByShards(ctx context.Context, shardIDs []int32, tas
 	q := d.client.GetDB().NewSelect().
 		Model(&res).
 		ModelTableExpr(d.tableName).
+		ColumnExpr("*").
 		Where("shard_id IN (?)", bun.List(shardIDs)).
 		Where("status = ?", 1).
 		Where("state IN (?)", bun.List(taskState)).
@@ -137,6 +142,7 @@ func (d *taskDAO) GetOldTasks(ctx context.Context, taskState []string, beforeCre
 	err := d.client.GetDB().NewSelect().
 		Model(&res).
 		ModelTableExpr(d.tableName).
+		ColumnExpr("*").
 		Where("state IN (?)", bun.List(taskState)).
 		Where("create_time < ?", beforeCreateTime.DBString()).
 		Where("status = ?", 1).
@@ -186,4 +192,25 @@ func (d *taskDAO) SetRetry(ctx context.Context, taskID string, retry int8) error
 			Where("id = ?", taskID).
 			Exec(ctx))
 	return err
+}
+
+// ListActiveTasksPage returns up to limit active tasks ordered by id after cursor afterID.
+func (d *taskDAO) ListActiveTasksPage(ctx context.Context, states []string, afterID string, limit int) ([]model.Task, error) {
+	if len(states) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	var res []model.Task
+	q := d.client.GetDB().NewSelect().
+		Model(&res).
+		ModelTableExpr(d.tableName).
+		ColumnExpr("*").
+		Where("status = ?", 1).
+		Where("state IN (?)", bun.List(states))
+	if afterID != "" {
+		q = q.Where("id > ?", afterID)
+	}
+	if err := q.Order("id ASC").Limit(limit).Scan(ctx, &res); err != nil {
+		return nil, err
+	}
+	return res, nil
 }

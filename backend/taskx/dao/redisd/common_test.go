@@ -12,18 +12,15 @@ func TestKeyBuilder_DefaultPrefix(t *testing.T) {
 	assert.Equal(t, "taskx:task:{t1}", kb.taskKey("t1"))
 	assert.Equal(t, "taskx:subtask:{s1}", kb.subtaskKey("s1"))
 	assert.Equal(t, "taskx:edge:{e1}", kb.edgeKey("e1"))
-	assert.Equal(t, "taskx:bak:task:{t1}", kb.bakTaskKey("t1"))
-	assert.Equal(t, "taskx:bak:subtask:{s1}", kb.bakSubtaskKey("s1"))
-	assert.Equal(t, "taskx:todo", kb.todoSetKey())
+	assert.Equal(t, "taskx:todo:shard:3", kb.todoShardSetKey(3))
 	assert.Equal(t, "taskx:task:{t1}:subtasks", kb.subtaskIndexKey("t1"))
 	assert.Equal(t, "taskx:task:{t1}:edges", kb.edgeIndexKey("t1"))
-	assert.Equal(t, "taskx:bak:task:{t1}:subtasks", kb.bakSubtaskIndexKey("t1"))
 }
 
 func TestKeyBuilder_CustomPrefix(t *testing.T) {
 	kb := newKeyBuilder(&KeyConfig{Prefix: "myapp"})
 	assert.Equal(t, "myapp:task:{t1}", kb.taskKey("t1"))
-	assert.Equal(t, "myapp:todo", kb.todoSetKey())
+	assert.Equal(t, "myapp:todo:shard:1", kb.todoShardSetKey(1))
 }
 
 func TestKeyConfig_Normalize(t *testing.T) {

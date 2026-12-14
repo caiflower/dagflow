@@ -11,6 +11,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/bean"
 	"github.com/caiflower/common-tools/pkg/crontab"
 	"github.com/caiflower/common-tools/pkg/logger"
+	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/constants"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
@@ -68,7 +69,7 @@ func (d *TaskxDaemon) Close() {
 	logger.Info("TaskxDaemon stopped")
 }
 
-func RegisterTaskxDaemons(dbClient *dbv1.Client) {
+func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 	clusterCfg := constants.DefaultConfig.ClusterConfig
 	skipClusterNoise := ctotel.WithGRPCSkipMethods(
 		"/cluster.ClusterService/Ping",
@@ -98,7 +99,11 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client) {
 		ShardCount:               constants.Prop.Dispatch.ShardCount,
 		DispatchWorker:           constants.Prop.Dispatch.Worker,
 		ScanBatchLimit:           constants.Prop.Dispatch.ScanBatchLimit,
+		StorageBackend:           constants.Prop.Storage.Backend,
+		RedisClient:              redisClient,
 		Tables:                   constants.Prop.Tables.TaskxTables(),
+		RedisKeys:                constants.Prop.Storage.TaskxRedisKeys(constants.Prop.Dispatch.ShardCount),
+		CacheConfig:              constants.Prop.Storage.TaskxCacheConfig(),
 	}, dbClient)
 
 	bean.AddBean(c)

@@ -46,6 +46,7 @@ var engine *web.Engine
 
 // dbClient 全局数据库客户端引用
 var dbClient *dbv1.Client
+var redisClient v2.RedisClient
 
 // protocolRegistry 全局协议注册中心
 var protocolRegistry *protocol.Registry
@@ -75,7 +76,7 @@ func init() {
 	// 7. 创建 gRPC 服务实例并设置到 API 层
 	initGrpcServices()
 
-	daemon.RegisterTaskxDaemons(dbClient)
+	daemon.RegisterTaskxDaemons(dbClient, redisClient)
 
 	// 8. 注入所有 autowired 依赖
 	bean.Ioc()
@@ -124,7 +125,6 @@ func initGrpcServices() {
 	api.SetExecutionGrpcService(api.NewExecutionGrpcService(execSvc))
 
 	// Initialize NodeRegistry with Redis client from config
-	var redisClient v2.RedisClient
 	if constants.Prop.RedisEmbedded {
 		mr, err := miniredis.Run()
 		if err != nil {

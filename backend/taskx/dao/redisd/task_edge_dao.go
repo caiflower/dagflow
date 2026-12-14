@@ -7,13 +7,13 @@ import (
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
-	"github.com/redis/go-redis/v9"
 )
 
 type taskEdgeDAO struct {
-	client v2.RedisClient
-	store  dao.Store
-	keys   *keyBuilder
+	client  v2.RedisClient
+	store   dao.Store
+	keys    *keyBuilder
+	scripts *ScriptExecutor
 }
 
 // NewTaskEdgeDAOWithClient creates a Redis-backed TaskEdgeDAO.
@@ -24,74 +24,91 @@ func NewTaskEdgeDAOWithClient(client v2.RedisClient) dao.TaskEdgeDAO {
 // NewTaskEdgeDAOWithConfig creates a Redis-backed TaskEdgeDAO with custom key config.
 func NewTaskEdgeDAOWithConfig(client v2.RedisClient, keyCfg *KeyConfig) dao.TaskEdgeDAO {
 	return &taskEdgeDAO{
-		client: client,
-		store:  NewStore(client),
-		keys:   newKeyBuilder(keyCfg),
+		client:  client,
+		store:   NewStore(client),
+		keys:    newKeyBuilder(keyCfg),
+		scripts: GetScriptExecutor(client),
 	}
+}
+
+// BuildEdgeInsertCmds builds Redis commands to insert/cache edges for taskID, storing EmptySentinel when data is empty.
+func BuildEdgeInsertCmds(keyCfg *KeyConfig, taskID string, data []model.TaskEdge) ([]RedisCmd, error) {
+	kb := newKeyBuilder(keyCfg)
+	if len(data) == 0 {
+		if taskID == "" {
+			return nil, nil
+		}
+		idxKey := kb.edgeIndexKey(taskID)
+		return []RedisCmd{{Key: idxKey, Args: []interface{}{"SADD", idxKey, EmptySentinel}}}, nil
+	}
+	cmds := make([]RedisCmd, 0, len(data)*2)
+	for i := range data {
+		e := &data[i]
+		fields, err := toHash(e)
+		if err != nil {
+			return nil, fmt.Errorf("edge toHash: %w", err)
+		}
+		idxKey := kb.edgeIndexKey(e.TaskID)
+		cmds = append(cmds,
+			HSetCmd(kb.edgeKey(e.ID), fields),
+			RedisCmd{Key: idxKey, Args: []interface{}{"SADD", idxKey, e.ID}},
+		)
+	}
+	return cmds, nil
 }
 
 func (d *taskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEdge) (int64, error) {
 	if len(data) == 0 {
 		return 0, nil
 	}
-	c := cmd(d.client)
-	pipe := getPipe(ctx)
-	if pipe == nil {
-		pipe = c.Pipeline()
-	}
-
+	cmds := make([]RedisCmd, 0, len(data)*2)
 	for i := range data {
 		e := &data[i]
 		fields, err := toHash(e)
 		if err != nil {
 			return 0, fmt.Errorf("edge BatchInsert toHash: %w", err)
 		}
-		pipe.HSet(ctx, d.keys.edgeKey(e.ID), fields)
-		pipe.SAdd(ctx, d.keys.edgeIndexKey(e.TaskID), e.ID)
+		idxKey := d.keys.edgeIndexKey(e.TaskID)
+		cmds = append(cmds,
+			HSetCmd(d.keys.edgeKey(e.ID), fields),
+			RedisCmd{Key: idxKey, Args: []interface{}{"SADD", idxKey, e.ID}},
+		)
 	}
-
-	// Only exec if we created the pipeline ourselves
-	if getPipe(ctx) == nil {
-		if _, err := pipe.Exec(ctx); err != nil {
-			return 0, fmt.Errorf("edge BatchInsert pipeline: %w", err)
-		}
+	if batch := BatchFromContext(ctx); batch != nil {
+		batch.Add(cmds...)
+		return int64(len(data)), nil
+	}
+	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
+		return 0, fmt.Errorf("edge BatchInsert batch_exec: %w", err)
 	}
 	return int64(len(data)), nil
 }
 
 func (d *taskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.TaskEdge, error) {
-	c := cmd(d.client)
+	_, edges, err := getEdgesByTaskID(ctx, d.scripts, d.keys, taskID)
+	return edges, err
+}
 
-	// Get edge IDs from index set
-	ids, err := c.SMembers(ctx, d.keys.edgeIndexKey(taskID)).Result()
+// GetEdgesByTaskIDWithHit returns (indexExists, edges, err) for cache-aside hit detection.
+func GetEdgesByTaskIDWithHit(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, taskID string) (bool, []model.TaskEdge, error) {
+	return getEdgesByTaskID(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), taskID)
+}
+
+func getEdgesByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, taskID string) (bool, []model.TaskEdge, error) {
+	hit, maps, err := scripts.GetByIndex(ctx, kb.edgeIndexKey(taskID), kb.prefix+":edge:{", "}")
 	if err != nil {
-		return nil, fmt.Errorf("edge GetByTaskID SMembers: %w", err)
+		return false, nil, fmt.Errorf("edge GetByTaskID lua: %w", err)
 	}
-	if len(ids) == 0 {
-		return nil, nil
+	if !hit {
+		return false, nil, nil
 	}
-
-	// Batch fetch edge details
-	pipe := c.Pipeline()
-	cmds := make([]*redis.MapStringStringCmd, len(ids))
-	for i, id := range ids {
-		cmds[i] = pipe.HGetAll(ctx, d.keys.edgeKey(id))
-	}
-	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		return nil, fmt.Errorf("edge GetByTaskID pipeline: %w", err)
-	}
-
 	var edges []model.TaskEdge
-	for _, hcmd := range cmds {
-		m, err := hcmd.Result()
-		if err != nil || len(m) == 0 {
-			continue
-		}
+	for _, m := range maps {
 		e := new(model.TaskEdge)
 		if err := fromHash(m, e); err != nil {
 			continue
 		}
 		edges = append(edges, *e)
 	}
-	return edges, nil
+	return true, edges, nil
 }

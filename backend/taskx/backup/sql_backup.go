@@ -10,6 +10,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/dagflow/taskx/dao"
 	taskmodel "github.com/caiflower/dagflow/taskx/dao/model"
+	"github.com/caiflower/dagflow/taskx/dao/sqld"
 	"github.com/caiflower/dagflow/taskx/types"
 	"github.com/uptrace/bun"
 )
@@ -22,9 +23,18 @@ type SQLBackupManager struct {
 	SubtaskBakDao  dao.SubtaskBakDAO      `autowired:""`
 	TaskEdgeDao    dao.TaskEdgeDAO        `autowired:""`
 	TaskEdgeBakDao dao.TaskEdgeArchiveDAO `autowired:""`
+	Tables         *sqld.TableConfig
 }
 
 func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConfig) (int, error) {
+	tasks, err := m.backupTasksReturning(ctx, cfg)
+	if err != nil {
+		return 0, err
+	}
+	return len(tasks), nil
+}
+
+func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.BackupConfig) ([]taskmodel.Task, error) {
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 100
 	}
@@ -32,13 +42,15 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded)}
 	}
 
+	tables := m.Tables.Normalize()
+
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))
 	if err != nil {
 		logger.Error("[SQLBackupManager] query tasks for backup failed. err: %v", err)
-		return 0, err
+		return nil, err
 	}
 	if len(tasks) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	if len(tasks) > cfg.BatchSize {
 		tasks = tasks[:cfg.BatchSize]
@@ -65,7 +77,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		}
 	}
 	tx.Add(func(tx *bun.Tx) error {
-		_, err := tx.NewInsert().Model(&taskArchives).Exec(ctx)
+		_, err := tx.NewInsert().Model(&taskArchives).ModelTableExpr(tables.TaskBak).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] insert task archive failed. err: %v", err)
 			return err
@@ -75,7 +87,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 
 	var subtasks []taskmodel.Subtask
 	tx.Add(func(tx *bun.Tx) error {
-		return tx.NewSelect().Table("subtask").Where("task_id IN (?)", bun.In(taskIDs)).Order("id").Limit(100).Scan(ctx, &subtasks)
+		return tx.NewSelect().Table(tables.Subtask).Where("task_id IN (?)", bun.In(taskIDs)).Order("id").Scan(ctx, &subtasks)
 	})
 	var subtaskArchives []taskmodel.SubtaskBak
 	tx.Add(func(tx *bun.Tx) error {
@@ -92,7 +104,10 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		_, err := tx.NewInsert().Model(&subtaskArchives).Exec(ctx)
+		if len(subtaskArchives) == 0 {
+			return nil
+		}
+		_, err := tx.NewInsert().Model(&subtaskArchives).ModelTableExpr(tables.SubtaskBak).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] insert subtask archive failed. err: %v", err)
 			return err
@@ -102,7 +117,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 
 	var taskEdges []taskmodel.TaskEdge
 	tx.Add(func(tx *bun.Tx) error {
-		return tx.NewSelect().Table("task_edge").Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &taskEdges)
+		return tx.NewSelect().Table(tables.TaskEdge).Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &taskEdges)
 	})
 	var edgeArchives []taskmodel.TaskEdgeArchive
 	tx.Add(func(tx *bun.Tx) error {
@@ -117,7 +132,10 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		_, err := tx.NewInsert().Model(&edgeArchives).Exec(ctx)
+		if len(edgeArchives) == 0 {
+			return nil
+		}
+		_, err := tx.NewInsert().Model(&edgeArchives).ModelTableExpr(tables.TaskEdgeArchive).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] insert task edge archive failed. err: %v", err)
 			return err
@@ -126,7 +144,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 	})
 
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table("subtask").Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
+		result, err := tx.NewDelete().Table(tables.Subtask).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] delete subtasks failed. err: %v", err)
 			return err
@@ -136,7 +154,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table("task_edge").Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
+		result, err := tx.NewDelete().Table(tables.TaskEdge).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] delete task_edges failed. err: %v", err)
 			return err
@@ -146,7 +164,7 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table("task").Where("id IN (?)", bun.In(taskIDs)).Exec(ctx)
+		result, err := tx.NewDelete().Table(tables.Task).Where("id IN (?)", bun.In(taskIDs)).Exec(ctx)
 		if err != nil {
 			logger.Error("[SQLBackupManager] delete tasks failed. err: %v", err)
 			return err
@@ -159,9 +177,9 @@ func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConf
 	if err := tx.Submit(); err != nil {
 		logger.Error("[SQLBackupManager] tx submit failed. err: %v", err)
 		logger.Warn("[SQLBackupManager] backup operation failed for task IDs: %v", taskIDs)
-		return 0, fmt.Errorf("SQLBackupManager tx submit: %w", err)
+		return nil, fmt.Errorf("SQLBackupManager tx submit: %w", err)
 	}
 
 	logger.Info("[SQLBackupManager] successfully archived and deleted %d tasks: %v", len(taskIDs), taskIDs)
-	return len(taskIDs), nil
+	return tasks, nil
 }

@@ -673,7 +673,15 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	}
 }
 
-func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished, retry bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask) {
+func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask) {
+	hasFailed := false
+	for _, subtask := range subtaskMap {
+		if subtask.GetState() == string(types.TaskFailed) {
+			hasFailed = true
+			break
+		}
+	}
+
 	// sync task status to db
 	if task.IsFinished() {
 		logger.Trace("[analysisTask] task=%s all subtasks in terminal state, dbState=%s", task.GetID(), task.getState())
@@ -681,13 +689,6 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		// Check if rollback is triggered even though all subtasks are in terminal state.
 		// A failed subtask with a rollback executor that hasn't completed rollback yet
 		// means we must proceed to the rollback section instead of finishing.
-		hasFailed := false
-		for _, subtask := range subtaskMap {
-			if subtask.GetState() == string(types.TaskFailed) {
-				hasFailed = true
-				break
-			}
-		}
 		rollbackNeeded := false
 		if hasFailed {
 			for _, id := range task.GetRollbackableSubtasks() {
@@ -733,16 +734,8 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		}
 	}
 
-	// Determine if rollback is truly triggered: only subtasks with state=failed indicate retries are exhausted and rollback is needed
-	// state=pending + retry>0 means still retrying, rollback should not be triggered
-	rollbackTriggered := false
-	for _, subtask := range subtaskMap {
-		if subtask.GetState() == string(types.TaskFailed) {
-			rollbackTriggered = true
-		}
-	}
-
-	if rollbackTriggered {
+	// Only subtasks with state=failed indicate retries are exhausted and rollback is needed.
+	if hasFailed {
 		// Leaf-first rollback: Task computes leaves internally, dispatcher filters by canExecuteSubtask
 		leafRollbacks := task.LeafRollbackSubtasks()
 		for _, s := range leafRollbacks {
@@ -827,9 +820,6 @@ func (t *taskDispatcher) processBranches(ctx context.Context, task *Task) {
 			}
 
 			// Execute the condition via ConditionProvider
-			if branch.ConditionProvider == nil {
-				continue
-			}
 			taskData := &executor.TaskData{
 				RequestId: task.task.RequestID,
 				TaskId:    task.task.ID,
@@ -901,21 +891,16 @@ func (t *taskDispatcher) handleBranchResult(ctx context.Context, task *Task, bra
 
 	// Skip unselected end nodes
 	for _, endNodeName := range settings.BranchConfig.EndNodes {
-		// Resolve name to ID for comparison (EndNodes stores names, selectedKey is ID)
 		endNodeID := task.resolveSubtaskKey(endNodeName)
 		if endNodeID == selectedKey || endNodeName == selectedKey {
-			continue // This is the selected path, keep it active
+			continue
 		}
-		// Find the subtask by name and skip it
-		for _, s := range task.subtaskMap {
-			if s.GetName() == endNodeName && s.subtask.State == string(types.TaskPending) {
-				_ = task.SkipSubtask(s.GetID())
-				if err := t.SubtaskDao.SetOutputAndState(ctx, s.GetID(), "", string(types.TaskSkipped)); err != nil {
-					logger.Error("[handleBranchResult] failed to skip subtask %s: %v", s.GetID(), err)
-				}
-				logger.Debug("[handleBranchResult] skipped unselected branch target %s (selected: %s)", s.GetID(), selectedKey)
-				break
+		if s := task.subtaskMap[endNodeID]; s != nil && s.subtask.State == string(types.TaskPending) {
+			_ = task.SkipSubtask(s.GetID())
+			if err := t.SubtaskDao.SetOutputAndState(ctx, s.GetID(), "", string(types.TaskSkipped)); err != nil {
+				logger.Error("[handleBranchResult] failed to skip subtask %s: %v", s.GetID(), err)
 			}
+			logger.Debug("[handleBranchResult] skipped unselected branch target %s (selected: %s)", s.GetID(), selectedKey)
 		}
 	}
 }
@@ -1114,32 +1099,15 @@ func (t *taskDispatcher) selectNodeByAffinity(taskAffinityType types.TaskAffinit
 		return node != "" && tools.StringSliceContains(aliveNodes, node)
 	}
 
-	switch taskAffinityType {
-	case types.AffinityForceSameNode:
+	if taskAffinityType == types.AffinityForceSameNode || taskAffinityType == types.AffinityPreferSameNode {
 		if isAlive(primaryWorker) {
 			return primaryWorker
 		}
-		if isAlive(currentNode) {
-			return currentNode
-		}
-		// ForceSameNode but no primaryWorker specified and no current worker, pick randomly
-		return aliveNodes[t.randIntn(len(aliveNodes))]
-	case types.AffinityPreferSameNode:
-		if isAlive(primaryWorker) {
-			return primaryWorker
-		}
-		if isAlive(currentNode) {
-			return currentNode
-		}
-		return aliveNodes[t.randIntn(len(aliveNodes))]
-	case types.AffinityRandom:
-		fallthrough
-	default:
-		if isAlive(currentNode) {
-			return currentNode
-		}
-		return aliveNodes[t.randIntn(len(aliveNodes))]
 	}
+	if isAlive(currentNode) {
+		return currentNode
+	}
+	return aliveNodes[t.randIntn(len(aliveNodes))]
 }
 
 func (t *taskDispatcher) deliverToCluster(ctx context.Context, workerMap map[string][]string, method string) {
@@ -1221,29 +1189,25 @@ func (t *taskDispatcher) notifyOwnerHandleTaskImmediately(ctx context.Context, t
 func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, shardID int32) {
 	router := t.getRouter()
 	myName := t.Cluster.GetMyName()
-	targetNode := router.Owner(shardID)
-	logger.Trace("[notifyOwnerByShard] taskID=%s shard=%d owner=%s myName=%s mode=%s", taskID, shardID, targetNode, myName, router.Mode())
-	if targetNode == myName {
-		t.enqueueTaskIDs([]string{taskID})
-		return
-	}
-
 	traceID := golocalv1.GetTraceID()
 	timeout := t.remoteCallTimeout()
 
 	const maxRetries = 3
 	var lastErr error
 	for i := 0; i < maxRetries; i++ {
-		targetNode = router.Owner(shardID)
+		if i > 0 {
+			time.Sleep(time.Duration(i) * 100 * time.Millisecond)
+		}
+		targetNode := router.Owner(shardID)
+		if i == 0 {
+			logger.Trace("[notifyOwnerByShard] taskID=%s shard=%d owner=%s myName=%s mode=%s", taskID, shardID, targetNode, myName, router.Mode())
+		}
 		if targetNode == myName {
 			t.enqueueTaskIDs([]string{taskID})
 			return
 		}
 		if targetNode == "" {
 			lastErr = errors.New("no owner node available")
-			if i < maxRetries-1 {
-				time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
-			}
 			continue
 		}
 
@@ -1252,7 +1216,6 @@ func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, 
 			lastErr = err
 			if i < maxRetries-1 {
 				logger.Warn("[notifyOwner] task %s get gRPC client for owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
-				time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
 			}
 			continue
 		}
@@ -1267,9 +1230,6 @@ func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, 
 		}
 		lastErr = err
 		logger.Warn("[notifyOwner] task %s gRPC call to owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
-		if i < maxRetries-1 {
-			time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
-		}
 	}
 	logger.Warn("[notifyOwner] task %s remote call 'handleTaskImmediately' failed after %d attempts. err: %v", taskID, maxRetries, lastErr)
 }
@@ -1357,11 +1317,8 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 			Worker: task.getPrimaryWorker(),
 		}
 
-		finished, retry, runnings, rollbacks := t.analysisTask(ctx, task, task.subtaskMap)
-		logger.Trace("[handleTaskImmediately] task=%s state=%s finished=%v retry=%v running=%d rollback=%d", task.GetID(), dbTask.State, finished, retry, len(runnings), len(rollbacks))
-		if retry {
-			continue
-		}
+		finished, runnings, rollbacks := t.analysisTask(ctx, task, task.subtaskMap)
+		logger.Trace("[handleTaskImmediately] task=%s state=%s finished=%v running=%d rollback=%d", task.GetID(), dbTask.State, finished, len(runnings), len(rollbacks))
 
 		// Task transitions from Pending -> SubtaskRunning, needs worker allocation and delivery
 		if dbTask.State == string(types.TaskPending) {

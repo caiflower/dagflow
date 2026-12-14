@@ -400,7 +400,6 @@ func (t *taskReceiver) handleRollbackExecutorMissing(ctx context.Context, task *
 //   - success: write Output.Output and state=TaskSucceeded
 func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBag, output any, execErr error) {
 	subtaskID := bag.subtask.ID
-	taskID := bag.task.ID
 
 	_output := &Output{}
 	_ = tools.Unmarshal([]byte(bag.subtask.Output), _output)
@@ -415,8 +414,6 @@ func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBa
 				// fall through to TaskFailed below — dispatcher timeout detection will catch
 				// this if SetOutputAndState also fails.
 			} else {
-				// 通知 leader 重新调度，加快 retry 子任务的处理速度
-				t.notifyLeader(taskID)
 				return
 			}
 		}
@@ -442,7 +439,6 @@ func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBa
 // dispatcher can distinguish a forward retry from a rollback retry.
 func (t *taskReceiver) persistRollbackOutcome(ctx context.Context, bag *SubtaskBag, output any, execErr error) {
 	subtaskID := bag.subtask.ID
-	taskID := bag.task.ID
 
 	_output := &Output{}
 	_ = tools.Unmarshal([]byte(bag.subtask.Output), _output)
@@ -460,7 +456,6 @@ func (t *taskReceiver) persistRollbackOutcome(ctx context.Context, bag *SubtaskB
 				}
 				return
 			}
-			t.notifyLeader(taskID)
 			return
 		}
 

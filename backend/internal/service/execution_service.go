@@ -20,6 +20,7 @@ import (
 	v2 "github.com/caiflower/common-tools/redis/v2"
 
 	"github.com/caiflower/dagflow/internal/converter"
+	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/taskx"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
 	t "github.com/caiflower/dagflow/taskx/types"
@@ -143,7 +144,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	}
 
 	// 构建 taskx.Task
-	task, flowNodes, flowEdges, err := converter.FlowToTask(flow, createProvider, req.NodeInputs)
+	task, flowNodes, flowEdges, err := converter.FlowToTask(flow, provider.Create, req.NodeInputs)
 	if err != nil {
 		return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
 	}

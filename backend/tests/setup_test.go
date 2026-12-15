@@ -16,14 +16,15 @@ import (
 	"github.com/caiflower/common-tools/pkg/bean"
 	"github.com/caiflower/common-tools/pkg/logger"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	"github.com/caiflower/dagflow/internal/api"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
-	"github.com/caiflower/dagflow/internal/node_registry"
+	"github.com/caiflower/dagflow/internal/noderegistry"
 	"github.com/caiflower/dagflow/internal/protocol"
-	"github.com/caiflower/dagflow/internal/protocol/remote_executor"
+	"github.com/caiflower/dagflow/internal/provider"
+	"github.com/caiflower/dagflow/internal/provider/remoteexec"
 	"github.com/caiflower/dagflow/internal/service"
-	remotepb "github.com/caiflower/dagflow/proto/remote_executor"
+	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
+	remotepb "github.com/caiflower/dagflow/api/proto/remoteexec"
 	"github.com/caiflower/dagflow/taskx"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/stretchr/testify/require"
@@ -35,13 +36,13 @@ type integrationEnv struct {
 	redisClient     v2.RedisClient
 	dbClient        *dbv1.Client
 	cluster         *cluster.Cluster
-	nodeReg         *node_registry.NodeRegistry
-	remotePool      *remote_executor.ConnPool
+	nodeReg         *noderegistry.NodeRegistry
+	remotePool      *remoteexec.ConnPool
 	flowSvc         *service.FlowService
 	execSvc         *service.ExecutionService
-	flowGrpcSvc     *api.FlowGrpcService
-	execGrpcSvc     *api.ExecutionGrpcService
-	protoGrpcSvc    *api.ProtocolGrpcService
+	flowGrpcSvc     *grpctransport.FlowGrpcService
+	execGrpcSvc     *grpctransport.ExecutionGrpcService
+	protoGrpcSvc    *grpctransport.ProtocolGrpcService
 	tempDir         string
 	receiverStarted bool
 }
@@ -127,11 +128,11 @@ func setupIntegrationEnv() (res *integrationEnv, err error) {
 	service.Init()
 	service.InitExec()
 
-	e.remotePool = remote_executor.NewConnPool()
-	service.SetRemoteExecutorPool(e.remotePool)
+	e.remotePool = remoteexec.NewConnPool()
+	provider.SetRemoteExecutorPool(e.remotePool)
 
-	e.nodeReg = node_registry.NewNodeRegistry(e.redisClient)
-	service.SetNodeRegistry(e.nodeReg)
+	e.nodeReg = noderegistry.NewNodeRegistry(e.redisClient)
+	provider.SetNodeRegistry(e.nodeReg)
 	bean.AddBean(e.nodeReg)
 
 	port, err := allocFreePort()
@@ -175,7 +176,7 @@ func setupIntegrationEnv() (res *integrationEnv, err error) {
 		RemoteCallTimeout:        3 * time.Second,
 	}, e.dbClient)
 
-	e.protoGrpcSvc = api.NewProtocolGrpcService()
+	e.protoGrpcSvc = grpctransport.NewProtocolGrpcService()
 	bean.AddBean(e.protoGrpcSvc)
 
 	bean.Ioc()
@@ -203,8 +204,8 @@ func setupIntegrationEnv() (res *integrationEnv, err error) {
 
 	e.flowSvc = bean.GetBeanT[*service.FlowService]()
 	e.execSvc = bean.GetBeanT[*service.ExecutionService]()
-	e.flowGrpcSvc = api.NewFlowGrpcService(e.flowSvc)
-	e.execGrpcSvc = api.NewExecutionGrpcService(e.execSvc)
+	e.flowGrpcSvc = grpctransport.NewFlowGrpcService(e.flowSvc)
+	e.execGrpcSvc = grpctransport.NewExecutionGrpcService(e.execSvc)
 	return e, nil
 }
 

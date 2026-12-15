@@ -10,7 +10,7 @@ import (
 
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/service"
-	pb "github.com/caiflower/dagflow/proto/remote_executor"
+	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
 	"github.com/caiflower/dagflow/taskx"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/types"

@@ -11,7 +11,7 @@ import (
 	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/web"
 	webconfig "github.com/caiflower/common-tools/web/app/server/config"
-	"github.com/caiflower/dagflow/internal/api"
+	httptransport "github.com/caiflower/dagflow/internal/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	otelapi "go.opentelemetry.io/otel"
@@ -24,16 +24,16 @@ var initTestOTelOnce sync.Once
 func newTestHTTPEngine(t *testing.T) http.Handler {
 	t.Helper()
 
-	api.SetFlowGrpcService(env.flowGrpcSvc)
-	api.SetProtocolGrpcService(env.protoGrpcSvc)
-	api.SetExecutionGrpcService(env.execGrpcSvc)
-	api.SetNodeRegistryService(env.nodeReg)
-
 	engine := web.Default(
 		webconfig.WithName("dagflow-http-test"),
 		webconfig.WithAddr("127.0.0.1:0"),
 	)
-	api.RegisterRoutes(engine)
+	httptransport.RegisterRoutes(engine, httptransport.Handlers{
+		Flow:         env.flowGrpcSvc,
+		Protocol:     env.protoGrpcSvc,
+		Execution:    env.execGrpcSvc,
+		NodeRegistry: env.nodeReg,
+	})
 	return engine.Handler()
 }
 

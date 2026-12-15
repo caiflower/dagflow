@@ -11,8 +11,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	xkafka "github.com/caiflower/common-tools/kafka"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	"github.com/caiflower/dagflow/constants"
-	"github.com/caiflower/dagflow/internal/daemon"
+	"github.com/caiflower/dagflow/internal/config"
+	kafkatransport "github.com/caiflower/dagflow/internal/transport/kafka"
 	"github.com/caiflower/dagflow/internal/service"
 	"github.com/caiflower/dagflow/pkg/kafkamsg"
 	"github.com/stretchr/testify/assert"
@@ -58,8 +58,8 @@ func TestKafkaSubmitIntegration_EndToEndAndIdempotency(t *testing.T) {
 	require.NoError(t, err)
 
 	dlq := &recordingDLQProducer{}
-	kafkaDaemon := daemon.NewKafkaSubmitDaemonWithClients(
-		constants.KafkaSubmitConfig{
+	kafkaDaemon := kafkatransport.NewKafkaSubmitDaemonWithClients(
+		config.KafkaSubmitConfig{
 			Enabled:        true,
 			DLQTopic:       "dagflow.task.submit.dlq",
 			IdempotencyTTL: time.Minute,
@@ -144,8 +144,8 @@ func TestKafkaSubmitIntegration_ConcurrentRedelivery(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	kafkaDaemon := daemon.NewKafkaSubmitDaemonWithClients(
-		constants.KafkaSubmitConfig{
+	kafkaDaemon := kafkatransport.NewKafkaSubmitDaemonWithClients(
+		config.KafkaSubmitConfig{
 			Enabled:        true,
 			DLQTopic:       "dagflow.task.submit.dlq",
 			IdempotencyTTL: 30 * time.Second,
@@ -243,8 +243,8 @@ func TestKafkaSubmitIntegration_RedisUnavailableDegradesToDB(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	kafkaDaemon := daemon.NewKafkaSubmitDaemonWithClients(
-		constants.KafkaSubmitConfig{
+	kafkaDaemon := kafkatransport.NewKafkaSubmitDaemonWithClients(
+		config.KafkaSubmitConfig{
 			Enabled:        true,
 			DLQTopic:       "dagflow.task.submit.dlq",
 			IdempotencyTTL: 30 * time.Second,

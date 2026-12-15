@@ -8,7 +8,7 @@ import (
 
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/service"
-	pb "github.com/caiflower/dagflow/proto/remote_executor"
+	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

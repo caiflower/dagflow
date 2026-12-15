@@ -6,7 +6,7 @@ import (
 
 	"github.com/caiflower/common-tools/web/common/e"
 	"github.com/caiflower/dagflow/internal/converter"
-	pb "github.com/caiflower/dagflow/internal/proto"
+	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	"github.com/caiflower/dagflow/internal/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

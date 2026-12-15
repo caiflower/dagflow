@@ -11,7 +11,7 @@ import (
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/basic"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	"github.com/caiflower/dagflow/constants"
+	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
@@ -54,7 +54,7 @@ func setupBothBenchEnv(b *testing.B, listCount int) *benchBothEnv {
 	}
 	b.Cleanup(dbClient.Close)
 
-	tables := (constants.TablesConfig{Prefix: "bench_"}).TaskxTables()
+	tables := (config.TablesConfig{Prefix: "bench_"}).TaskxTables()
 	for _, spec := range []struct {
 		m    interface{}
 		name string
@@ -87,7 +87,7 @@ func setupBothBenchEnv(b *testing.B, listCount int) *benchBothEnv {
 		redisClient.Close()
 	})
 
-	storageCfg := constants.StorageConfig{
+	storageCfg := config.StorageConfig{
 		Backend:         "both",
 		RedisKeyPrefix:  "dagflow_bench",
 		TerminalTTL:     15 * time.Minute,

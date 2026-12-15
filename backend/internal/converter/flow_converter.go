@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caiflower/dagflow/constants"
+	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/taskx"
 	"github.com/caiflower/dagflow/taskx/executor"
@@ -277,14 +277,14 @@ func applySubtaskRetryConfig(st *taskx.Subtask, cfg map[string]any) {
 			v = 127
 		}
 		st.SetRetry(int8(v))
-	} else if constants.Prop.Retry.DefaultRetry > 0 {
-		st.SetRetry(constants.Prop.Retry.DefaultRetry)
+	} else if config.Prop.Retry.DefaultRetry > 0 {
+		st.SetRetry(config.Prop.Retry.DefaultRetry)
 	}
 
 	if v, ok := parseNonNegativeInt(cfg, "retryInterval"); ok {
 		st.SetRetryInterval(int32(v))
-	} else if constants.Prop.Retry.DefaultRetryInterval > 0 {
-		st.SetRetryInterval(constants.Prop.Retry.DefaultRetryInterval)
+	} else if config.Prop.Retry.DefaultRetryInterval > 0 {
+		st.SetRetryInterval(config.Prop.Retry.DefaultRetryInterval)
 	}
 }
 

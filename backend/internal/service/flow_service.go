@@ -14,6 +14,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/tools"
 
 	"github.com/caiflower/dagflow/internal/converter"
+	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/taskx"
 )
 
@@ -68,7 +69,7 @@ func (s *FlowService) Create(ctx context.Context, req *CreateFlowReq) (*model.Fl
 		return nil, fmt.Errorf("insert flow: %w", err)
 	}
 	// Register providers for all nodes so other instances can resolve them
-	RegisterFlowProviders(flow)
+	provider.RegisterFlowProviders(flow)
 	return flow, nil
 }
 
@@ -126,7 +127,7 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 		return nil, fmt.Errorf("update flow: %w", err)
 	}
 	taskx.ClearProviders(existing.ID)
-	RegisterFlowProviders(existing)
+	provider.RegisterFlowProviders(existing)
 	InvalidateFlowTopoCache(existing.ID)
 	return existing, nil
 }

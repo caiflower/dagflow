@@ -9,7 +9,7 @@ import (
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/basic"
-	"github.com/caiflower/dagflow/constants"
+	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
@@ -33,7 +33,7 @@ func TestPrefixedTablesEndToEndSQLite(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(client.Close)
 
-	tables := (constants.TablesConfig{Prefix: "dagflow_"}).Normalized()
+	tables := (config.TablesConfig{Prefix: "dagflow_"}).Normalized()
 	specs := []struct {
 		model interface{}
 		name  string

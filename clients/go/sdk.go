@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	dagflowpb "github.com/caiflower/dagflow/internal/proto"
-	pb "github.com/caiflower/dagflow/proto/remote_executor"
+	dagflowpb "github.com/caiflower/dagflow/api/proto/dagflow"
+	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
 )
 
 type Config struct {

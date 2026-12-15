@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	dagflowpb "github.com/caiflower/dagflow/internal/proto"
+	dagflowpb "github.com/caiflower/dagflow/api/proto/dagflow"
 	sdk "github.com/caiflower/dagflow/clients/go"
 	sdkkafka "github.com/caiflower/dagflow/clients/go/kafka"
 )

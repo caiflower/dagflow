@@ -12,11 +12,11 @@ import (
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/basic"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	"github.com/caiflower/dagflow/constants"
-	"github.com/caiflower/dagflow/internal/api"
+	"github.com/caiflower/dagflow/internal/config"
+	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
-	pb "github.com/caiflower/dagflow/internal/proto"
+	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	"github.com/caiflower/dagflow/internal/service"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao/cached"
@@ -29,7 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupBothModeTestInfra(t *testing.T, tablePrefix string, storageCfg constants.StorageConfig, shardCount int) (
+func setupBothModeTestInfra(t *testing.T, tablePrefix string, storageCfg config.StorageConfig, shardCount int) (
 	*dbv1.Client,
 	*miniredis.Miniredis,
 	v2.RedisClient,
@@ -51,7 +51,7 @@ func setupBothModeTestInfra(t *testing.T, tablePrefix string, storageCfg constan
 	require.NoError(t, err)
 	t.Cleanup(dbClient.Close)
 
-	tables := (constants.TablesConfig{Prefix: tablePrefix}).TaskxTables()
+	tables := (config.TablesConfig{Prefix: tablePrefix}).TaskxTables()
 	specs := []struct {
 		model interface{}
 		name  string
@@ -88,7 +88,7 @@ func setupBothModeTestInfra(t *testing.T, tablePrefix string, storageCfg constan
 // TestStorageBoth_FullLifecycleWithQueryAndHybridBackup verifies Write-Through persistence, Redis Lua cache, terminal TTL, retry persist, hybrid backup, and archive query fallback with prefixed tables.
 func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	ctx := context.Background()
-	storageCfg := constants.StorageConfig{
+	storageCfg := config.StorageConfig{
 		Backend:         "both",
 		RedisKeyPrefix:  "dagflow_both",
 		TerminalTTL:     15 * time.Minute,
@@ -211,7 +211,7 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 // TestStorageBoth_RedisOutageDegradeAndWarmupRecovery verifies seamless SQL fallback during Redis outages and automatic re-warmup upon recovery.
 func TestStorageBoth_RedisOutageDegradeAndWarmupRecovery(t *testing.T) {
 	ctx := context.Background()
-	storageCfg := constants.StorageConfig{
+	storageCfg := config.StorageConfig{
 		Backend:         "both",
 		RedisKeyPrefix:  "dagflow_degrade",
 		TerminalTTL:     10 * time.Minute,
@@ -271,7 +271,7 @@ func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
 	defer service.ResetExecutionCaches()
 
 	ctx := context.Background()
-	storageCfg := constants.StorageConfig{
+	storageCfg := config.StorageConfig{
 		Backend:         "both",
 		RedisKeyPrefix:  "dagflow_both_grpc",
 		TerminalTTL:     15 * time.Minute,
@@ -346,7 +346,7 @@ func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
 		ExecutionRecordDAO: execRecDAO,
 		TaskQuery:          querySvc,
 	}
-	grpcSvc := api.NewExecutionGrpcService(execSvc)
+	grpcSvc := grpctransport.NewExecutionGrpcService(execSvc)
 
 	// Verify Get on active task and archived task.
 	activeResp, err := grpcSvc.Get(ctx, &pb.GetExecutionRequest{Id: "exec-both-active"})

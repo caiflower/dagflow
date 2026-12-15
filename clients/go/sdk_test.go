@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	pb "github.com/caiflower/dagflow/proto/remote_executor"
+	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
 )
 
 func TestRegisterAndHandlerDispatch(t *testing.T) {

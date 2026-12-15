@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/caiflower/common-tools/web/common/e"
@@ -13,12 +17,39 @@ import (
 	"github.com/caiflower/common-tools/pkg/bean"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
+	v2 "github.com/caiflower/common-tools/redis/v2"
 
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/taskx"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
 	t "github.com/caiflower/dagflow/taskx/types"
 )
+
+const (
+	defaultIdempotencyTTL   = 30 * time.Second
+	idempotencyRedisKeyPref = "dagflow:submit:idem:"
+	insertRecordMaxAttempts = 3
+	releaseLockLuaScript    = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
+)
+
+var (
+	execRedisMu     sync.RWMutex
+	execRedisClient v2.RedisClient
+)
+
+// SetExecutionRedisClient configures the shared Redis client used for submission idempotency locks.
+func SetExecutionRedisClient(c v2.RedisClient) {
+	execRedisMu.Lock()
+	execRedisClient = c
+	execRedisMu.Unlock()
+}
+
+func getExecutionRedisClient() v2.RedisClient {
+	execRedisMu.RLock()
+	c := execRedisClient
+	execRedisMu.RUnlock()
+	return c
+}
 
 // Execution 执行记录
 type Execution struct {
@@ -55,15 +86,59 @@ type ExecutionService struct {
 
 // RunFlowReq 执行 Flow 请求
 type RunFlowReq struct {
-	FlowID     string            `json:"flowId" verf:"required"`
-	NodeInputs map[string]string `json:"nodeInputs"` // nodeName → JSON input
+	FlowID         string            `json:"flowId" verf:"required"`
+	NodeInputs     map[string]string `json:"nodeInputs"` // nodeName → JSON input
+	ExecutionID    string            `json:"executionId,omitempty"`
+	IdempotencyKey string            `json:"idempotencyKey,omitempty"`
+	Urgent         *bool             `json:"urgent,omitempty"`
+	IdempotencyTTL time.Duration     `json:"-"`
 }
 
 // Run 触发 Flow 执行
 func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution, error) {
+	if req == nil {
+		return nil, e.NewApiError(e.InvalidArgument, "run request is nil", nil)
+	}
+
+	execID := strings.TrimSpace(req.ExecutionID)
+	idemKey := strings.TrimSpace(req.IdempotencyKey)
+
+	if existing, err := s.findExistingExecution(ctx, execID, idemKey); err != nil {
+		return nil, e.NewApiError(e.Internal, "failed to check idempotency", err)
+	} else if existing != nil {
+		logger.Infof("execution %s deduplicated (idempotency_key=%s), returning existing taskID=%s",
+			existing.ID, idemKey, existing.TaskID)
+		return existing, nil
+	}
+
+	lockKey := idemKey
+	if lockKey == "" {
+		lockKey = execID
+	}
+	releaseLock, err := s.acquireIdempotencyLock(ctx, lockKey, req.IdempotencyTTL)
+	if err != nil {
+		// Another worker may have just committed the same submission.
+		if existing, findErr := s.findExistingExecution(ctx, execID, idemKey); findErr == nil && existing != nil {
+			return existing, nil
+		}
+		return nil, e.NewApiError(e.Internal, err.Error(), err)
+	}
+	if releaseLock != nil {
+		defer releaseLock()
+	}
+
 	flow, err := s.FlowDAO.GetByID(ctx, req.FlowID)
 	if err != nil {
-		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", req.FlowID), err)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", req.FlowID), err)
+		}
+		return nil, e.NewApiError(e.Internal, fmt.Sprintf("failed to load flow %s", req.FlowID), err)
+	}
+	if flow == nil || flow.ID == "" || flow.Name == "" {
+		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", req.FlowID), nil)
+	}
+	if flow.Status == 0 {
+		return nil, e.NewApiError(e.InvalidArgument, fmt.Sprintf("flow %s is disabled", req.FlowID), nil)
 	}
 
 	// 构建 taskx.Task
@@ -77,8 +152,10 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 		return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
 	}
 
-	// 标记为紧急任务
-	task.SetUrgent()
+	// Mark task urgent by default unless explicitly disabled by caller.
+	if req.Urgent == nil || *req.Urgent {
+		task.SetUrgent()
+	}
 
 	// 提交到 taskx
 	if err := taskx.SubmitTask(ctx, task); err != nil {
@@ -86,18 +163,29 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	}
 
 	// 写入执行记录映射表
-	execID := tools.GenerateId("exec")
-	now := time.Now()
-	record := &model.ExecutionRecord{
-		ID:        execID,
-		FlowID:    flow.ID,
-		FlowName:  flow.Name,
-		TaskID:    task.GetID(),
-		CreatedAt: now,
+	if execID == "" {
+		execID = tools.GenerateId("exec")
 	}
-	if err := s.ExecutionRecordDAO.Insert(ctx, record); err != nil {
-		logger.Errorf("failed to insert execution record: %v", err)
-		// 不阻塞返回，记录已提交到 taskx
+	now := time.Now()
+	var idemPtr *string
+	if idemKey != "" {
+		idemPtr = &idemKey
+	}
+	record := &model.ExecutionRecord{
+		ID:             execID,
+		FlowID:         flow.ID,
+		FlowName:       flow.Name,
+		TaskID:         task.GetID(),
+		IdempotencyKey: idemPtr,
+		CreatedAt:      now,
+	}
+	if err := s.insertExecutionRecordWithRetry(ctx, record); err != nil {
+		if isDuplicateKeyError(err) {
+			if existing, findErr := s.findExistingExecution(ctx, execID, idemKey); findErr == nil && existing != nil {
+				return existing, nil
+			}
+		}
+		logger.Errorf("failed to insert execution record after retries: %v", err)
 	}
 
 	// 构建返回结果
@@ -114,6 +202,94 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 
 	logger.Infof("execution %s submitted, taskID=%s, flow=%s", execID, task.GetID(), flow.Name)
 	return exec, nil
+}
+
+func (s *ExecutionService) findExistingExecution(ctx context.Context, execID, idemKey string) (*Execution, error) {
+	if s.ExecutionRecordDAO == nil {
+		return nil, nil
+	}
+	var record *model.ExecutionRecord
+	var err error
+	if idemKey != "" {
+		record, err = s.ExecutionRecordDAO.GetByIdempotencyKey(ctx, idemKey)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	if record == nil && execID != "" {
+		record, err = s.ExecutionRecordDAO.GetByID(ctx, execID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	if record == nil || record.ID == "" {
+		return nil, nil
+	}
+	return &Execution{
+		ID:        record.ID,
+		FlowID:    record.FlowID,
+		FlowName:  record.FlowName,
+		State:     "running",
+		StartTime: basic.NewFromTime(record.CreatedAt),
+		TaskID:    record.TaskID,
+	}, nil
+}
+
+func (s *ExecutionService) acquireIdempotencyLock(ctx context.Context, lockKey string, ttl time.Duration) (func(), error) {
+	if lockKey == "" {
+		return nil, nil
+	}
+	rc := getExecutionRedisClient()
+	if rc == nil {
+		return nil, nil
+	}
+	if ttl <= 0 {
+		ttl = defaultIdempotencyTTL
+	}
+	fullKey := rc.Cmd().Key(idempotencyRedisKeyPref + lockKey)
+	token := tools.GenerateId("lock")
+	acquired, err := rc.Cmd().SetNX(ctx, fullKey, token, ttl).Result()
+	if err != nil {
+		// Degrade gracefully when Redis is unavailable; DB unique constraint still guards persistence.
+		logger.Warnf("acquire idempotency lock failed (degrading to DB uniqueness) [key=%s]: %v", lockKey, err)
+		return nil, nil
+	}
+	if !acquired {
+		return nil, fmt.Errorf("duplicate submission in progress for key %s", lockKey)
+	}
+	return func() {
+		releaseCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = rc.Cmd().Eval(releaseCtx, releaseLockLuaScript, []string{fullKey}, token).Err()
+	}, nil
+}
+
+func (s *ExecutionService) insertExecutionRecordWithRetry(ctx context.Context, record *model.ExecutionRecord) error {
+	var err error
+	for attempt := 0; attempt < insertRecordMaxAttempts; attempt++ {
+		err = s.ExecutionRecordDAO.Insert(ctx, record)
+		if err == nil || isDuplicateKeyError(err) {
+			return err
+		}
+		if attempt < insertRecordMaxAttempts-1 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 50 * time.Millisecond):
+			}
+		}
+	}
+	return err
+}
+
+func isDuplicateKeyError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint failed") ||
+		strings.Contains(msg, "Duplicate entry") ||
+		strings.Contains(msg, "Error 1062")
 }
 
 // GetStatus 查询执行状态（从 DB + taskx 实时查询）

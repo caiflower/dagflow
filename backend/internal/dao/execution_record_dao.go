@@ -48,6 +48,21 @@ func (d *ExecutionRecordDAO) GetByID(ctx context.Context, id string) (*model.Exe
 	return record, nil
 }
 
+// GetByIdempotencyKey queries an execution record by its idempotency key.
+func (d *ExecutionRecordDAO) GetByIdempotencyKey(ctx context.Context, key string) (*model.ExecutionRecord, error) {
+	record := &model.ExecutionRecord{}
+	err := d.DB.GetDB().NewSelect().
+		Model(record).
+		ModelTableExpr(d.table()).
+		ColumnExpr("*").
+		Where("idempotency_key = ?", key).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
 // GetByIDs 批量查询执行记录
 func (d *ExecutionRecordDAO) GetByIDs(ctx context.Context, ids []string) ([]model.ExecutionRecord, error) {
 	var records []model.ExecutionRecord

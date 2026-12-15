@@ -77,6 +77,7 @@ func init() {
 	initGrpcServices()
 
 	daemon.RegisterTaskxDaemons(dbClient, redisClient)
+	daemon.RegisterKafkaSubmitDaemon()
 
 	// 8. 注入所有 autowired 依赖
 	bean.Ioc()
@@ -160,6 +161,7 @@ func initGrpcServices() {
 
 	nodeReg = node_registry.NewNodeRegistry(redisClient)
 	service.SetNodeRegistry(nodeReg)
+	service.SetExecutionRedisClient(redisClient)
 	api.SetNodeRegistryService(nodeReg)
 	bean.AddBean(nodeReg)
 }

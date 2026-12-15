@@ -27,3 +27,11 @@ storage:
   degrade_cooldown: 5s
   warmup_lock_ttl: 30s
   warmup_batch_size: 500
+
+kafka_submit:
+  enabled: false
+  consumer_name: "dagflow-task-submit"
+  dlq_producer_name: "dagflow-task-submit-dlq"
+  dlq_topic: "dagflow.task.submit.dlq"
+  idempotency_ttl: 30s
+  handle_timeout: 30s

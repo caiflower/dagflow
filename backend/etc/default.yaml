@@ -40,3 +40,21 @@ redis:
       - "127.0.0.1:6379"
     password: ""
     db: 0
+
+kafka:
+  - name: dagflow-task-submit
+    enable: "false"
+    bootstrapServers:
+      - "127.0.0.1:9092"
+    groupId: dagflow-task-submitter
+    topics:
+      - dagflow.task.submit
+    consumerWorkerNum: 4
+    consumerAutoOffsetReset: earliest
+    consumerRetryCount: 3
+  - name: dagflow-task-submit-dlq
+    enable: "false"
+    bootstrapServers:
+      - "127.0.0.1:9092"
+    producerAcks: -1
+    producerIdempotence: true

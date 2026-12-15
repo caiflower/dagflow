@@ -5,6 +5,7 @@ import (
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/global"
+	"github.com/caiflower/dagflow/constants"
 	"github.com/caiflower/dagflow/internal/protocol/remote_executor"
 	"github.com/stretchr/testify/assert"
 )
@@ -12,12 +13,14 @@ import (
 // TestShutdownOrder verifies that resources close from ingress to downstream dependencies.
 func TestShutdownOrder(t *testing.T) {
 	var grpcDaemon global.ResourceWithOrder = NewGrpcServer()
+	var kafkaDaemon global.ResourceWithOrder = NewKafkaSubmitDaemon(constants.KafkaSubmitConfig{}, nil)
 	var taskxDaemon global.ResourceWithOrder = NewTaskxDaemon()
 	var connPool global.ResourceWithOrder = remote_executor.NewConnPool()
 	var dbClient global.ResourceWithOrder = &dbv1.Client{}
 
 	assert.Less(t, global.OrderHTTPServer, grpcDaemon.Order())
-	assert.Less(t, grpcDaemon.Order(), taskxDaemon.Order())
+	assert.Less(t, grpcDaemon.Order(), kafkaDaemon.Order())
+	assert.Less(t, kafkaDaemon.Order(), taskxDaemon.Order())
 	assert.Less(t, taskxDaemon.Order(), connPool.Order())
 	assert.Less(t, connPool.Order(), dbClient.Order())
 	assert.Less(t, dbClient.Order(), global.OrderOTel)
@@ -34,5 +37,12 @@ func TestGrpcServerCloseBeforeStart(t *testing.T) {
 func TestTaskxDaemonCloseBeforeStart(t *testing.T) {
 	assert.NotPanics(t, func() {
 		(&TaskxDaemon{}).Close()
+	})
+}
+
+// TestKafkaSubmitDaemonCloseBeforeStart verifies Close is safe when not started.
+func TestKafkaSubmitDaemonCloseBeforeStart(t *testing.T) {
+	assert.NotPanics(t, func() {
+		NewKafkaSubmitDaemon(constants.KafkaSubmitConfig{}, nil).Close()
 	})
 }

@@ -35,8 +35,37 @@ type Config struct {
 	GRPC          GRPCConfig     `yaml:"grpc" json:"grpc"`
 	Tables        TablesConfig   `yaml:"tables" json:"tables"`
 	Retry         RetryConfig    `yaml:"retry" json:"retry"`
-	Dispatch      DispatchConfig `yaml:"dispatch" json:"dispatch"`
-	Storage       StorageConfig  `yaml:"storage" json:"storage"`
+	Dispatch      DispatchConfig    `yaml:"dispatch" json:"dispatch"`
+	Storage       StorageConfig     `yaml:"storage" json:"storage"`
+	KafkaSubmit   KafkaSubmitConfig `yaml:"kafka_submit" json:"kafka_submit"`
+}
+
+// KafkaSubmitConfig configures asynchronous flow submission via Kafka consumer.
+type KafkaSubmitConfig struct {
+	Enabled         bool          `yaml:"enabled" json:"enabled"`
+	ConsumerName    string        `yaml:"consumer_name" json:"consumer_name"`
+	DLQProducerName string        `yaml:"dlq_producer_name" json:"dlq_producer_name"`
+	DLQTopic        string        `yaml:"dlq_topic" json:"dlq_topic"`
+	IdempotencyTTL  time.Duration `yaml:"idempotency_ttl" json:"idempotency_ttl"`
+	HandleTimeout   time.Duration `yaml:"handle_timeout" json:"handle_timeout"`
+}
+
+// Normalized returns a copy of KafkaSubmitConfig with default values populated.
+func (c KafkaSubmitConfig) Normalized() KafkaSubmitConfig {
+	res := c
+	if res.ConsumerName == "" {
+		res.ConsumerName = "dagflow-task-submit"
+	}
+	if res.DLQTopic == "" {
+		res.DLQTopic = "dagflow.task.submit.dlq"
+	}
+	if res.IdempotencyTTL <= 0 {
+		res.IdempotencyTTL = 30 * time.Second
+	}
+	if res.HandleTimeout <= 0 {
+		res.HandleTimeout = 30 * time.Second
+	}
+	return res
 }
 
 // StorageConfig configures taskx DAO storage backend ("sql", "redis", or "both") and cache parameters.

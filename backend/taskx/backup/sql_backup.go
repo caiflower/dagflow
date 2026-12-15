@@ -46,7 +46,7 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))
 	if err != nil {
-		logger.Error("[SQLBackupManager] query tasks for backup failed. err: %v", err)
+		logger.Errorf("[SQLBackupManager] query tasks for backup failed: %v", err)
 		return nil, err
 	}
 	if len(tasks) == 0 {
@@ -79,8 +79,7 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 	tx.Add(func(tx *bun.Tx) error {
 		_, err := tx.NewInsert().Model(&taskArchives).ModelTableExpr(tables.TaskBak).Exec(ctx)
 		if err != nil {
-			logger.Error("[SQLBackupManager] insert task archive failed. err: %v", err)
-			return err
+			return fmt.Errorf("insert task archive: %w", err)
 		}
 		return nil
 	})
@@ -109,8 +108,7 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 		}
 		_, err := tx.NewInsert().Model(&subtaskArchives).ModelTableExpr(tables.SubtaskBak).Exec(ctx)
 		if err != nil {
-			logger.Error("[SQLBackupManager] insert subtask archive failed. err: %v", err)
-			return err
+			return fmt.Errorf("insert subtask archive: %w", err)
 		}
 		return nil
 	})
@@ -137,49 +135,35 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 		}
 		_, err := tx.NewInsert().Model(&edgeArchives).ModelTableExpr(tables.TaskEdgeArchive).Exec(ctx)
 		if err != nil {
-			logger.Error("[SQLBackupManager] insert task edge archive failed. err: %v", err)
-			return err
+			return fmt.Errorf("insert task edge archive: %w", err)
 		}
 		return nil
 	})
 
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table(tables.Subtask).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
-		if err != nil {
-			logger.Error("[SQLBackupManager] delete subtasks failed. err: %v", err)
-			return err
+		if _, err := tx.NewDelete().Table(tables.Subtask).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx); err != nil {
+			return fmt.Errorf("delete subtasks: %w", err)
 		}
-		rows, _ := result.RowsAffected()
-		logger.Info("[SQLBackupManager] deleted %d subtasks for tasks: %v", rows, taskIDs)
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table(tables.TaskEdge).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx)
-		if err != nil {
-			logger.Error("[SQLBackupManager] delete task_edges failed. err: %v", err)
-			return err
+		if _, err := tx.NewDelete().Table(tables.TaskEdge).Where("task_id IN (?)", bun.In(taskIDs)).Exec(ctx); err != nil {
+			return fmt.Errorf("delete task_edges: %w", err)
 		}
-		rows, _ := result.RowsAffected()
-		logger.Trace("[SQLBackupManager] deleted %d task_edges for tasks: %v", rows, taskIDs)
 		return nil
 	})
 	tx.Add(func(tx *bun.Tx) error {
-		result, err := tx.NewDelete().Table(tables.Task).Where("id IN (?)", bun.In(taskIDs)).Exec(ctx)
-		if err != nil {
-			logger.Error("[SQLBackupManager] delete tasks failed. err: %v", err)
-			return err
+		if _, err := tx.NewDelete().Table(tables.Task).Where("id IN (?)", bun.In(taskIDs)).Exec(ctx); err != nil {
+			return fmt.Errorf("delete tasks: %w", err)
 		}
-		rows, _ := result.RowsAffected()
-		logger.Info("[SQLBackupManager] deleted %d tasks: %v", rows, taskIDs)
 		return nil
 	})
 
 	if err := tx.Submit(); err != nil {
-		logger.Error("[SQLBackupManager] tx submit failed. err: %v", err)
-		logger.Warn("[SQLBackupManager] backup operation failed for task IDs: %v", taskIDs)
+		logger.Errorf("[SQLBackupManager] archive %d tasks failed: %v", len(taskIDs), err)
 		return nil, fmt.Errorf("SQLBackupManager tx submit: %w", err)
 	}
 
-	logger.Info("[SQLBackupManager] successfully archived and deleted %d tasks: %v", len(taskIDs), taskIDs)
+	logger.Debugf("[SQLBackupManager] archived %d tasks", len(taskIDs))
 	return tasks, nil
 }

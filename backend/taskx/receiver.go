@@ -86,11 +86,9 @@ func (t *taskReceiver) RegisterGRPCService() error {
 
 func (t *taskReceiver) Start() error {
 	if t.isRunning() {
-		logger.Warn("[taskReceiver] already running, skip start")
+		logger.Warnf("[taskReceiver] already running, skip start")
 		return nil
 	}
-
-	logger.Info("[taskReceiver] starting...")
 
 	if err := t.RegisterGRPCService(); err != nil {
 		return err
@@ -107,26 +105,25 @@ func (t *taskReceiver) Start() error {
 	t.startRollbackWorkers()
 	t.running.Store(true)
 
-	logger.Info("[taskReceiver] started successfully (subtaskWorkers=%d rollbackWorkers=%d)",
+	logger.Infof("[taskReceiver] started (subtaskWorkers=%d rollbackWorkers=%d)",
 		t.subtaskWorker, t.subtaskRollbackWorker)
 	return nil
 }
 
 func (t *taskReceiver) Close() {
 	if !t.isRunning() {
-		logger.Warn("[taskReceiver] not running, skip close")
+		logger.Warnf("[taskReceiver] not running, skip close")
 		return
 	}
 
 	t.running.Store(false)
 	close(t.stopChan)
 
-	logger.Info("[taskReceiver] waiting for workers to finish...")
 	t.wg.Wait()
 	if t.TaskDispatcher != nil {
 		t.TaskDispatcher.stopOwnerNotifier()
 	}
-	logger.Info("[taskReceiver] closed")
+	logger.Infof("[taskReceiver] closed")
 }
 
 // deliverSubtaskBags enqueues preloaded subtask bags directly without re-querying storage.
@@ -135,8 +132,7 @@ func (t *taskReceiver) deliverSubtaskBags(bags []*SubtaskBag, rollback bool) err
 		if bag == nil || bag.subtask == nil || bag.task == nil {
 			continue
 		}
-		if skip, reason := t.shouldSkipSubtask(bag.subtask, rollback); skip {
-			logger.Trace("[deliverSubtaskBags] subtask %s skipped: %s", bag.subtask.ID, reason)
+		if skip, _ := t.shouldSkipSubtask(bag.subtask, rollback); skip {
 			continue
 		}
 		if err := t.enqueueSubtask(bag, rollback); err != nil {
@@ -152,15 +148,12 @@ func (t *taskReceiver) deliverSubtaskBags(bags []*SubtaskBag, rollback bool) err
 func (t *taskReceiver) startWorkerPool(name string, n int, queue <-chan *SubtaskBag, handle func(*SubtaskBag)) {
 	runOne := func(i int) {
 		defer t.wg.Done()
-		logger.Trace("[%s] worker %d started", name, i)
 		for {
 			select {
 			case <-t.stopChan:
-				logger.Trace("[%s] worker %d exited (stop signal)", name, i)
 				return
 			case v := <-queue:
 				if v == nil {
-					logger.Trace("[%s] worker %d exited (queue closed)", name, i)
 					return
 				}
 				handle(v)
@@ -210,7 +203,6 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 
 	if isBranch {
 		// Execute branch condition on this worker node
-		logger.Trace("[execSubtask] detected branch subtask %s, executing condition", subtaskID)
 		selectedKey, err := executeBranchCondition(
 			bag.task.TaskName,
 			bag.subtask.TaskName,
@@ -286,7 +278,7 @@ func (t *taskReceiver) prepareSubtaskRun(ctx context.Context, bag *SubtaskBag, r
 		return false
 	}
 	if skip, reason := t.shouldSkipSubtask(fresh, rollback); skip {
-		logger.Info("[execSubtask] subtask %s skipped: %s", subtaskID, reason)
+		logger.Debugf("[execSubtask] subtask %s skipped: %s", subtaskID, reason)
 		return false
 	}
 	// Sync live scheduling fields from DB so outcome persistence (e.g. Retry decrement) uses fresh state.
@@ -296,8 +288,6 @@ func (t *taskReceiver) prepareSubtaskRun(ctx context.Context, bag *SubtaskBag, r
 	bag.subtask.Retry = fresh.Retry
 	bag.subtask.RetryInterval = fresh.RetryInterval
 	bag.subtask.LastRunTime = fresh.LastRunTime
-	logger.Trace("[execSubtask] start subtask=%s task=%s urgent=%v worker=%s",
-		subtaskID, taskID, bag.task.Urgent, fresh.Worker)
 	return true
 }
 
@@ -305,10 +295,10 @@ func (t *taskReceiver) prepareSubtaskRun(ctx context.Context, bag *SubtaskBag, r
 // subtask. Used by execSubtask only.
 func (t *taskReceiver) handleExecutorMissing(ctx context.Context, task *model.Task, subtask *model.Subtask) {
 	subtaskID := subtask.ID
-	logger.Error("[execSubtask] subtask %s executor not found", subtaskID)
+	logger.Errorf("[execSubtask] subtask %s executor not found (%s/%s)", subtaskID, task.TaskName, subtask.TaskName)
 	output := &Output{Err: fmt.Sprintf("executor for task %s/%s not found", task.TaskName, subtask.TaskName)}
 	if err := t.SubtaskDao.SetOutputAndState(ctx, subtaskID, tools.ToJson(output), string(types.TaskFailed)); err != nil {
-		logger.Error("[execSubtask] subtask %s SetOutputAndState failed. err=%v", subtaskID, err)
+		logger.Errorf("[execSubtask] subtask %s SetOutputAndState failed: %v", subtaskID, err)
 	}
 }
 
@@ -316,10 +306,10 @@ func (t *taskReceiver) handleExecutorMissing(ctx context.Context, task *model.Ta
 // against the subtask's rollback state. Used by execSubtaskRollback only.
 func (t *taskReceiver) handleRollbackExecutorMissing(ctx context.Context, task *model.Task, subtask *model.Subtask) {
 	subtaskID := subtask.ID
-	logger.Error("[execSubtaskRollback] subtask %s rollback executor not found", subtaskID)
+	logger.Errorf("[execSubtaskRollback] subtask %s rollback executor not found (%s/%s)", subtaskID, task.TaskName, subtask.TaskName)
 	output := &Output{RollbackErr: fmt.Sprintf("rollback executor for task %s/%s not found", task.TaskName, subtask.TaskName)}
 	if err := t.SubtaskDao.SetRollbackAndState(ctx, subtaskID, string(types.RollbackFailed), tools.ToJson(output)); err != nil {
-		logger.Error("[execSubtaskRollback] subtask %s SetRollbackAndState failed. err=%v", subtaskID, err)
+		logger.Errorf("[execSubtaskRollback] subtask %s SetRollbackAndState failed: %v", subtaskID, err)
 	}
 }
 
@@ -338,12 +328,12 @@ func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBa
 	_ = tools.Unmarshal([]byte(bag.subtask.Output), _output)
 
 	if execErr != nil {
-		logger.Trace("[execSubtask] subtask=%s exec failed: %v retry=%d nonRetryable=%v",
+		logger.Debugf("[execSubtask] subtask=%s exec failed: %v (retry=%d nonRetryable=%v)",
 			subtaskID, execErr, bag.subtask.Retry, errors.Is(execErr, ErrNonRetryable))
 
 		if bag.subtask.Retry > 0 && !errors.Is(execErr, ErrNonRetryable) {
 			if err := t.SubtaskDao.SetRetry(ctx, subtaskID, bag.subtask.Retry-1); err != nil {
-				logger.Error("[execSubtask] subtask %s SetRetry failed, fall through to TaskFailed. err=%v", subtaskID, err)
+				logger.Errorf("[execSubtask] subtask %s SetRetry failed, falling through to TaskFailed: %v", subtaskID, err)
 				// fall through to TaskFailed below — dispatcher timeout detection will catch
 				// this if SetOutputAndState also fails.
 			} else {
@@ -353,16 +343,15 @@ func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBa
 
 		_output.Err = execErr.Error()
 		if err := t.SubtaskDao.SetOutputAndState(ctx, subtaskID, tools.ToJson(_output), string(types.TaskFailed)); err != nil {
-			logger.Error("[execSubtask] subtask %s SetOutputAndState failed. err=%v", subtaskID, err)
+			logger.Errorf("[execSubtask] subtask %s SetOutputAndState failed: %v", subtaskID, err)
 		}
 		return
 	}
 
 	bytes, _ := tools.ToByte(output)
 	_output.Output = string(bytes)
-	logger.Trace("[execSubtask] subtask=%s finished, state=Succeeded urgent=%v", subtaskID, bag.task.Urgent)
 	if err := t.SubtaskDao.SetOutputAndState(ctx, subtaskID, tools.ToJson(_output), string(types.TaskSucceeded)); err != nil {
-		logger.Error("[execSubtask] subtask %s SetOutputAndState failed. err=%v", subtaskID, err)
+		logger.Errorf("[execSubtask] subtask %s SetOutputAndState failed: %v", subtaskID, err)
 	}
 }
 
@@ -379,13 +368,13 @@ func (t *taskReceiver) persistRollbackOutcome(ctx context.Context, bag *SubtaskB
 	if execErr != nil {
 		if bag.subtask.Retry > 0 && !errors.Is(execErr, ErrNonRetryable) {
 			if err := t.SubtaskDao.SetRollbackAndState(ctx, subtaskID, string(types.RollbackPending), tools.ToJson(_output)); err != nil {
-				logger.Error("[execSubtaskRollback] subtask %s SetRollbackAndState failed. err=%v", subtaskID, err)
+				logger.Errorf("[execSubtaskRollback] subtask %s SetRollbackAndState failed: %v", subtaskID, err)
 			}
 			if err := t.SubtaskDao.SetRetry(ctx, subtaskID, bag.subtask.Retry-1); err != nil {
-				logger.Error("[execSubtaskRollback] subtask %s SetRetry failed, marking RollbackFailed. err=%v", subtaskID, err)
+				logger.Errorf("[execSubtaskRollback] subtask %s SetRetry failed, marking RollbackFailed: %v", subtaskID, err)
 				_output.RollbackErr = fmt.Sprintf("SetRetry failed: %v", err)
 				if err2 := t.SubtaskDao.SetRollbackAndState(ctx, subtaskID, string(types.RollbackFailed), tools.ToJson(_output)); err2 != nil {
-					logger.Error("[execSubtaskRollback] subtask %s SetRollbackAndState(failed) also failed. err=%v", subtaskID, err2)
+					logger.Errorf("[execSubtaskRollback] subtask %s SetRollbackAndState(failed) also failed: %v", subtaskID, err2)
 				}
 				return
 			}
@@ -394,15 +383,14 @@ func (t *taskReceiver) persistRollbackOutcome(ctx context.Context, bag *SubtaskB
 
 		_output.RollbackErr = execErr.Error()
 		if err := t.SubtaskDao.SetRollbackAndState(ctx, subtaskID, string(types.RollbackFailed), tools.ToJson(_output)); err != nil {
-			logger.Error("[execSubtaskRollback] subtask %s SetRollbackAndState failed. err=%v", subtaskID, err)
+			logger.Errorf("[execSubtaskRollback] subtask %s SetRollbackAndState failed: %v", subtaskID, err)
 		}
 		return
 	}
 
 	bytes, _ := tools.ToByte(output)
 	_output.RollbackOutput = string(bytes)
-	logger.Trace("[execSubtaskRollback] subtask=%s rollback succeeded", subtaskID)
 	if err := t.SubtaskDao.SetRollbackAndState(ctx, subtaskID, string(types.RollbackSucceeded), tools.ToJson(_output)); err != nil {
-		logger.Error("[execSubtaskRollback] subtask %s SetRollbackAndState failed. err=%v", subtaskID, err)
+		logger.Errorf("[execSubtaskRollback] subtask %s SetRollbackAndState failed: %v", subtaskID, err)
 	}
 }

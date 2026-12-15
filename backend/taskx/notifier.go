@@ -212,7 +212,7 @@ func (n *ownerNotifier) sendBatch(targetNode string, taskIDs []string) {
 		err := n.sendFn(ctx, targetNode, taskIDs)
 		cancel()
 		if err == nil {
-			logger.Debug("[ownerNotifier] notified owner %s with %d tasks", targetNode, len(taskIDs))
+			logger.Tracef("[ownerNotifier] notified owner %s with %d tasks", targetNode, len(taskIDs))
 			return
 		}
 		lastErr = err
@@ -220,7 +220,7 @@ func (n *ownerNotifier) sendBatch(targetNode string, taskIDs []string) {
 			return
 		}
 	}
-	logger.Warn("[ownerNotifier] notify owner '%s' (%d tasks) failed after %d attempts: %v", targetNode, len(taskIDs), notifyMaxRetries, lastErr)
+	logger.Warnf("[ownerNotifier] notify owner '%s' (%d tasks) failed after %d attempts: %v", targetNode, len(taskIDs), notifyMaxRetries, lastErr)
 }
 
 func mapKeys(set map[string]struct{}) []string {

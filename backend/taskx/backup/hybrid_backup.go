@@ -55,7 +55,7 @@ func (m *HybridBackupManager) BackupTasks(ctx context.Context, cfg types.BackupC
 		scripts := redisd.GetScriptExecutor(m.RedisClient)
 		for _, task := range tasks {
 			if err := scripts.DeleteTaskBundle(ctx, prefix, task.ID, task.ShardID); err != nil {
-				logger.Warn("[HybridBackupManager] cleanup Redis keys for archived task %s failed: %v", task.ID, err)
+				logger.Warnf("[HybridBackupManager] cleanup Redis keys for archived task %s failed: %v", task.ID, err)
 			}
 		}
 	}

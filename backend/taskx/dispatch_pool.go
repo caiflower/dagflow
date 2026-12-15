@@ -111,7 +111,7 @@ func (t *taskDispatcher) startDispatchLoop() {
 	if t.Cluster != nil {
 		nodeName = t.Cluster.GetMyName()
 	}
-	logger.Info("[taskDispatcher] node %s started dispatch pool (mode=%s workers=%d)",
+	logger.Infof("[taskDispatcher] node %s started dispatch pool (mode=%s workers=%d)",
 		nodeName, t.getRouter().Mode(), workerCount)
 }
 
@@ -152,7 +152,7 @@ func (t *taskDispatcher) runDelayQueueFeeder(buckets []chan string, stopChan <-c
 	for {
 		item := t.delayQueue.TakeWithStop(stopChan)
 		if item == nil {
-			logger.Info("[taskDispatcher] dispatch feeder stop signal received, exiting")
+			logger.Debugf("[taskDispatcher] dispatch feeder stop signal received, exiting")
 			return
 		}
 
@@ -160,8 +160,6 @@ func (t *taskDispatcher) runDelayQueueFeeder(buckets []chan string, stopChan <-c
 		if !ok || len(taskIDs) == 0 {
 			continue
 		}
-
-		logger.Trace("[dispatchFeeder] took taskIDs=%v from delayQueue", taskIDs)
 
 		// Clear dedup markers upfront so an early stop never strands task IDs in inQueueTasks or retryScheduled.
 		for _, id := range taskIDs {
@@ -177,7 +175,7 @@ func (t *taskDispatcher) runDelayQueueFeeder(buckets []chan string, stopChan <-c
 				return
 			case buckets[b] <- id:
 			default:
-				logger.Warn("[dispatchFeeder] bucket %d full, dropping trigger for task %s (will recover on next scan)", b, id)
+				logger.Warnf("[dispatchFeeder] bucket %d full, dropping trigger for task %s (will recover on next scan)", b, id)
 			}
 		}
 	}

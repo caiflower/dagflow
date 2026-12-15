@@ -230,7 +230,7 @@ func (s *Subtask) SetRetryInterval(retryInterval int32) *Subtask {
 func (s *Subtask) SetInput(content interface{}) *Subtask {
 	_tmp, err := tools.ToByte(content)
 	if err != nil {
-		logger.Error("SetInput serialize failed: %v", err)
+		logger.Errorf("[Subtask] SetInput serialize failed: %v", err)
 		return s
 	}
 	s.subtask.Input = string(_tmp)

@@ -28,7 +28,7 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))
 	if err != nil {
-		logger.Error("[RedisBackupManager] query tasks for cleanup failed. err: %v", err)
+		logger.Errorf("[RedisBackupManager] query tasks for cleanup failed: %v", err)
 		return 0, err
 	}
 	if len(tasks) == 0 {
@@ -45,11 +45,11 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 	scripts := redisd.GetScriptExecutor(m.RedisClient)
 	for _, task := range tasks {
 		if err := scripts.DeleteTaskBundle(ctx, prefix, task.ID, task.ShardID); err != nil {
-			logger.Error("[RedisBackupManager] delete task bundle %s failed. err: %v", task.ID, err)
+			logger.Errorf("[RedisBackupManager] delete task bundle %s failed: %v", task.ID, err)
 			return 0, err
 		}
 	}
 
-	logger.Info("[RedisBackupManager] cleaned up %d expired tasks", len(tasks))
+	logger.Debugf("[RedisBackupManager] cleaned up %d expired tasks", len(tasks))
 	return len(tasks), nil
 }

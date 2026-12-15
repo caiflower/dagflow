@@ -566,9 +566,9 @@ func submitAffinityTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done c
 
 	dbTask, dbSubTasks, _ := submitAndWait(t, dispatcher, task)
 
-	logger.Trace("[affinityTest] dbTask.Worker=%s", dbTask.Worker)
+	logger.Tracef("[affinityTest] dbTask.Worker=%s", dbTask.Worker)
 	for _, v := range dbSubTasks {
-		logger.Trace("[affinityTest] subtask=%s worker=%s", v.TaskName, v.Worker)
+		logger.Tracef("[affinityTest] subtask=%s worker=%s", v.TaskName, v.Worker)
 	}
 
 	for _, v := range dbSubTasks {
@@ -1144,7 +1144,7 @@ func TestDisPatchRedis(t *testing.T) {
 	rc := newMiniredisClient(t)
 	dispatcher1, dispatcher2, dispatcher3, receiver1, receiver2, receiver3, err := commonTaskxRedis(cluster1, cluster2, cluster3, rc)
 	if err != nil {
-		logger.Info("test TestDisPatchRedis skip. %v", err)
+		logger.Infof("test TestDisPatchRedis skip: %v", err)
 		return
 	}
 
@@ -1202,7 +1202,7 @@ func TestDisPatch(t *testing.T) {
 	cluster1, cluster2, cluster3 := commonCluster(t)
 	dispatcher1, dispatcher2, dispatcher3, receiver1, receiver2, receiver3, err := commonTaskx(cluster1, cluster2, cluster3)
 	if err != nil {
-		logger.Info("test TestDisPatch skip. %v", err)
+		logger.Infof("test TestDisPatch skip: %v", err)
 		return
 	}
 

@@ -56,7 +56,7 @@ func (s *DefaultTaskQueryService) GetTasks(ctx context.Context, taskIDs []string
 		if s.SubtaskDao != nil {
 			allSubs, err := s.SubtaskDao.GetByTaskIDs(ctx, activeIDs)
 			if err != nil {
-				logger.Error("[TaskQuery] query primary subtasks failed. err: %v", err)
+				logger.Errorf("[TaskQuery] query primary subtasks failed: %v", err)
 				return nil, err
 			}
 			for _, st := range allSubs {
@@ -71,7 +71,7 @@ func (s *DefaultTaskQueryService) GetTasks(ctx context.Context, taskIDs []string
 			} else if !s.DisableArchiveFallback && s.SubtaskBakDao != nil {
 				bakSubtasks, err := s.SubtaskBakDao.GetByTaskID(ctx, task.ID)
 				if err != nil {
-					logger.Error("[TaskQuery] query archive subtasks failed [taskID=%s]. err: %v", task.ID, err)
+					logger.Errorf("[TaskQuery] query archive subtasks failed [taskID=%s]: %v", task.ID, err)
 					return nil, err
 				}
 				if len(bakSubtasks) > 0 {
@@ -88,7 +88,7 @@ func (s *DefaultTaskQueryService) GetTasks(ctx context.Context, taskIDs []string
 		if s.SubtaskBakDao != nil {
 			bakSubtasks, err := s.SubtaskBakDao.GetByTaskID(ctx, task.ID)
 			if err != nil {
-				logger.Error("[TaskQuery] query archive subtasks failed [taskID=%s]. err: %v", task.ID, err)
+				logger.Errorf("[TaskQuery] query archive subtasks failed [taskID=%s]: %v", task.ID, err)
 				return nil, err
 			}
 			if len(bakSubtasks) > 0 {
@@ -111,7 +111,7 @@ func (s *DefaultTaskQueryService) fetchTasksSplit(ctx context.Context, taskIDs [
 
 	activeTasks, err := s.TaskDao.GetByIDs(ctx, taskIDs)
 	if err != nil {
-		logger.Error("[TaskQuery] query primary task storage failed. err: %v", err)
+		logger.Errorf("[TaskQuery] query primary task storage failed: %v", err)
 		return nil, nil, err
 	}
 
@@ -140,7 +140,7 @@ func (s *DefaultTaskQueryService) fetchTasksSplit(ctx context.Context, taskIDs [
 	if len(missingIDs) > 0 {
 		bakTasks, err := s.TaskBakDao.GetByIDs(ctx, missingIDs)
 		if err != nil {
-			logger.Error("[TaskQuery] query archive table failed. err: %v", err)
+			logger.Errorf("[TaskQuery] query archive table failed: %v", err)
 			return nil, nil, err
 		}
 		archivedTasks = make([]model.Task, 0, len(bakTasks))

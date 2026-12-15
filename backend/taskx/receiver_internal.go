@@ -74,7 +74,7 @@ func (t *taskReceiver) enqueueSubtask(bag *SubtaskBag, rollback bool) error {
 		return nil
 	default:
 		t.subtaskInflight.DeleteString(bag.subtask.ID)
-		logger.Warn("[enqueueSubtask] %s queue is full, subtask %s dropped", qname, bag.subtask.ID)
+		logger.Warnf("[enqueueSubtask] %s queue is full, subtask %s dropped", qname, bag.subtask.ID)
 		return errQueueFull
 	}
 }
@@ -110,7 +110,7 @@ func (t *taskReceiver) shouldSkipSubtask(s *model.Subtask, rollback bool) (skip 
 func (t *taskReceiver) loadFreshSubtask(ctx context.Context, subtaskID string) *model.Subtask {
 	fresh, err := t.SubtaskDao.GetExecCheckByID(ctx, subtaskID)
 	if err != nil {
-		logger.Error("[loadFreshSubtask] get subtask %s failed. err=%v", subtaskID, err)
+		logger.Errorf("[loadFreshSubtask] get subtask %s failed: %v", subtaskID, err)
 		return nil
 	}
 	return fresh
@@ -136,7 +136,7 @@ func (t *taskReceiver) runExecutor(
 ) (result any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Error("[runExecutor] panic recovered in subtask %s/%s: %v", taskID, subtaskID, r)
+			logger.Errorf("[runExecutor] panic recovered in subtask %s/%s: %v", taskID, subtaskID, r)
 			err = fmt.Errorf("panic occurred during execution: %v", r)
 		}
 	}()

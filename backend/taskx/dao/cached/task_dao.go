@@ -36,7 +36,7 @@ func (d *cachedTaskDAO) Insert(ctx context.Context, data *model.Task) (int64, er
 	}
 	cmds, cmdErr := redisd.BuildTaskInsertCmds(d.keyCfg, data)
 	if cmdErr != nil {
-		logger.Warn("[cachedTaskDAO] Insert build cmds failed: %v", cmdErr)
+		logger.Warnf("[cachedTaskDAO] Insert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
 	syncCmds(ctx, d.scripts, d.coord, cmds)
@@ -184,7 +184,7 @@ func (d *cachedTaskDAO) backfillTask(ctx context.Context, task *model.Task) {
 	}
 	cmds, err := redisd.BuildTaskInsertCmds(d.keyCfg, task)
 	if err != nil {
-		logger.Warn("[cachedTaskDAO] backfillTask build cmds failed: %v", err)
+		logger.Warnf("[cachedTaskDAO] backfillTask build cmds failed: %v", err)
 		return
 	}
 	if isTerminalState(task.State) && d.cfg.TerminalTTL > 0 {

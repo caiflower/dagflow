@@ -401,11 +401,11 @@ func GetScriptExecutor(client v2.RedisClient) *ScriptExecutor {
 				}
 				return nil
 			}); err != nil {
-				logger.Warn("[redisd] preload cluster scripts failed: %v", err)
+				logger.Warnf("[redisd] preload cluster scripts failed: %v", err)
 			}
 		}
 		if err := exec.manager.LoadScripts(ctx); err != nil {
-			logger.Warn("[redisd] preload scripts failed (will fallback to EVAL): %v", err)
+			logger.Warnf("[redisd] preload scripts failed (will fallback to EVAL): %v", err)
 		}
 	})
 

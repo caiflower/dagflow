@@ -29,7 +29,7 @@ func (d *cachedSubtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask
 	}
 	cmds, cmdErr := redisd.BuildSubtaskInsertCmds(d.keyCfg, data)
 	if cmdErr != nil {
-		logger.Warn("[cachedSubtaskDAO] BatchInsert build cmds failed: %v", cmdErr)
+		logger.Warnf("[cachedSubtaskDAO] BatchInsert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
 	syncCmds(ctx, d.scripts, d.coord, cmds)
@@ -217,7 +217,7 @@ func (d *cachedSubtaskDAO) backfillSubtasks(ctx context.Context, subtasks []mode
 	}
 	cmds, err := redisd.BuildSubtaskInsertCmds(d.keyCfg, subtasks)
 	if err != nil {
-		logger.Warn("[cachedSubtaskDAO] backfillSubtasks build cmds failed: %v", err)
+		logger.Warnf("[cachedSubtaskDAO] backfillSubtasks build cmds failed: %v", err)
 		return
 	}
 	ttlByTask := make(map[string]int64)

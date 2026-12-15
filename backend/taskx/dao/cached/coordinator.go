@@ -108,7 +108,7 @@ func (c *Coordinator) MarkDegraded(err error) {
 	c.dirtySince.Store(now.UnixNano())
 	c.dirtyEpoch.Add(1)
 	c.needRewarm.Store(true)
-	logger.Warn("[cached] Redis degraded for %v due to error: %v", c.cfg.DegradeCooldown, err)
+	logger.Warnf("[cached] Redis degraded for %v due to error: %v", c.cfg.DegradeCooldown, err)
 }
 
 // MarkDirty marks the cache as out-of-sync so the next recovery triggers a re-warmup.
@@ -131,7 +131,7 @@ func (c *Coordinator) TriggerWarmup() {
 	go func() {
 		defer c.warming.Store(false)
 		if err := c.runWarmup(context.Background()); err != nil {
-			logger.Warn("[cached] async warmup failed: %v", err)
+			logger.Warnf("[cached] async warmup failed: %v", err)
 		}
 	}()
 }
@@ -191,12 +191,16 @@ func (c *Coordinator) runWarmup(ctx context.Context) error {
 		if c.dirtyEpoch.Load() == startEpoch {
 			c.needRewarm.Store(false)
 			c.degradedUntil.Store(0)
-			logger.Info("[cached] warmup completed: %d active tasks loaded into Redis", totalWarmed)
+			if totalWarmed > 0 {
+				logger.Infof("[cached] warmup completed: %d active tasks loaded into Redis", totalWarmed)
+			} else {
+				logger.Debugf("[cached] warmup completed: 0 active tasks")
+			}
 			return nil
 		}
 	}
 
-	logger.Warn("[cached] warmup completed %d passes with concurrent writes still arriving; keeping needRewarm set", maxWarmupPasses)
+	logger.Warnf("[cached] warmup completed %d passes with concurrent writes still arriving; keeping needRewarm set", maxWarmupPasses)
 	return nil
 }
 

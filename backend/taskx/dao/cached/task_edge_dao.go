@@ -28,7 +28,7 @@ func (d *cachedTaskEdgeDAO) BatchInsert(ctx context.Context, data []model.TaskEd
 	}
 	cmds, cmdErr := redisd.BuildEdgeInsertCmds(d.keyCfg, "", data)
 	if cmdErr != nil {
-		logger.Warn("[cachedTaskEdgeDAO] BatchInsert build cmds failed: %v", cmdErr)
+		logger.Warnf("[cachedTaskEdgeDAO] BatchInsert build cmds failed: %v", cmdErr)
 		return rows, nil
 	}
 	syncCmds(ctx, d.scripts, d.coord, cmds)
@@ -100,7 +100,7 @@ func (d *cachedTaskEdgeDAO) backfillEdges(ctx context.Context, taskID string, ed
 	}
 	cmds, err := redisd.BuildEdgeInsertCmds(d.keyCfg, taskID, edges)
 	if err != nil {
-		logger.Warn("[cachedTaskEdgeDAO] backfillEdges build cmds failed: %v", err)
+		logger.Warnf("[cachedTaskEdgeDAO] backfillEdges build cmds failed: %v", err)
 		return
 	}
 	if ttlSec := d.coord.BackfillTTLForTask(ctx, taskID); ttlSec > 0 {

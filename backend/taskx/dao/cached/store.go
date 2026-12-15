@@ -145,18 +145,18 @@ func (s *cachedStore) RunInTx(ctx context.Context, fn func(ctx context.Context) 
 		}
 		// Flush preceding batch commands before imperative ops so keys exist in Redis in exact FIFO order.
 		if err := flushPending(); err != nil {
-			logger.Warn("[cachedStore] post-commit Redis batch_exec failed: %v", err)
+			logger.Debugf("[cachedStore] post-commit Redis batch_exec failed: %v", err)
 			s.coord.MarkDegraded(err)
 			return nil
 		}
 		if err := entry.imperative(ctx); err != nil {
-			logger.Warn("[cachedStore] post-commit Redis op failed: %v", err)
+			logger.Debugf("[cachedStore] post-commit Redis op failed: %v", err)
 			s.coord.MarkDegraded(err)
 			return nil
 		}
 	}
 	if err := flushPending(); err != nil {
-		logger.Warn("[cachedStore] post-commit Redis batch_exec failed: %v", err)
+		logger.Debugf("[cachedStore] post-commit Redis batch_exec failed: %v", err)
 		s.coord.MarkDegraded(err)
 	}
 	return nil

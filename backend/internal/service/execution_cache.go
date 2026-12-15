@@ -1,0 +1,228 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/caiflower/common-tools/pkg/safego"
+	"github.com/caiflower/dagflow/internal/converter"
+	"github.com/caiflower/dagflow/internal/dao/model"
+	gocache "github.com/patrickmn/go-cache"
+)
+
+const (
+	execRecordCacheTTL   = 15 * time.Minute
+	flowTopoCacheTTL     = 2 * time.Minute
+	terminalExecCacheTTL = 5 * time.Minute
+
+	maxRecordCacheEntries   = 50000
+	maxTerminalCacheEntries = 20000
+	maxFlowTopoCacheEntries = 5000
+
+	singleFlightLoadTimeout = 10 * time.Second
+)
+
+var defaultExecCache = newExecutionCache()
+
+// topoNodeMeta stores only the immutable metadata needed to assemble NodeStatus responses.
+type topoNodeMeta struct {
+	ID       string
+	Name     string
+	Type     string
+	Protocol string
+}
+
+type executionCache struct {
+	records   *gocache.Cache
+	flowTopos *gocache.Cache
+	terminals *gocache.Cache
+}
+
+func newExecutionCache() *executionCache {
+	return &executionCache{
+		records:   gocache.New(execRecordCacheTTL, 5*time.Minute),
+		flowTopos: gocache.New(flowTopoCacheTTL, time.Minute),
+		terminals: gocache.New(terminalExecCacheTTL, 2*time.Minute),
+	}
+}
+
+func (c *executionCache) getRecord(execID string) (*model.ExecutionRecord, bool) {
+	v, ok := c.records.Get(execID)
+	if !ok {
+		return nil, false
+	}
+	rec, ok := v.(*model.ExecutionRecord)
+	if !ok || rec == nil {
+		return nil, false
+	}
+	cp := *rec
+	return &cp, true
+}
+
+func (c *executionCache) setRecord(rec *model.ExecutionRecord) {
+	if rec == nil || rec.ID == "" {
+		return
+	}
+	if _, exists := c.records.Get(rec.ID); !exists && c.records.ItemCount() >= maxRecordCacheEntries {
+		return
+	}
+	cp := *rec
+	c.records.Set(rec.ID, &cp, gocache.DefaultExpiration)
+}
+
+func (c *executionCache) getFlowTopo(flowID string) ([]topoNodeMeta, bool) {
+	v, ok := c.flowTopos.Get(flowID)
+	if !ok {
+		return nil, false
+	}
+	nodes, ok := v.([]topoNodeMeta)
+	return nodes, ok
+}
+
+func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode) {
+	if flowID == "" {
+		return
+	}
+	if _, exists := c.flowTopos.Get(flowID); !exists && c.flowTopos.ItemCount() >= maxFlowTopoCacheEntries {
+		return
+	}
+	meta := toTopoNodeMeta(sortedNodes)
+	c.flowTopos.Set(flowID, meta, gocache.DefaultExpiration)
+}
+
+func (c *executionCache) invalidateFlowTopo(flowID string) {
+	if flowID != "" {
+		c.flowTopos.Delete(flowID)
+	}
+}
+
+func (c *executionCache) getTerminalExecution(execID string) (*Execution, bool) {
+	v, ok := c.terminals.Get(execID)
+	if !ok {
+		return nil, false
+	}
+	exec, ok := v.(*Execution)
+	if !ok || exec == nil {
+		return nil, false
+	}
+	return cloneExecution(exec), true
+}
+
+func (c *executionCache) setTerminalExecution(exec *Execution) {
+	if exec == nil || exec.ID == "" {
+		return
+	}
+	if _, exists := c.terminals.Get(exec.ID); !exists && c.terminals.ItemCount() >= maxTerminalCacheEntries {
+		return
+	}
+	c.terminals.Set(exec.ID, cloneExecution(exec), gocache.DefaultExpiration)
+}
+
+func (c *executionCache) invalidateTerminalExecution(execID string) {
+	if execID != "" {
+		c.terminals.Delete(execID)
+	}
+}
+
+func (c *executionCache) flush() {
+	c.records.Flush()
+	c.flowTopos.Flush()
+	c.terminals.Flush()
+}
+
+func toTopoNodeMeta(nodes []converter.FlowNode) []topoNodeMeta {
+	meta := make([]topoNodeMeta, len(nodes))
+	for i, n := range nodes {
+		meta[i] = topoNodeMeta{
+			ID:       n.ID,
+			Name:     n.Name,
+			Type:     n.Type,
+			Protocol: n.Protocol,
+		}
+	}
+	return meta
+}
+
+func cloneExecution(e *Execution) *Execution {
+	if e == nil {
+		return nil
+	}
+	cp := *e
+	if len(e.Nodes) > 0 {
+		cp.Nodes = make([]NodeStatus, len(e.Nodes))
+		copy(cp.Nodes, e.Nodes)
+	}
+	return &cp
+}
+
+// InvalidateFlowTopoCache evicts cached parsed/sorted flow nodes after a flow update or deletion.
+func InvalidateFlowTopoCache(flowID string) {
+	defaultExecCache.invalidateFlowTopo(flowID)
+}
+
+// ResetExecutionCaches clears all execution query caches (intended for tests).
+func ResetExecutionCaches() {
+	defaultExecCache.flush()
+}
+
+type flightCall[T any] struct {
+	done chan struct{}
+	val  T
+	err  error
+}
+
+// singleFlight coalesces concurrent duplicate lookups by key into one backend call.
+// Waiters respect their own ctx cancellation, and a single caller canceling does not abort shared work.
+type singleFlight[T any] struct {
+	mu    sync.Mutex
+	calls map[string]*flightCall[T]
+}
+
+func (g *singleFlight[T]) Do(ctx context.Context, key string, fn func(ctx context.Context) (T, error)) (T, error) {
+	var zero T
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+
+	g.mu.Lock()
+	if g.calls == nil {
+		g.calls = make(map[string]*flightCall[T])
+	}
+	if c, ok := g.calls[key]; ok {
+		g.mu.Unlock()
+		select {
+		case <-c.done:
+			return c.val, c.err
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		}
+	}
+
+	c := &flightCall[T]{done: make(chan struct{})}
+	g.calls[key] = c
+	g.mu.Unlock()
+
+	safego.Go(func() {
+		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), singleFlightLoadTimeout)
+		defer cancel()
+		defer func() {
+			if r := recover(); r != nil {
+				c.err = fmt.Errorf("singleflight panic: %v", r)
+			}
+			g.mu.Lock()
+			delete(g.calls, key)
+			g.mu.Unlock()
+			close(c.done)
+		}()
+		c.val, c.err = fn(loadCtx)
+	})
+
+	select {
+	case <-c.done:
+		return c.val, c.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	}
+}

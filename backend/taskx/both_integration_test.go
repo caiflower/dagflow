@@ -85,13 +85,11 @@ func TestBothBackend_EndToEndDispatchDegradeAndBackup(t *testing.T) {
 		RedisClient:    rc,
 		KeyPrefix:      keyCfg.Prefix,
 	}
-	querySvc := &query.SQLTaskQueryService{
-		TaskDao:        bundle.TaskDAO,
-		TaskBakDao:     taskBakDao,
-		SubtaskDao:     bundle.SubtaskDAO,
-		SubtaskBakDao:  subtaskBakDao,
-		TaskEdgeDao:    bundle.TaskEdgeDAO,
-		TaskEdgeBakDao: edgeArchiveDao,
+	querySvc := &query.DefaultTaskQueryService{
+		TaskDao:       bundle.TaskDAO,
+		TaskBakDao:    taskBakDao,
+		SubtaskDao:    bundle.SubtaskDAO,
+		SubtaskBakDao: subtaskBakDao,
 	}
 
 	cfg := &Config{
@@ -202,7 +200,6 @@ func TestBothBackend_EndToEndDispatchDegradeAndBackup(t *testing.T) {
 	require.Len(t, details, 1)
 	assert.Equal(t, string(types.TaskSucceeded), details[0].Task.State)
 	assert.Len(t, details[0].Subtasks, 2)
-	assert.Len(t, details[0].Edges, 1)
 
 	// 2. Simulate Redis outage: submit & execute t2 via automatic SQL fallback.
 	mr.SetError("ERR simulated redis outage")
@@ -237,11 +234,10 @@ func TestBothBackend_EndToEndDispatchDegradeAndBackup(t *testing.T) {
 	assert.Equal(t, 1, archived)
 	assert.False(t, mr.Exists(redisd.TaskKey(keyCfg.Prefix, t1ID)))
 
-	// SQLTaskQueryService still serves t1 from SQL archive tables after main table + Redis deletion.
+	// DefaultTaskQueryService still serves t1 from SQL archive tables after main table + Redis deletion.
 	archivedDetails, err := querySvc.GetTasks(ctx, []string{t1ID})
 	require.NoError(t, err)
 	require.Len(t, archivedDetails, 1)
 	assert.Equal(t, t1ID, archivedDetails[0].Task.ID)
 	assert.Len(t, archivedDetails[0].Subtasks, 2)
-	assert.Len(t, archivedDetails[0].Edges, 1)
 }

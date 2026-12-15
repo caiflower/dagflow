@@ -259,6 +259,7 @@ func resetTestState(t *testing.T) {
 
 	env.mr.FlushAll()
 	taskx.ClearAllProviders()
+	service.ResetExecutionCaches()
 
 	for _, m := range testModels {
 		_, err := env.dbClient.DB.NewDelete().Model(m).Where("1 = 1").Exec(ctx)

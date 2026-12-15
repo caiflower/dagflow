@@ -19,16 +19,19 @@ type BackupManager interface {
 	BackupTasks(ctx context.Context, cfg BackupConfig) (int, error)
 }
 
-// TaskDetail 任务详情，包含 Task + Subtask 列表 + TaskEdge 列表
+// TaskDetail holds a task along with its subtasks.
 type TaskDetail struct {
 	Task     model.Task
 	Subtasks []model.Subtask
-	Edges    []model.TaskEdge
 }
 
-// TaskQueryService 业务层任务查询接口，统一从主表/归档表获取任务详情
+// TaskQueryService queries task details from primary storage with optional archive fallback.
+// Result order is not guaranteed to match the input taskIDs order.
 type TaskQueryService interface {
+	// GetTasks returns task and subtask details without loading task edges.
 	GetTasks(ctx context.Context, taskIDs []string) ([]TaskDetail, error)
+	// GetTaskSummaries returns task-level records without loading subtasks.
+	GetTaskSummaries(ctx context.Context, taskIDs []string) ([]model.Task, error)
 }
 
 type TaskState string

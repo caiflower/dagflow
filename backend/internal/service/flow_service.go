@@ -127,6 +127,7 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 	}
 	taskx.ClearProviders(existing.ID)
 	RegisterFlowProviders(existing)
+	InvalidateFlowTopoCache(existing.ID)
 	return existing, nil
 }
 
@@ -140,6 +141,7 @@ func (s *FlowService) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	taskx.ClearProviders(flow.ID)
+	InvalidateFlowTopoCache(flow.ID)
 	return nil
 }
 

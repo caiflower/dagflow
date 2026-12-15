@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS `execution_record` (
     `created_at`      DATETIME     NOT NULL                COMMENT '创建时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY uk_idempotency_key (`idempotency_key`),
-    INDEX idx_flow_id (`flow_id`),
+    INDEX idx_flow_created (`flow_id`, `created_at` DESC),
+    INDEX idx_created_at (`created_at` DESC),
     INDEX idx_task_id (`task_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

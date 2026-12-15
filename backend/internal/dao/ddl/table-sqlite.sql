@@ -27,5 +27,6 @@ CREATE TABLE IF NOT EXISTS "execution_record" (
     "created_at"      TEXT    NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_er_flow_id ON "execution_record" ("flow_id");
+CREATE INDEX IF NOT EXISTS idx_er_flow_created ON "execution_record" ("flow_id", "created_at" DESC);
+CREATE INDEX IF NOT EXISTS idx_er_created_at ON "execution_record" ("created_at" DESC);
 CREATE INDEX IF NOT EXISTS idx_er_task_id ON "execution_record" ("task_id");

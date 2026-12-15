@@ -13,6 +13,11 @@ import (
 	"github.com/caiflower/common-tools/pkg/basic"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/constants"
+	"github.com/caiflower/dagflow/internal/api"
+	"github.com/caiflower/dagflow/internal/dao"
+	"github.com/caiflower/dagflow/internal/dao/model"
+	pb "github.com/caiflower/dagflow/internal/proto"
+	"github.com/caiflower/dagflow/internal/service"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao/cached"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
@@ -99,13 +104,11 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	subtaskBakDAO := sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak)
 	edgeArchiveDAO := sqld.NewTaskEdgeArchiveDAOWithConfig(dbClient, tables.TaskEdgeArchive)
 
-	querySvc := &query.SQLTaskQueryService{
-		TaskDao:        bundle.TaskDAO,
-		TaskBakDao:     taskBakDAO,
-		SubtaskDao:     bundle.SubtaskDAO,
-		SubtaskBakDao:  subtaskBakDAO,
-		TaskEdgeDao:    bundle.TaskEdgeDAO,
-		TaskEdgeBakDao: edgeArchiveDAO,
+	querySvc := &query.DefaultTaskQueryService{
+		TaskDao:       bundle.TaskDAO,
+		TaskBakDao:    taskBakDAO,
+		SubtaskDao:    bundle.SubtaskDAO,
+		SubtaskBakDao: subtaskBakDAO,
 	}
 	backupMgr := &backup.HybridBackupManager{
 		DBClient:       dbClient,
@@ -183,13 +186,12 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, mr.TTL(redisd.TaskKey(keyCfg.Prefix, "both-t-1")) > 0)
 
-	// Query active completed task via SQLTaskQueryService.
+	// Query active completed task via DefaultTaskQueryService.
 	details, err := querySvc.GetTasks(ctx, []string{"both-t-1"})
 	require.NoError(t, err)
 	require.Len(t, details, 1)
 	assert.Equal(t, "succeeded", details[0].Task.State)
 	assert.Len(t, details[0].Subtasks, 2)
-	assert.Len(t, details[0].Edges, 1)
 
 	// 4. Archive via HybridBackupManager: SQL moves to prefixed archive tables, Redis keys deleted, QueryService falls back to archive.
 	archivedCount, err := backupMgr.BackupTasks(ctx, types.BackupConfig{Age: 24 * time.Hour, BatchSize: 10})
@@ -204,7 +206,6 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	require.Len(t, archivedDetails, 1)
 	assert.Equal(t, "both-t-1", archivedDetails[0].Task.ID)
 	assert.Len(t, archivedDetails[0].Subtasks, 2)
-	assert.Len(t, archivedDetails[0].Edges, 1)
 }
 
 // TestStorageBoth_RedisOutageDegradeAndWarmupRecovery verifies seamless SQL fallback during Redis outages and automatic re-warmup upon recovery.
@@ -261,4 +262,108 @@ func TestStorageBoth_RedisOutageDegradeAndWarmupRecovery(t *testing.T) {
 	todoAfterRecovery, err := bundle.TaskDAO.GetTodoTaskByShards(ctx, []int32{1}, []string{"pending"}, basic.NewFromTime(time.Now()), 10)
 	require.NoError(t, err)
 	assert.Len(t, todoAfterRecovery, 2)
+}
+
+// TestStorageBoth_ExecutionGrpcGetAndList verifies ExecutionGrpcService Get and List under storage both mode,
+// covering both active cached tasks and archived SQL fallback tasks.
+func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
+	service.ResetExecutionCaches()
+	defer service.ResetExecutionCaches()
+
+	ctx := context.Background()
+	storageCfg := constants.StorageConfig{
+		Backend:         "both",
+		RedisKeyPrefix:  "dagflow_both_grpc",
+		TerminalTTL:     15 * time.Minute,
+		DegradeCooldown: 100 * time.Millisecond,
+		WarmupLockTTL:   5 * time.Second,
+		WarmupBatchSize: 100,
+	}
+
+	dbClient, _, _, tables, _, bundle := setupBothModeTestInfra(t, "bothgrpc_", storageCfg, 16)
+	require.NoError(t, bundle.Coordinator.Warmup(ctx))
+
+	// Create flow and execution_record tables in the isolated test DB.
+	_, err := dbClient.DB.NewCreateTable().Model((*model.Flow)(nil)).ModelTableExpr("flow").IfNotExists().Exec(ctx)
+	require.NoError(t, err)
+	_, err = dbClient.DB.NewCreateTable().Model((*model.ExecutionRecord)(nil)).ModelTableExpr("execution_record").IfNotExists().Exec(ctx)
+	require.NoError(t, err)
+
+	flowDAO := dao.NewFlowDAO(dbClient, "flow")
+	execRecDAO := dao.NewExecutionRecordDAO(dbClient, "execution_record")
+
+	now := time.Now()
+	_, err = flowDAO.Insert(ctx, &model.Flow{
+		ID:         "flow-both-1",
+		Name:       "Both Mode Flow",
+		NodesJSON:  `[{"id":"start","name":"Start","type":"start"},{"id":"n1","name":"Step1","type":"task","protocol":"local"},{"id":"end","name":"End","type":"end"}]`,
+		EdgesJSON:  `[{"id":"e1","source":"start","target":"n1","type":"control"},{"id":"e2","source":"n1","target":"end","type":"control"}]`,
+		Version:    1,
+		Status:     1,
+		CreateTime: basic.NewFromTime(now),
+		UpdateTime: basic.NewFromTime(now),
+	})
+	require.NoError(t, err)
+
+	// Active task stored in cached DAO (Redis + SQL).
+	_, err = bundle.TaskDAO.Insert(ctx, &taskxModel.Task{
+		ID: "task-both-active", TaskName: "Both Mode Flow", State: string(types.TaskRunning),
+		Status: 1, ShardID: 1, CreateTime: basic.NewFromTime(now), ExecuteTime: basic.NewFromTime(now),
+	})
+	require.NoError(t, err)
+	_, err = bundle.SubtaskDAO.BatchInsert(ctx, []taskxModel.Subtask{{
+		ID: "st-both-1", TaskID: "task-both-active", TaskName: "n1", State: string(types.TaskRunning), Status: 1,
+	}})
+	require.NoError(t, err)
+	require.NoError(t, execRecDAO.Insert(ctx, &model.ExecutionRecord{
+		ID: "exec-both-active", FlowID: "flow-both-1", FlowName: "Both Mode Flow", TaskID: "task-both-active", CreatedAt: now,
+	}))
+
+	// Archived task stored only in SQL archive tables.
+	taskBakDAO := sqld.NewTaskBakDAOWithConfig(dbClient, tables.TaskBak)
+	subtaskBakDAO := sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak)
+	_, err = taskBakDAO.BatchInsert(ctx, []taskxModel.TaskBak{{
+		ID: "task-both-archived", TaskName: "Both Mode Flow", State: string(types.TaskSucceeded),
+		Status: 1, LastRunTime: basic.NewFromTime(now),
+	}})
+	require.NoError(t, err)
+	_, err = subtaskBakDAO.BatchInsert(ctx, []taskxModel.SubtaskBak{{
+		ID: "st-both-arch-1", TaskID: "task-both-archived", TaskName: "n1", State: string(types.TaskSucceeded), Status: 1,
+	}})
+	require.NoError(t, err)
+	require.NoError(t, execRecDAO.Insert(ctx, &model.ExecutionRecord{
+		ID: "exec-both-archived", FlowID: "flow-both-1", FlowName: "Both Mode Flow", TaskID: "task-both-archived", CreatedAt: now.Add(-time.Minute),
+	}))
+
+	querySvc := &query.DefaultTaskQueryService{
+		TaskDao:       bundle.TaskDAO,
+		TaskBakDao:    taskBakDAO,
+		SubtaskDao:    bundle.SubtaskDAO,
+		SubtaskBakDao: subtaskBakDAO,
+	}
+	execSvc := &service.ExecutionService{
+		FlowDAO:            flowDAO,
+		ExecutionRecordDAO: execRecDAO,
+		TaskQuery:          querySvc,
+	}
+	grpcSvc := api.NewExecutionGrpcService(execSvc)
+
+	// Verify Get on active task and archived task.
+	activeResp, err := grpcSvc.Get(ctx, &pb.GetExecutionRequest{Id: "exec-both-active"})
+	require.NoError(t, err)
+	assert.Equal(t, "running", activeResp.Execution.State)
+	assert.Len(t, activeResp.Execution.Nodes, 3)
+
+	archResp, err := grpcSvc.Get(ctx, &pb.GetExecutionRequest{Id: "exec-both-archived"})
+	require.NoError(t, err)
+	assert.Equal(t, "succeeded", archResp.Execution.State)
+	assert.Len(t, archResp.Execution.Nodes, 3)
+
+	// Verify List returns both active and archived executions via GetTaskSummaries.
+	listResp, err := grpcSvc.List(ctx, &pb.ListExecutionRequest{Page: 1, PageSize: 10, FlowId: "flow-both-1"})
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), listResp.Total)
+	require.Len(t, listResp.Items, 2)
+	assert.Equal(t, "running", listResp.Items[0].State)
+	assert.Equal(t, "succeeded", listResp.Items[1].State)
 }

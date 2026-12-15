@@ -82,6 +82,7 @@ type ExecutionService struct {
 	FlowDAO            *dao.FlowDAO            `autowired:""`
 	ExecutionRecordDAO *dao.ExecutionRecordDAO `autowired:""`
 	TaskQuery          t.TaskQueryService      `autowired:""`
+	statusFlight       singleFlight[*Execution]
 }
 
 // RunFlowReq 执行 Flow 请求
@@ -186,6 +187,8 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 			}
 		}
 		logger.Errorf("failed to insert execution record after retries: %v", err)
+	} else {
+		defaultExecCache.setRecord(record)
 	}
 
 	// 构建返回结果
@@ -292,35 +295,79 @@ func isDuplicateKeyError(err error) bool {
 		strings.Contains(msg, "Error 1062")
 }
 
-// GetStatus 查询执行状态（从 DB + taskx 实时查询）
+// GetStatus queries execution status using in-process caches, singleflight, and taskx storage.
 func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execution, error) {
-	// 1. 从执行记录表查 task_id
-	record, err := s.ExecutionRecordDAO.GetByID(ctx, execID)
-	if err != nil {
-		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
-	}
-	if record == nil || record.FlowID == "" {
-		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), nil)
+	if cachedExec, ok := defaultExecCache.getTerminalExecution(execID); ok {
+		return cachedExec, nil
 	}
 
-	// 2. 查询 Flow 定义（获取节点类型和协议信息）
-	flow, err := s.FlowDAO.GetByID(ctx, record.FlowID)
+	exec, err := s.statusFlight.Do(ctx, execID, func(loadCtx context.Context) (*Execution, error) {
+		return s.loadStatus(loadCtx, execID)
+	})
 	if err != nil {
-		return s.buildArchivedExecution(record), nil
+		return nil, err
 	}
-	flowNodes, flowEdges, _ := converter.ParseFlowJSON(flow)
+	return cloneExecution(exec), nil
+}
 
-	// 3. 用 TaskQueryService 获取 Task + Subtask（含 archive 补查）
+func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Execution, error) {
+	if cachedExec, ok := defaultExecCache.getTerminalExecution(execID); ok {
+		return cachedExec, nil
+	}
+
+	// 1. Lookup immutable execID -> taskID mapping (cache first, fallback to DB).
+	record, ok := defaultExecCache.getRecord(execID)
+	if !ok {
+		var err error
+		record, err = s.ExecutionRecordDAO.GetByID(ctx, execID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
+			}
+			return nil, e.NewApiError(e.Internal, fmt.Sprintf("failed to load execution %s", execID), err)
+		}
+		if record == nil || record.FlowID == "" {
+			return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), nil)
+		}
+		defaultExecCache.setRecord(record)
+	}
+
+	// 2. Lookup cached topologically sorted flow node metadata.
+	sortedNodes, ok := defaultExecCache.getFlowTopo(record.FlowID)
+	if !ok {
+		flow, err := s.FlowDAO.GetByID(ctx, record.FlowID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return s.buildArchivedExecution(record), nil
+			}
+			return nil, e.NewApiError(e.Internal, fmt.Sprintf("failed to load flow %s", record.FlowID), err)
+		}
+		if flow == nil || flow.Name == "" {
+			return s.buildArchivedExecution(record), nil
+		}
+		flowNodes, flowEdges, parseErr := converter.ParseFlowJSON(flow)
+		sorted := topoSort(flowNodes, flowEdges)
+		sortedNodes = toTopoNodeMeta(sorted)
+		if parseErr != nil {
+			logger.Warnf("failed to parse flow %s JSON (skipping topo cache): %v", record.FlowID, parseErr)
+		} else {
+			defaultExecCache.setFlowTopo(record.FlowID, sorted)
+		}
+	}
+
+	// 3. Query task + subtasks (with archive fallback).
 	details, err := s.TaskQuery.GetTasks(ctx, []string{record.TaskID})
-	if err != nil || len(details) == 0 {
-		// taskx 任务不存在，降级为 archived
+	if err != nil {
+		return nil, e.NewApiError(e.Internal, fmt.Sprintf("failed to query task %s", record.TaskID), err)
+	}
+	if len(details) == 0 {
 		return s.buildArchivedExecution(record), nil
 	}
 
 	taskModel := &details[0].Task
 	subtasks := details[0].Subtasks
 
-	// 4. 组装返回结果
+	// 4. Assemble execution response.
 	exec := &Execution{
 		ID:        record.ID,
 		FlowID:    record.FlowID,
@@ -330,20 +377,22 @@ func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execu
 		TaskID:    record.TaskID,
 	}
 
-	// 设置结束时间
 	if exec.State == "succeeded" || exec.State == "failed" {
 		if !taskModel.LastRunTime.IsZero() {
 			exec.EndTime = taskModel.LastRunTime
 		}
 	}
 
-	// 构建节点状态
-	exec.Nodes = buildNodeStatuses(flowNodes, flowEdges, subtasks, taskModel)
+	exec.Nodes = buildNodeStatusesFromSorted(sortedNodes, subtasks, taskModel)
 
+	// Only cache succeeded terminal executions; failed executions may be reset via Retry.
+	if exec.State == "succeeded" {
+		defaultExecCache.setTerminalExecution(exec)
+	}
 	return exec, nil
 }
 
-// ListExecutions 查询执行记录列表（含 taskx 状态）
+// ListExecutions lists execution records with batch task summaries (no subtask lookups).
 func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize int, flowID string) ([]*Execution, int, error) {
 	records, total, err := s.ExecutionRecordDAO.List(ctx, page, pageSize, flowID)
 	if err != nil {
@@ -354,18 +403,21 @@ func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize in
 		return []*Execution{}, total, nil
 	}
 
-	// 批量查询 taskx Task 状态（含 archive 补查）
 	taskIDs := make([]string, 0, len(records))
-	for _, r := range records {
-		taskIDs = append(taskIDs, r.TaskID)
+	for i := range records {
+		defaultExecCache.setRecord(&records[i])
+		taskIDs = append(taskIDs, records[i].TaskID)
 	}
-	details, _ := s.TaskQuery.GetTasks(ctx, taskIDs)
-	taskMap := make(map[string]*taskxModel.Task, len(details))
-	for i := range details {
-		taskMap[details[i].Task.ID] = &details[i].Task
+	tasks, err := s.TaskQuery.GetTaskSummaries(ctx, taskIDs)
+	if err != nil {
+		logger.Errorf("failed to query task summaries: %v", err)
+		return nil, 0, e.NewApiError(e.Internal, "failed to query task summaries", err)
+	}
+	taskMap := make(map[string]*taskxModel.Task, len(tasks))
+	for i := range tasks {
+		taskMap[tasks[i].ID] = &tasks[i]
 	}
 
-	// 组装返回结果
 	result := make([]*Execution, 0, len(records))
 	for _, r := range records {
 		t := taskMap[r.TaskID]
@@ -406,9 +458,10 @@ func (s *ExecutionService) buildArchivedExecution(record *model.ExecutionRecord)
 
 // buildNodeStatuses 从 Flow 节点定义和 taskx Subtask 状态组装 NodeStatus 列表（按 DAG 拓扑序输出）
 func buildNodeStatuses(flowNodes []converter.FlowNode, flowEdges []converter.FlowEdge, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
-	// 拓扑排序：保证节点按 DAG 顺序输出
-	sorted := topoSort(flowNodes, flowEdges)
+	return buildNodeStatusesFromSorted(toTopoNodeMeta(topoSort(flowNodes, flowEdges)), subtasks, taskModel)
+}
 
+func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
 	// 构建 subtask name → state 映射
 	subtaskMap := make(map[string]*taskxModel.Subtask, len(subtasks))
 	for i := range subtasks {
@@ -560,6 +613,7 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 	if err != nil {
 		return 0, e.NewApiError(e.InvalidArgument, err.Error(), err)
 	}
+	defaultExecCache.invalidateTerminalExecution(execID)
 
 	logger.Infof("execution %s retry initiated, taskID=%s, reset %d subtasks", execID, record.TaskID, count)
 	return count, nil

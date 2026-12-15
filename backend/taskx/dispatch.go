@@ -256,7 +256,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 			}
 			bean.AddBean(redisd.NewTaskEdgeArchiveDAOWithConfig(cfg.RedisClient, keyCfg))
 			bean.AddBean(&backup.RedisBackupManager{RedisClient: cfg.RedisClient, KeyPrefix: keyCfg.Prefix})
-			bean.AddBean(&query.RedisTaskQueryService{})
+			bean.AddBean(&query.DefaultTaskQueryService{DisableArchiveFallback: true})
 		case "both":
 			tables := normalizeTables()
 			keyCfg := normalizeRedisKeys()
@@ -274,7 +274,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 				RedisClient: cfg.RedisClient,
 				KeyPrefix:   keyCfg.Prefix,
 			})
-			bean.AddBean(&query.SQLTaskQueryService{})
+			bean.AddBean(&query.DefaultTaskQueryService{})
 			bundle.Coordinator.TriggerWarmup()
 		default:
 			tables := normalizeTables()
@@ -285,7 +285,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 			bean.AddBean(sqld.NewTaskEdgeDAOWithConfig(dbClient, tables.TaskEdge))
 			bean.AddBean(sqld.NewTaskEdgeArchiveDAOWithConfig(dbClient, tables.TaskEdgeArchive))
 			bean.AddBean(&backup.SQLBackupManager{Tables: tables})
-			bean.AddBean(&query.SQLTaskQueryService{})
+			bean.AddBean(&query.DefaultTaskQueryService{})
 		}
 
 		bean.AddBean(SingletonTaskDispatcher)

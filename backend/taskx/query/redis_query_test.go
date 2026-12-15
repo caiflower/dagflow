@@ -35,6 +35,7 @@ func newTestRedis(t *testing.T) (v2.RedisClient, *miniredis.Miniredis) {
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	rc := &testRedisClient{client: client}
 	t.Cleanup(func() {
+		redisd.EvictScriptExecutor(rc)
 		client.Close()
 		mr.Close()
 	})
@@ -43,10 +44,10 @@ func newTestRedis(t *testing.T) (v2.RedisClient, *miniredis.Miniredis) {
 
 func TestRedisTaskQuery_EmptyIDs(t *testing.T) {
 	rc, _ := newTestRedis(t)
-	svc := &RedisTaskQueryService{
-		TaskDao:     redisd.NewTaskDAOWithClient(rc),
-		SubtaskDao:  redisd.NewSubtaskDAOWithClient(rc),
-		TaskEdgeDao: redisd.NewTaskEdgeDAOWithClient(rc),
+	svc := &DefaultTaskQueryService{
+		DisableArchiveFallback: true,
+		TaskDao:                redisd.NewTaskDAOWithClient(rc),
+		SubtaskDao:             redisd.NewSubtaskDAOWithClient(rc),
 	}
 
 	ctx := context.Background()
@@ -63,12 +64,11 @@ func TestRedisTaskQuery_GetTasks(t *testing.T) {
 	rc, _ := newTestRedis(t)
 	taskDao := redisd.NewTaskDAOWithClient(rc)
 	subDao := redisd.NewSubtaskDAOWithClient(rc)
-	edgeDao := redisd.NewTaskEdgeDAOWithClient(rc)
 
-	svc := &RedisTaskQueryService{
-		TaskDao:     taskDao,
-		SubtaskDao:  subDao,
-		TaskEdgeDao: edgeDao,
+	svc := &DefaultTaskQueryService{
+		DisableArchiveFallback: true,
+		TaskDao:                taskDao,
+		SubtaskDao:             subDao,
 	}
 
 	ctx := context.Background()
@@ -82,25 +82,19 @@ func TestRedisTaskQuery_GetTasks(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = edgeDao.BatchInsert(ctx, []model.TaskEdge{
-		{ID: "e1", TaskID: "t1", FromSubtaskID: "s1", ToSubtaskID: "s2", EdgeType: "control"},
-	})
-	require.NoError(t, err)
-
 	details, err := svc.GetTasks(ctx, []string{"t1"})
 	require.NoError(t, err)
 	require.Len(t, details, 1)
 	assert.Equal(t, "demo", details[0].Task.TaskName)
 	assert.Len(t, details[0].Subtasks, 2)
-	assert.Len(t, details[0].Edges, 1)
 }
 
 func TestRedisTaskQuery_GetTasks_MissingTask(t *testing.T) {
 	rc, _ := newTestRedis(t)
-	svc := &RedisTaskQueryService{
-		TaskDao:     redisd.NewTaskDAOWithClient(rc),
-		SubtaskDao:  redisd.NewSubtaskDAOWithClient(rc),
-		TaskEdgeDao: redisd.NewTaskEdgeDAOWithClient(rc),
+	svc := &DefaultTaskQueryService{
+		DisableArchiveFallback: true,
+		TaskDao:                redisd.NewTaskDAOWithClient(rc),
+		SubtaskDao:             redisd.NewSubtaskDAOWithClient(rc),
 	}
 
 	ctx := context.Background()
@@ -117,10 +111,10 @@ func TestRedisTaskQuery_GetTasks_SoftDeleted(t *testing.T) {
 	rc, _ := newTestRedis(t)
 	taskDao := redisd.NewTaskDAOWithClient(rc)
 
-	svc := &RedisTaskQueryService{
-		TaskDao:     taskDao,
-		SubtaskDao:  redisd.NewSubtaskDAOWithClient(rc),
-		TaskEdgeDao: redisd.NewTaskEdgeDAOWithClient(rc),
+	svc := &DefaultTaskQueryService{
+		DisableArchiveFallback: true,
+		TaskDao:                taskDao,
+		SubtaskDao:             redisd.NewSubtaskDAOWithClient(rc),
 	}
 
 	ctx := context.Background()
@@ -144,10 +138,10 @@ func TestRedisTaskQuery_GetTasks_MultipleTasks(t *testing.T) {
 	rc, _ := newTestRedis(t)
 	taskDao := redisd.NewTaskDAOWithClient(rc)
 
-	svc := &RedisTaskQueryService{
-		TaskDao:     taskDao,
-		SubtaskDao:  redisd.NewSubtaskDAOWithClient(rc),
-		TaskEdgeDao: redisd.NewTaskEdgeDAOWithClient(rc),
+	svc := &DefaultTaskQueryService{
+		DisableArchiveFallback: true,
+		TaskDao:                taskDao,
+		SubtaskDao:             redisd.NewSubtaskDAOWithClient(rc),
 	}
 
 	ctx := context.Background()
@@ -170,4 +164,8 @@ func TestRedisTaskQuery_GetTasks_MultipleTasks(t *testing.T) {
 	assert.True(t, names["multi1"])
 	assert.True(t, names["multi2"])
 	assert.True(t, names["multi3"])
+
+	summaries, err := svc.GetTaskSummaries(ctx, []string{"tm1", "tm2", "tm-nonexistent"})
+	require.NoError(t, err)
+	assert.Len(t, summaries, 2)
 }

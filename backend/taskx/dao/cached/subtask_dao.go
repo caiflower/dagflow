@@ -54,6 +54,18 @@ func (d *cachedSubtaskDAO) GetByID(ctx context.Context, id string) (*model.Subta
 	return s, nil
 }
 
+func (d *cachedSubtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Subtask, error) {
+	if d.coord.CanUseCache(ctx) {
+		s, err := d.redis.GetExecCheckByID(ctx, id)
+		if err != nil {
+			d.coord.MarkDegraded(err)
+		} else if s != nil {
+			return s, nil
+		}
+	}
+	return d.sql.GetExecCheckByID(ctx, id)
+}
+
 func (d *cachedSubtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.Subtask, error) {
 	if d.coord.CanUseCache(ctx) {
 		hit, subtasks, err := redisd.GetSubtasksByTaskIDWithHit(ctx, d.client, d.keyCfg, taskID)
@@ -72,33 +84,41 @@ func (d *cachedSubtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]mo
 	return subtasks, nil
 }
 
-func (d *cachedSubtaskDAO) GetByIDs(ctx context.Context, ids []string) ([]model.Subtask, error) {
-	if len(ids) == 0 {
+func (d *cachedSubtaskDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.Subtask, error) {
+	if len(taskIDs) == 0 {
 		return nil, nil
 	}
 	if !d.coord.CanUseCache(ctx) {
-		return d.sql.GetByIDs(ctx, ids)
+		return d.sql.GetByTaskIDs(ctx, taskIDs)
 	}
 
-	cachedSubs, err := d.redis.GetByIDs(ctx, ids)
+	hits, groups, err := redisd.GetSubtasksByTaskIDsWithHits(ctx, d.client, d.keyCfg, taskIDs)
 	if err != nil {
 		d.coord.MarkDegraded(err)
-		return d.sql.GetByIDs(ctx, ids)
+		return d.sql.GetByTaskIDs(ctx, taskIDs)
 	}
 
-	missing := missingIDs(ids, cachedSubs, func(s model.Subtask) string { return s.ID })
+	var result []model.Subtask
+	var missing []string
+	for i, tid := range taskIDs {
+		if hits[i] && len(groups[i]) > 0 {
+			result = append(result, groups[i]...)
+		} else {
+			missing = append(missing, tid)
+		}
+	}
 	if len(missing) == 0 {
-		return cachedSubs, nil
+		return result, nil
 	}
 
-	sqlSubs, err := d.sql.GetByIDs(ctx, missing)
+	sqlSubs, err := d.sql.GetByTaskIDs(ctx, missing)
 	if err != nil {
 		return nil, err
 	}
 	if len(sqlSubs) > 0 {
 		d.backfillSubtasks(ctx, sqlSubs)
 	}
-	return append(cachedSubs, sqlSubs...), nil
+	return append(result, sqlSubs...), nil
 }
 
 func (d *cachedSubtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, state string, oldWorker string) (int64, error) {
@@ -110,6 +130,18 @@ func (d *cachedSubtaskDAO) CASWorkerAndState(ctx context.Context, id string, wor
 		return rows, nil
 	}
 	d.syncFieldsIfExists(ctx, id, "worker", worker, "state", state)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error) {
+	rows, err := d.sql.CASWorkerStateAndInput(ctx, id, worker, state, input, oldWorker)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id, "worker", worker, "state", state, "input", input)
 	return rows, nil
 }
 

@@ -77,9 +77,41 @@ func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, er
 	return m, err
 }
 
+// GetExecCheckByID fetches only the lightweight scheduling/idempotency fields for pre-execution validation.
+func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Subtask, error) {
+	m := new(model.Subtask)
+	err := d.client.GetDB().NewSelect().
+		Model(m).
+		ModelTableExpr(d.tableName).
+		Column("id", "task_id", "worker", "state", "rollback", "retry", "retry_interval", "last_run_time", "status").
+		Where("status>0").
+		Where("id = ?", id).
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if d.client.ParseErr(err) == nil {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return m, nil
+}
+
 func (d *subtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.Subtask, error) {
 	var subtasks []model.Subtask
 	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id = ?", taskID).Scan(ctx, &subtasks)
+	if err != nil {
+		return nil, err
+	}
+	return subtasks, nil
+}
+
+func (d *subtaskDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.Subtask, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
+	var subtasks []model.Subtask
+	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &subtasks)
 	if err != nil {
 		return nil, err
 	}
@@ -93,23 +125,18 @@ func (d *subtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, s
 			Where("id = ?", id).Where("worker = ?", oldWorker).Exec(ctx))
 }
 
+func (d *subtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("worker = ?", worker).Set("state = ?", state).Set("input = ?", input).
+			Where("id = ?", id).Where("worker = ?", oldWorker).Exec(ctx))
+}
+
 func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker, rollback string, oldWorker string) (int64, error) {
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("worker = ?", worker).Set("rollback = ?", rollback).
 			Where("id = ?", id).Where("worker = ?", oldWorker).Exec(ctx))
-}
-
-func (d *subtaskDAO) GetByIDs(ctx context.Context, ids []string) ([]model.Subtask, error) {
-	var subtasks []model.Subtask
-	if len(ids) == 0 {
-		return subtasks, nil
-	}
-	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id IN (?)", bun.In(ids)).Scan(ctx, &subtasks)
-	if err != nil {
-		return nil, err
-	}
-	return subtasks, nil
 }
 
 func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {

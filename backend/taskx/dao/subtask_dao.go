@@ -11,10 +11,12 @@ import (
 type SubtaskDAO interface {
 	BatchInsert(ctx context.Context, data []model.Subtask) (int64, error)
 	GetByID(ctx context.Context, id string) (*model.Subtask, error)
+	GetExecCheckByID(ctx context.Context, id string) (*model.Subtask, error)
 	GetByTaskID(ctx context.Context, taskID string) ([]model.Subtask, error)
+	GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.Subtask, error)
 	CASWorkerAndState(ctx context.Context, id string, worker, state string, oldWorker string) (int64, error)
+	CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error)
 	CASWorkerAndRollback(ctx context.Context, id string, worker, rollback string, oldWorker string) (int64, error)
-	GetByIDs(ctx context.Context, ids []string) ([]model.Subtask, error)
 	SetOutputAndState(ctx context.Context, id string, output, state string) error
 	SetRollbackAndState(ctx context.Context, id, rollback, output string) error
 	SetInput(ctx context.Context, id, input string) error

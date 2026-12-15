@@ -245,3 +245,55 @@ func TestTaskDAO_GetTodoTaskByShards(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Empty(t, empty)
 }
+
+// TestBatchReadsMergedCASAndExecCheck verifies GetByTaskIDs, CASWorkerStateAndInput, and GetExecCheckByID on SQL backend.
+func TestBatchReadsMergedCASAndExecCheck(t *testing.T) {
+	client := createTestDB(t)
+	defer client.Close()
+	ctx := context.Background()
+
+	subDAO := NewSubtaskDAOWithClient(client)
+	edgeDAO := NewTaskEdgeDAOWithClient(client)
+
+	_, err := subDAO.BatchInsert(ctx, []model.Subtask{
+		{ID: "s1", TaskID: "t1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5, Status: 1},
+		{ID: "s2", TaskID: "t2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"x":1}`, Retry: 3, RetryInterval: 7, Status: 1},
+	})
+	assert.NoError(t, err)
+	_, err = edgeDAO.BatchInsert(ctx, []model.TaskEdge{
+		{ID: "e1", TaskID: "t1", FromSubtaskID: "a", ToSubtaskID: "b", EdgeType: "control"},
+		{ID: "e2", TaskID: "t2", FromSubtaskID: "c", ToSubtaskID: "d", EdgeType: "data"},
+	})
+	assert.NoError(t, err)
+
+	subs, err := subDAO.GetByTaskIDs(ctx, []string{"t1", "t2"})
+	assert.NoError(t, err)
+	assert.Len(t, subs, 2)
+
+	edges, err := edgeDAO.GetByTaskIDs(ctx, []string{"t1", "t2"})
+	assert.NoError(t, err)
+	assert.Len(t, edges, 2)
+
+	rows, err := subDAO.CASWorkerStateAndInput(ctx, "s1", "node-1", "running", `{"merged":true}`, "")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+
+	full, err := subDAO.GetByID(ctx, "s1")
+	assert.NoError(t, err)
+	if assert.NotNil(t, full) {
+		assert.Equal(t, "node-1", full.Worker)
+		assert.Equal(t, "running", full.State)
+		assert.Equal(t, `{"merged":true}`, full.Input)
+	}
+
+	check, err := subDAO.GetExecCheckByID(ctx, "s2")
+	assert.NoError(t, err)
+	if assert.NotNil(t, check) {
+		assert.Equal(t, "s2", check.ID)
+		assert.Equal(t, int8(3), check.Retry)
+		assert.Equal(t, int32(7), check.RetryInterval)
+		assert.Empty(t, check.Input)
+		assert.Empty(t, check.Output)
+		assert.Empty(t, check.Settings)
+	}
+}

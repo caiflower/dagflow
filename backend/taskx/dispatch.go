@@ -71,8 +71,11 @@ type taskDispatcher struct {
 	runningTick            atomic.Bool
 	allocateWorkerInflight *inflight.InFlight
 	inQueueTasks           sync.Map
+	retryScheduled         sync.Map // taskID -> time.Time, tracks future delayed wakeups separately from immediate queue
 	delayQueue             *basic.DelayQueue
-	lastMasterCallTime     atomic.Value   // last scan tick time, used for throttling
+	lastMasterCallTime     atomic.Value // last scan tick time, used for throttling
+	lastRunningScanTime    atomic.Value // last successful scan tick time that included running tasks
+	lastRunningScanEpoch   atomic.Uint64
 	taskCache              *gocache.Cache // taskID -> *Task, caches compiled DAGs with automatic expiration cleanup
 	taskCacheShard         sync.Map       // taskID -> int32 shardID
 	randSource             *rand.Rand     // local random number generator to avoid global lock
@@ -88,6 +91,8 @@ type taskDispatcher struct {
 	closed           atomic.Bool
 	shardScanOffset  atomic.Uint64
 	cacheCoordinator *cached.Coordinator
+	notifierMu       sync.RWMutex
+	ownerNotifier    *ownerNotifier
 }
 
 // Re-exported types for backward compatibility.
@@ -114,7 +119,9 @@ type Config struct {
 	DispatchWorker int `yaml:"dispatchWorker" default:"16"`
 	// ScanBatchLimit caps the number of tasks fetched per scan tick in sharded mode.
 	ScanBatchLimit int `yaml:"scanBatchLimit" default:"1000"`
-	BackUpConfig   types.BackupConfig
+	// RunningScanInterval controls how often the fallback scan includes running tasks (default 30s).
+	RunningScanInterval time.Duration `yaml:"runningScanInterval" default:"30s"`
+	BackUpConfig        types.BackupConfig
 	// StorageBackend selects the persistence backend: "sql" (default), "redis", or "both".
 	StorageBackend string `yaml:"storageBackend" default:"sql"`
 	// RedisClient is required when StorageBackend is "redis" or "both".
@@ -139,6 +146,9 @@ type affinity struct {
 
 // masterCallMinInterval is the minimum interval between MasterCall invocations to avoid frequent DB queries
 const masterCallMinInterval = 5 * time.Second
+
+// defaultRunningScanInterval is the default interval between fallback scans that include running tasks.
+const defaultRunningScanInterval = 30 * time.Second
 
 func normalizeDispatchConfig(cfg *Config) {
 	switch cfg.DispatchMode {
@@ -201,14 +211,11 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 		}
 
 		_tr.subtaskWorker = cfg.SubtaskWorker
-		_tr.taskWorker = cfg.TaskWorker
 		_tr.subtaskRollbackWorker = cfg.SubtaskRollbackWorker
 		_tr.subtaskQueueSize = cfg.SubtaskQueueSize
-		_tr.taskQueueSize = cfg.TaskQueueSize
 		_tr.subtaskRollbackQueueSize = cfg.SubtaskRollbackQueueSize
 		_tr.cfg = cfg
 		_tr.subtaskInflight = inflight.NewInFlight()
-		_tr.taskInflight = inflight.NewInFlight()
 		SingletonTaskDispatcher.cfg = cfg
 		if dbClient != nil {
 			SingletonTaskDispatcher.DBClient = dbClient
@@ -415,11 +422,13 @@ func (t *taskDispatcher) broadcastAliveNodes(ctx context.Context) {
 // OnStartedLeading starts local task dispatching when becoming leader.
 func (t *taskDispatcher) OnStartedLeading() {
 	t.getRouter().ClearAuthoritativeAliveNodes()
+	t.lastRunningScanTime.Store(time.Time{})
 	t.startDispatchLoop()
 }
 
 func (t *taskDispatcher) OnStoppedLeading() {
 	logger.Info("[taskDispatcher] node %s stopped leading", t.Cluster.GetMyName())
+	t.lastRunningScanTime.Store(time.Time{})
 	if t.isSharded() {
 		t.evictNonOwnedTaskCache()
 		return
@@ -430,12 +439,14 @@ func (t *taskDispatcher) OnStoppedLeading() {
 // OnStartedFollowing starts local shard dispatching in sharded mode.
 func (t *taskDispatcher) OnStartedFollowing(_ string) {
 	if t.isSharded() {
+		t.lastRunningScanTime.Store(time.Time{})
 		t.startDispatchLoop()
 	}
 }
 
 func (t *taskDispatcher) OnStoppedFollowing() {
 	t.getRouter().ClearAuthoritativeAliveNodes()
+	t.lastRunningScanTime.Store(time.Time{})
 	if t.isSharded() {
 		t.evictNonOwnedTaskCache()
 	}
@@ -603,16 +614,31 @@ func (t *taskDispatcher) GetTaskOutput(ctx context.Context, taskID string) (outp
 	return
 }
 
+func (t *taskDispatcher) shouldIncludeRunningScan(now time.Time, topologyEpoch uint64) bool {
+	if topologyEpoch > 0 && topologyEpoch != t.lastRunningScanEpoch.Load() {
+		return true
+	}
+	last := t.lastRunningScanTime.Load()
+	return last == nil || last.(time.Time).IsZero() || now.Sub(last.(time.Time)) >= t.runningScanInterval()
+}
+
+func (t *taskDispatcher) markRunningScanDone(now time.Time, topologyEpoch uint64) {
+	t.lastRunningScanTime.Store(now)
+	if topologyEpoch > 0 {
+		t.lastRunningScanEpoch.Store(topologyEpoch)
+	}
+}
+
 func (t *taskDispatcher) handleTask(ctx context.Context) {
 	// Query tasks that need to be executed within the next 2 minutes
 	now := time.Now()
 	endTime := basic.NewFromTime(now.Add(2 * time.Minute))
 
-	// Get tasks by filter
-	states := []string{string(types.TaskPending), string(types.TaskRunning)}
 	var (
-		tasks []model.Task
-		err   error
+		tasks          []model.Task
+		err            error
+		includeRunning bool
+		topoEpoch      uint64
 	)
 	router := t.getRouter()
 	if router.IsSharded() {
@@ -623,14 +649,28 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 		if len(localShards) == 0 {
 			return
 		}
+		topoEpoch = router.TopologyEpoch()
+		states := []string{string(types.TaskPending)}
+		if t.shouldIncludeRunningScan(now, topoEpoch) {
+			includeRunning = true
+			states = append(states, string(types.TaskRunning))
+		}
 		rotated := rotateShards(localShards, t.shardScanOffset.Add(1)-1)
 		tasks, err = t.TaskDao.GetTodoTaskByShards(ctx, rotated, states, endTime, t.scanBatchLimit())
 	} else {
+		states := []string{string(types.TaskPending)}
+		if t.shouldIncludeRunningScan(now, 0) {
+			includeRunning = true
+			states = append(states, string(types.TaskRunning))
+		}
 		tasks, err = t.TaskDao.GetTodoTask(ctx, states, endTime)
 	}
 	if err != nil {
 		logger.Error("[handleTask] get tasks failed. err: %v", err)
 		return
+	}
+	if includeRunning {
+		t.markRunningScanDone(now, topoEpoch)
 	}
 	logger.Info("[handleTask] found %d todo tasks", len(tasks))
 	if len(tasks) == 0 {
@@ -645,19 +685,18 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	}
 
 	for _, task := range tasks {
-		if _, loaded := t.inQueueTasks.LoadOrStore(task.ID, true); loaded {
-			continue
-		}
-		if !task.ExecuteTime.IsZero() {
-			// Scheduled task
+		if !task.ExecuteTime.IsZero() && task.ExecuteTime.Time().After(now) {
+			// Future scheduled task uses retryScheduled dedup so immediate notifications are never suppressed.
 			scheduledTasks = append(scheduledTasks, struct {
 				taskID      string
 				executeTime time.Time
 			}{task.ID, task.ExecuteTime.Time()})
-		} else {
-			// Immediate task
-			immediateTasks = append(immediateTasks, task.ID)
+			continue
 		}
+		if _, loaded := t.inQueueTasks.LoadOrStore(task.ID, true); loaded {
+			continue
+		}
+		immediateTasks = append(immediateTasks, task.ID)
 	}
 
 	// Add immediate tasks as batch
@@ -669,11 +708,20 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	// Add scheduled tasks
 	for _, task := range scheduledTasks {
 		logger.Trace("[handleTask] add scheduled task %v, executeTime = %s", task.taskID, task.executeTime.Format("2006-01-02 15:04:05.000"))
-		t.delayQueue.Add([]string{task.taskID}, task.executeTime)
+		t.scheduleTaskAt(task.taskID, task.executeTime)
 	}
 }
 
-func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask) {
+func updateEarliestTime(current *time.Time, candidate time.Time) {
+	if candidate.IsZero() {
+		return
+	}
+	if current.IsZero() || candidate.Before(*current) {
+		*current = candidate
+	}
+}
+
+func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask, nextRetryAt time.Time) {
 	hasFailed := false
 	for _, subtask := range subtaskMap {
 		if subtask.GetState() == string(types.TaskFailed) {
@@ -740,13 +788,18 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		leafRollbacks := task.LeafRollbackSubtasks()
 		for _, s := range leafRollbacks {
 			subtaskFromDB := subtaskMap[s.ID]
-			if subtaskFromDB != nil && t.canExecuteSubtask(subtaskFromDB, true) {
-				rollbackSubtasks = append(rollbackSubtasks, s)
+			if subtaskFromDB != nil {
+				canExec, retryAt := t.canExecuteSubtask(subtaskFromDB, true)
+				if canExec {
+					rollbackSubtasks = append(rollbackSubtasks, s)
+				} else {
+					updateEarliestTime(&nextRetryAt, retryAt)
+				}
 			}
 		}
 
-		if len(rollbackSubtasks) > 0 {
-			logger.Trace("[analysisTask] task=%s dispatching %d leaf rollback subtasks", task.GetID(), len(rollbackSubtasks))
+		if len(rollbackSubtasks) > 0 || !nextRetryAt.IsZero() {
+			logger.Trace("[analysisTask] task=%s dispatching %d leaf rollback subtasks (nextRetryAt=%v)", task.GetID(), len(rollbackSubtasks), nextRetryAt)
 			return
 		}
 
@@ -763,10 +816,13 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 	// "running" state because the receiver couldn't persist the retry decrement.
 	for _, subtask := range subtaskMap {
 		if subtask.GetState() == string(types.TaskRunning) && subtask.subtask.Retry > 0 {
-			if t.canExecuteSubtask(subtask, false) {
+			canExec, retryAt := t.canExecuteSubtask(subtask, false)
+			if canExec {
 				logger.Info("[analysisTask] task=%s subtask=%s re-dispatching running subtask (retry=%d)",
 					task.GetID(), subtask.GetID(), subtask.subtask.Retry)
 				runningSubtasks = append(runningSubtasks, subtask.getModel())
+			} else {
+				updateEarliestTime(&nextRetryAt, retryAt)
 			}
 		}
 	}
@@ -777,10 +833,12 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 	if len(nextPendingSubTasks) > 0 {
 		for _, subtask := range nextPendingSubTasks {
 			subtaskFromDB := subtaskMap[subtask.GetID()]
-			canExec := t.canExecuteSubtask(subtaskFromDB, false)
+			canExec, retryAt := t.canExecuteSubtask(subtaskFromDB, false)
 			logger.Trace("[analysisTask] task=%s subtask=%s canExec=%v state=%s", task.GetID(), subtask.GetID(), canExec, subtaskFromDB.GetState())
 			if canExec {
 				runningSubtasks = append(runningSubtasks, subtaskFromDB.getModel())
+			} else {
+				updateEarliestTime(&nextRetryAt, retryAt)
 			}
 		}
 
@@ -905,20 +963,25 @@ func (t *taskDispatcher) handleBranchResult(ctx context.Context, task *Task, bra
 	}
 }
 
-func (t *taskDispatcher) canExecuteSubtask(subtask *Subtask, isRollback bool) bool {
+func (t *taskDispatcher) canExecuteSubtask(subtask *Subtask, isRollback bool) (bool, time.Time) {
+	if isRollback {
+		if subtask.isRollbackFinished() {
+			return false, time.Time{}
+		}
+	} else if subtask.IsFinished() {
+		return false, time.Time{}
+	}
+
 	now := time.Now()
 	retryTime := subtask.getLastRunTime().Time().Add(time.Duration(subtask.getRetryInterval()) * time.Second)
-	if !now.After(retryTime) {
-		return false
+	if now.Before(retryTime) {
+		return false, retryTime
 	}
 
-	if isRollback {
-		return !subtask.isRollbackFinished()
-	}
-	return !subtask.IsFinished()
+	return true, time.Time{}
 }
 
-func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*model.Task, _runningSubtasks, _runningSubtaskRollbacks []*model.Subtask, taskAffinityMap map[string]affinity) {
+func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*model.Task, _runningSubtasks, _runningSubtaskRollbacks []*model.Subtask, taskAffinityMap map[string]affinity, pendingInputs map[string]string, taskByID map[string]*model.Task) {
 	if len(_runningTasks) == 0 && len(_runningSubtasks) == 0 && len(_runningSubtaskRollbacks) == 0 {
 		return
 	}
@@ -948,9 +1011,9 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 	// NOTE: inflight cleanup is not done in allocateWorker, but in handleTaskImmediately
 	// based on DB state, to avoid premature cleanup during dispatch causing duplicate allocation
 
-	subtaskWorkerMap := make(map[string][]string)
-	subtaskRollbackWorkerMap := make(map[string][]string)
 	taskWorkerMap := make(map[string][]string)
+	subtaskBagsByNode := make(map[string][]*SubtaskBag)
+	rollbackBagsByNode := make(map[string][]*SubtaskBag)
 
 	getAffinity := func(taskID string) affinity {
 		affinityConf, exists := taskAffinityMap[taskID]
@@ -968,7 +1031,9 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		return runningTasks[i].ID, runningTasks[i].ID, runningTasks[i].Worker, runningTasks[i].Worker
 	}, func(ctx context.Context, i int, nodeName string) (int64, error) {
 		return t.TaskDao.CASWorkerAndState(ctx, runningTasks[i].ID, nodeName, string(types.TaskRunning), runningTasks[i].Worker)
-	}, getAffinity, taskWorkerMap)
+	}, nil, func(i int, nodeName string) {
+		taskWorkerMap[nodeName] = append(taskWorkerMap[nodeName], runningTasks[i].ID)
+	}, getAffinity)
 
 	// Build taskWorker lookup table (after task is allocated a worker, subtasks can reference it)
 	taskAllocatedWorker := make(map[string]string) // taskID -> allocated worker
@@ -996,19 +1061,55 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		}
 		return runningSubtasks[i].TaskID, runningSubtasks[i].ID, runningSubtasks[i].Worker, affNode
 	}, func(ctx context.Context, i int, nodeName string) (int64, error) {
-		return t.SubtaskDao.CASWorkerAndState(ctx, runningSubtasks[i].ID, nodeName, string(types.TaskRunning), runningSubtasks[i].Worker)
-	}, getAffinity, subtaskWorkerMap)
+		st := &runningSubtasks[i]
+		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
+			return t.SubtaskDao.CASWorkerStateAndInput(ctx, st.ID, nodeName, string(types.TaskRunning), input, st.Worker)
+		}
+		return t.SubtaskDao.CASWorkerAndState(ctx, st.ID, nodeName, string(types.TaskRunning), st.Worker)
+	}, func(ctx context.Context, i int) error {
+		st := &runningSubtasks[i]
+		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
+			if err := t.SubtaskDao.SetInput(ctx, st.ID, input); err != nil {
+				logger.Error("[allocateItems] failed to set input for subtask %s: %v", st.ID, err)
+				return err
+			}
+		}
+		return nil
+	}, func(i int, nodeName string) {
+		st := runningSubtasks[i]
+		st.Worker = nodeName
+		st.State = string(types.TaskRunning)
+		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
+			st.Input = input
+			if cachedTask, ok := t.taskCache.Get(st.TaskID); ok {
+				if cachedSub, ok := cachedTask.(*Task).subtaskMap[st.ID]; ok {
+					cachedSub.subtask.Input = input
+				}
+			}
+		}
+		if parent := taskByID[st.TaskID]; parent != nil {
+			taskCopy := *parent
+			subtaskBagsByNode[nodeName] = append(subtaskBagsByNode[nodeName], &SubtaskBag{subtask: &st, task: &taskCopy})
+		}
+	}, getAffinity)
 
 	// Allocate rollback task execution nodes
 	t.allocateItems(ctx, len(runningSubtaskRollbacks), func(i int) (taskID, itemID, currentWorker, affinityNode string) {
 		return runningSubtaskRollbacks[i].TaskID, runningSubtaskRollbacks[i].ID, runningSubtaskRollbacks[i].Worker, runningSubtaskRollbacks[i].Worker
 	}, func(ctx context.Context, i int, nodeName string) (int64, error) {
 		return t.SubtaskDao.CASWorkerAndRollback(ctx, runningSubtaskRollbacks[i].ID, nodeName, string(types.RollingBack), runningSubtaskRollbacks[i].Worker)
-	}, getAffinity, subtaskRollbackWorkerMap)
+	}, nil, func(i int, nodeName string) {
+		st := runningSubtaskRollbacks[i]
+		st.Worker = nodeName
+		st.Rollback = string(types.RollingBack)
+		if parent := taskByID[st.TaskID]; parent != nil {
+			taskCopy := *parent
+			rollbackBagsByNode[nodeName] = append(rollbackBagsByNode[nodeName], &SubtaskBag{subtask: &st, task: &taskCopy})
+		}
+	}, getAffinity)
 
-	t.deliverToCluster(ctx, subtaskWorkerMap, deliverSubtask)
-	//t.deliverToCluster(ctx, taskWorkerMap, deliverTask)
-	t.deliverToCluster(ctx, subtaskRollbackWorkerMap, deliverSubtaskRollback)
+	t.deliverSubtasksToCluster(ctx, subtaskBagsByNode, deliverSubtask)
+	t.deliverSubtasksToCluster(ctx, rollbackBagsByNode, deliverSubtaskRollback)
 }
 
 // allocateItemInfo returns allocation item information.
@@ -1019,7 +1120,7 @@ type allocateItemInfo func(i int) (taskID, itemID, currentWorker, affinityNode s
 type allocateItemCAS func(ctx context.Context, i int, nodeName string) (int64, error)
 
 // allocateItems is the generic node allocation logic, eliminating duplicated code across subtask/task/rollback
-func (t *taskDispatcher) allocateItems(ctx context.Context, count int, getInfo allocateItemInfo, casUpdate allocateItemCAS, getAffinity func(string) affinity, workerMap map[string][]string) {
+func (t *taskDispatcher) allocateItems(ctx context.Context, count int, getInfo allocateItemInfo, casUpdate allocateItemCAS, onSameNode func(ctx context.Context, i int) error, onAllocated func(i int, nodeName string), getAffinity func(string) affinity) {
 	for i := 0; i < count; i++ {
 		taskID, itemID, currentWorker, affinityNode := getInfo(i)
 		affinityConf := getAffinity(taskID)
@@ -1041,9 +1142,16 @@ func (t *taskDispatcher) allocateItems(ctx context.Context, count int, getInfo a
 			}
 			logger.Trace("[allocateItems] item %s allocated to %s (was %s)", itemID, nodeName, currentWorker)
 		} else {
+			if onSameNode != nil {
+				if err := onSameNode(ctx, i); err != nil {
+					continue
+				}
+			}
 			logger.Trace("[allocateItems] item %s already on %s", itemID, nodeName)
 		}
-		workerMap[nodeName] = append(workerMap[nodeName], itemID)
+		if onAllocated != nil {
+			onAllocated(i, nodeName)
+		}
 	}
 }
 
@@ -1110,22 +1218,23 @@ func (t *taskDispatcher) selectNodeByAffinity(taskAffinityType types.TaskAffinit
 	return aliveNodes[t.randIntn(len(aliveNodes))]
 }
 
-func (t *taskDispatcher) deliverToCluster(ctx context.Context, workerMap map[string][]string, method string) {
-	if len(workerMap) == 0 {
+func (t *taskDispatcher) deliverSubtasksToCluster(ctx context.Context, bagsByNode map[string][]*SubtaskBag, method string) {
+	if len(bagsByNode) == 0 {
 		return
 	}
 
-	logger.Trace("[deliverToCluster] method=%s workerMap=%v", method, workerMap)
-
 	var wg sync.WaitGroup
-	for nodeName, ids := range workerMap {
+	for nodeName, bags := range bagsByNode {
+		if len(bags) == 0 {
+			continue
+		}
 		if nodeName == t.Cluster.GetMyName() {
-			t.deliverLocal(ctx, method, ids)
+			t.deliverLocal(method, bags)
 			continue
 		}
 
 		wg.Add(1)
-		go func(nodeName string, ids []string) {
+		go func(nodeName string, bags []*SubtaskBag) {
 			defer wg.Done()
 
 			conn, err := t.Cluster.GetGRPCClient(nodeName)
@@ -1135,16 +1244,20 @@ func (t *taskDispatcher) deliverToCluster(ctx context.Context, workerMap map[str
 			}
 
 			client := proto.NewTaskXServiceClient(conn)
-			callCtx, cancel := context.WithTimeout(ctx, t.cfg.RemoteCallTimeout)
+			callCtx, cancel := context.WithTimeout(ctx, t.remoteCallTimeout())
 			traceID := golocalv1.GetTraceID()
 
+			items := make([]*proto.SubtaskPayload, 0, len(bags))
+			for _, bag := range bags {
+				items = append(items, subtaskBagToProto(bag))
+			}
+			req := &proto.DeliverRequest{TraceId: traceID, Items: items}
+
 			switch method {
-			case deliverTask:
-				_, err = client.DeliverTask(callCtx, &proto.DeliverRequest{Ids: ids, TraceId: traceID})
 			case deliverSubtask:
-				_, err = client.DeliverSubtask(callCtx, &proto.DeliverRequest{Ids: ids, TraceId: traceID})
+				_, err = client.DeliverSubtask(callCtx, req)
 			case deliverSubtaskRollback:
-				_, err = client.DeliverSubtaskRollback(callCtx, &proto.DeliverRequest{Ids: ids, TraceId: traceID})
+				_, err = client.DeliverSubtaskRollback(callCtx, req)
 			default:
 				logger.Error("[deliverToCluster] unknown deliver method: %s", method)
 			}
@@ -1153,12 +1266,12 @@ func (t *taskDispatcher) deliverToCluster(ctx context.Context, workerMap map[str
 			if err != nil {
 				logger.Error("[deliverToCluster] deliver %s to node '%s' failed. err: %v", method, nodeName, err)
 			}
-		}(nodeName, ids)
+		}(nodeName, bags)
 	}
 	wg.Wait()
 }
 
-func (t *taskDispatcher) deliverLocal(ctx context.Context, method string, ids []string) {
+func (t *taskDispatcher) deliverLocal(method string, bags []*SubtaskBag) {
 	receiver := t.TaskReceiver
 	if receiver == nil {
 		logger.Error("[deliverLocal] TaskReceiver is nil")
@@ -1167,12 +1280,10 @@ func (t *taskDispatcher) deliverLocal(ctx context.Context, method string, ids []
 
 	var err error
 	switch method {
-	case deliverTask:
-		err = receiver.deliverTask(ctx, ids)
 	case deliverSubtask:
-		err = receiver.deliverSubtask(ctx, ids)
+		err = receiver.deliverSubtaskBags(bags, false)
 	case deliverSubtaskRollback:
-		err = receiver.deliverSubtaskRollback(ctx, ids)
+		err = receiver.deliverSubtaskBags(bags, true)
 	default:
 		logger.Error("[deliverLocal] unknown deliver method: %s", method)
 	}
@@ -1186,58 +1297,26 @@ func (t *taskDispatcher) notifyOwnerHandleTaskImmediately(ctx context.Context, t
 	t.notifyOwnerByShard(ctx, taskID, t.getRouter().ShardIDForTask(taskID))
 }
 
-func (t *taskDispatcher) notifyOwnerByShard(ctx context.Context, taskID string, shardID int32) {
+func (t *taskDispatcher) notifyOwnerByShard(_ context.Context, taskID string, shardID int32) {
+	if t.closed.Load() || t.Cluster == nil {
+		return
+	}
 	router := t.getRouter()
 	myName := t.Cluster.GetMyName()
 
-	const maxRetries = 3
-	var (
-		lastErr error
-		traceID string
-		timeout time.Duration
-	)
-	for i := 0; i < maxRetries; i++ {
-		if i > 0 {
-			time.Sleep(time.Duration(i) * 100 * time.Millisecond)
-		}
-		targetNode := router.Owner(shardID)
-		if i == 0 {
-			logger.Trace("[notifyOwnerByShard] taskID=%s shard=%d owner=%s myName=%s mode=%s", taskID, shardID, targetNode, myName, router.Mode())
-		}
-		if targetNode == myName {
-			t.enqueueTaskIDs([]string{taskID})
-			return
-		}
-		if targetNode == "" {
-			lastErr = errors.New("no owner node available")
-			continue
-		}
-
-		conn, err := t.Cluster.GetGRPCClient(targetNode)
-		if err != nil {
-			lastErr = err
-			if i < maxRetries-1 {
-				logger.Warn("[notifyOwner] task %s get gRPC client for owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
-			}
-			continue
-		}
-
-		if timeout == 0 {
-			traceID = golocalv1.GetTraceID()
-			timeout = t.remoteCallTimeout()
-		}
-		client := proto.NewTaskXServiceClient(conn)
-		callCtx, cancel := context.WithTimeout(ctx, timeout)
-		_, err = client.HandleTaskImmediately(callCtx, &proto.HandleTaskImmediatelyRequest{TaskIds: []string{taskID}, TraceId: traceID})
-		cancel()
-		if err == nil {
-			logger.Debug("[notifyOwner] task %s notified owner %s via gRPC successfully", taskID, targetNode)
-			return
-		}
-		lastErr = err
-		logger.Warn("[notifyOwner] task %s gRPC call to owner '%s' failed (attempt %d/%d). err: %v", taskID, targetNode, i+1, maxRetries, err)
+	targetNode := router.Owner(shardID)
+	logger.Trace("[notifyOwnerByShard] taskID=%s shard=%d owner=%s myName=%s mode=%s", taskID, shardID, targetNode, myName, router.Mode())
+	if targetNode == myName {
+		t.enqueueTaskIDs([]string{taskID})
+		return
 	}
-	logger.Warn("[notifyOwner] task %s remote call 'handleTaskImmediately' failed after %d attempts. err: %v", taskID, maxRetries, lastErr)
+	if targetNode == "" {
+		logger.Trace("[notifyOwnerByShard] taskID=%s has no owner yet, will recover on scan", taskID)
+		return
+	}
+	if n := t.ensureOwnerNotifier(); n != nil {
+		n.Notify(targetNode, taskID)
+	}
 }
 
 // enqueueTaskIDs pushes task IDs into the delay queue with immediate priority and deduplication.
@@ -1249,13 +1328,29 @@ func (t *taskDispatcher) enqueueTaskIDs(taskIDs []string) {
 	var fresh []string
 	for _, id := range taskIDs {
 		if _, loaded := t.inQueueTasks.LoadOrStore(id, true); loaded {
-			continue // already queued, deduplicate
+			continue // already queued for immediate dispatch, deduplicate
 		}
+		t.retryScheduled.Delete(id)
 		fresh = append(fresh, id)
 	}
 	if len(fresh) > 0 {
 		t.delayQueue.Add(fresh, time.Now())
 	}
+}
+
+// scheduleTaskAt schedules a task ID in the local delay queue at runAt without blocking immediate wakeups.
+func (t *taskDispatcher) scheduleTaskAt(taskID string, runAt time.Time) {
+	if t.delayQueue == nil || taskID == "" || runAt.IsZero() {
+		return
+	}
+	target := runAt.Add(time.Millisecond)
+	if existing, ok := t.retryScheduled.Load(taskID); ok {
+		if prev, ok := existing.(time.Time); ok && !target.Before(prev) {
+			return
+		}
+	}
+	t.retryScheduled.Store(taskID, target)
+	t.delayQueue.Add([]string{taskID}, target)
 }
 
 func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []string) {
@@ -1279,13 +1374,9 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 	}
 	logger.Trace("[handleTaskImmediately] got %d tasks from DB", len(tasks))
 
-	var (
-		runningTasks     []*model.Task
-		runningSubtasks  []*model.Subtask
-		rollbackSubtasks []*model.Subtask
-	)
-
-	taskAffinityMap := make(map[string]affinity)
+	activeTasks := make([]*model.Task, 0, len(tasks))
+	activeTaskIDs := make([]string, 0, len(tasks))
+	edgeMissTaskIDs := make([]string, 0)
 	for i := range tasks {
 		dbTask := &tasks[i]
 
@@ -1306,15 +1397,56 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 			continue
 		}
 
-		subtasks, err := t.SubtaskDao.GetByTaskID(ctx, dbTask.ID)
-		if err != nil {
-			logger.Error("[handleTaskImmediately] task=%s GetByTaskID failed: %v", dbTask.ID, err)
-			continue
+		activeTasks = append(activeTasks, dbTask)
+		activeTaskIDs = append(activeTaskIDs, dbTask.ID)
+		if _, ok := t.taskCache.Get(dbTask.ID); !ok {
+			edgeMissTaskIDs = append(edgeMissTaskIDs, dbTask.ID)
 		}
+	}
+	if len(activeTasks) == 0 {
+		return
+	}
 
+	// Batch load all subtasks for active tasks in one query instead of N+1.
+	allSubtasks, err := t.SubtaskDao.GetByTaskIDs(ctx, activeTaskIDs)
+	if err != nil {
+		logger.Error("[handleTaskImmediately] GetByTaskIDs failed: %v", err)
+		return
+	}
+	subtasksByTask := make(map[string][]model.Subtask, len(activeTasks))
+	for _, st := range allSubtasks {
+		subtasksByTask[st.TaskID] = append(subtasksByTask[st.TaskID], st)
+	}
+
+	// Batch load edges only for cache-miss tasks.
+	var edgesByTask map[string][]model.TaskEdge
+	if len(edgeMissTaskIDs) > 0 {
+		allEdges, edgeErr := t.TaskEdgeDao.GetByTaskIDs(ctx, edgeMissTaskIDs)
+		if edgeErr != nil {
+			logger.Warn("[handleTaskImmediately] batch load edges failed: %v, fallback to pre_subtask_id inference", edgeErr)
+		} else {
+			edgesByTask = make(map[string][]model.TaskEdge, len(edgeMissTaskIDs))
+			for _, e := range allEdges {
+				edgesByTask[e.TaskID] = append(edgesByTask[e.TaskID], e)
+			}
+		}
+	}
+
+	var (
+		runningTasks     []*model.Task
+		runningSubtasks  []*model.Subtask
+		rollbackSubtasks []*model.Subtask
+	)
+
+	taskAffinityMap := make(map[string]affinity, len(activeTasks))
+	taskByID := make(map[string]*model.Task, len(activeTasks))
+	pendingInputs := make(map[string]string)
+	for _, dbTask := range activeTasks {
+		taskByID[dbTask.ID] = dbTask
+		subtasks := subtasksByTask[dbTask.ID]
 		logger.Trace("[handleTaskImmediately] task=%s state=%s got %d subtasks from DB", dbTask.ID, dbTask.State, len(subtasks))
 
-		task := t.getOrInitTask(ctx, dbTask, subtasks)
+		task := t.getOrInitTaskWithEdges(dbTask, subtasks, edgesByTask[dbTask.ID])
 		if task == nil {
 			continue
 		}
@@ -1323,8 +1455,12 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 			Worker: task.getPrimaryWorker(),
 		}
 
-		finished, runnings, rollbacks := t.analysisTask(ctx, task, task.subtaskMap)
-		logger.Trace("[handleTaskImmediately] task=%s state=%s finished=%v running=%d rollback=%d", task.GetID(), dbTask.State, finished, len(runnings), len(rollbacks))
+		finished, runnings, rollbacks, nextRetryAt := t.analysisTask(ctx, task, task.subtaskMap)
+		logger.Trace("[handleTaskImmediately] task=%s state=%s finished=%v running=%d rollback=%d nextRetryAt=%v", task.GetID(), dbTask.State, finished, len(runnings), len(rollbacks), nextRetryAt)
+
+		if !finished && !nextRetryAt.IsZero() {
+			t.scheduleTaskAt(dbTask.ID, nextRetryAt)
+		}
 
 		// Task transitions from Pending -> SubtaskRunning, needs worker allocation and delivery
 		if dbTask.State == string(types.TaskPending) {
@@ -1332,8 +1468,8 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 		}
 
 		if len(runnings) > 0 {
-			// Pre-compute Input: merge outputs from data predecessors and write to DB, avoiding extra queries on the worker side
-			t.computeInput(ctx, task, runnings)
+			// Pre-compute Input: merge outputs from data predecessors; actual persistence is merged into CASWorkerStateAndInput.
+			t.computeInput(task, runnings, pendingInputs)
 			runningSubtasks = append(runningSubtasks, runnings...)
 		} else if len(rollbacks) > 0 {
 			rollbackSubtasks = append(rollbackSubtasks, rollbacks...)
@@ -1343,11 +1479,11 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 	// Batch allocate workers
 	logger.Debug("[handleTaskImmediately] allocateWorker: tasks=%d subtasks=%d rollbacks=%d", len(runningTasks), len(runningSubtasks), len(rollbackSubtasks))
 	if len(runningTasks) > 0 || len(runningSubtasks) > 0 || len(rollbackSubtasks) > 0 {
-		t.allocateWorker(ctx, runningTasks, runningSubtasks, rollbackSubtasks, taskAffinityMap)
+		t.allocateWorker(ctx, runningTasks, runningSubtasks, rollbackSubtasks, taskAffinityMap, pendingInputs, taskByID)
 	}
 }
 
-func (t *taskDispatcher) computeInput(ctx context.Context, task *Task, runnings []*model.Subtask) {
+func (t *taskDispatcher) computeInput(task *Task, runnings []*model.Subtask, pendingInputs map[string]string) {
 	for i := range runnings {
 		subTaskBean := runnings[i]
 
@@ -1393,19 +1529,15 @@ func (t *taskDispatcher) computeInput(ctx context.Context, task *Task, runnings 
 					}
 				}
 				if computedInput != "" && computedInput != subTaskBean.Input {
-					if err := t.SubtaskDao.SetInput(ctx, subTaskBean.ID, computedInput); err != nil {
-						logger.Error("[handleTaskImmediately] failed to set input for subtask %s: %v", subTaskBean.ID, err)
-					} else {
-						subTaskBean.Input = computedInput
-					}
+					pendingInputs[subTaskBean.ID] = computedInput
 				}
 			}
 		}
 	}
 }
 
-// getOrInitTask retrieves or initializes a Task (with cache), avoiding rebuilding the DAG on every scheduling cycle
-func (t *taskDispatcher) getOrInitTask(ctx context.Context, dbTask *model.Task, subtasks []model.Subtask) *Task {
+// getOrInitTaskWithEdges retrieves or initializes a Task (with cache) using preloaded edges.
+func (t *taskDispatcher) getOrInitTaskWithEdges(dbTask *model.Task, subtasks []model.Subtask, edges []model.TaskEdge) *Task {
 	// Check cache
 	if cached, ok := t.taskCache.Get(dbTask.ID); ok {
 		ct := cached.(*Task)
@@ -1413,13 +1545,9 @@ func (t *taskDispatcher) getOrInitTask(ctx context.Context, dbTask *model.Task, 
 		return ct
 	}
 
-	// Load edge information
-	edges, err := t.TaskEdgeDao.GetByTaskID(ctx, dbTask.ID)
-	if err != nil {
-		logger.Warn("[getOrInitTask] task %s load edges failed: %v, fallback to pre_subtask_id inference", dbTask.ID, err)
-	}
 	// Cache miss, rebuild Task
 	task := &Task{}
+	var err error
 	task, err = task.initByBean(dbTask, subtasks, edges)
 	if err != nil {
 		logger.Error("[getOrInitTask] task %s initByBean failed. err: %v", dbTask.ID, err)
@@ -1443,6 +1571,7 @@ func (t *taskDispatcher) refreshSubtaskStates(task *Task, subtasks []model.Subta
 		}
 
 		oldState := cached.subtask.State
+		cached.subtask.Input = dbSubtask.Input
 		cached.subtask.State = dbSubtask.State
 		cached.subtask.Output = dbSubtask.Output
 		cached.subtask.Worker = dbSubtask.Worker

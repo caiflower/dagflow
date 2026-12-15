@@ -119,14 +119,10 @@ func TestBothBackend_EndToEndDispatchDegradeAndBackup(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		r := &taskReceiver{
 			Cluster:                  clusters[i],
-			TaskDao:                  bundle.TaskDAO,
 			SubtaskDao:               bundle.SubtaskDAO,
 			subtaskInflight:          inflight.NewInFlight(),
-			taskInflight:             inflight.NewInFlight(),
 			subtaskWorker:            20,
-			taskWorker:               4,
 			subtaskRollbackWorker:    5,
-			taskQueueSize:            200,
 			subtaskQueueSize:         500,
 			subtaskRollbackQueueSize: 100,
 			cfg:                      cfg,

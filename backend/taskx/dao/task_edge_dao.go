@@ -11,4 +11,5 @@ import (
 type TaskEdgeDAO interface {
 	BatchInsert(ctx context.Context, data []model.TaskEdge) (int64, error)
 	GetByTaskID(ctx context.Context, taskID string) ([]model.TaskEdge, error)
+	GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.TaskEdge, error)
 }

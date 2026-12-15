@@ -70,14 +70,10 @@ func setupShardedRedisCluster(t *testing.T, mode string, shardCount int) (
 	for i := 0; i < 3; i++ {
 		r := &taskReceiver{
 			Cluster:                  clusters[i],
-			TaskDao:                  taskDao,
 			SubtaskDao:               subtaskDao,
 			subtaskInflight:          inflight.NewInFlight(),
-			taskInflight:             inflight.NewInFlight(),
 			subtaskWorker:            20,
-			taskWorker:               4,
 			subtaskRollbackWorker:    5,
-			taskQueueSize:            200,
 			subtaskQueueSize:         500,
 			subtaskRollbackQueueSize: 100,
 			cfg:                      cfg,
@@ -356,14 +352,10 @@ func setupShardedSQLiteCluster(t *testing.T, shardCount int) (
 	for i := 0; i < 3; i++ {
 		r := &taskReceiver{
 			Cluster:                  clusters[i],
-			TaskDao:                  taskDao,
 			SubtaskDao:               subtaskDao,
 			subtaskInflight:          inflight.NewInFlight(),
-			taskInflight:             inflight.NewInFlight(),
 			subtaskWorker:            20,
-			taskWorker:               4,
 			subtaskRollbackWorker:    5,
-			taskQueueSize:            200,
 			subtaskQueueSize:         500,
 			subtaskRollbackQueueSize: 100,
 			cfg:                      cfg,

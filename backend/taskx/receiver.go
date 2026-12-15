@@ -35,7 +35,6 @@ import (
 )
 
 const (
-	deliverTask            = "github.caiflower.common.taskx.deliverTask"
 	deliverSubtask         = "github.caiflower.common.taskx.deliverSubtask"
 	deliverSubtaskRollback = "github.caiflower.common.taskx.deliverSubtaskRollback"
 )
@@ -60,7 +59,6 @@ func (o Output) String() string {
 
 type taskReceiver struct {
 	Cluster        cluster.ICluster `autowired:""`
-	TaskDao        dao.TaskDAO      `autowired:""`
 	SubtaskDao     dao.SubtaskDAO   `autowired:""`
 	TaskDispatcher *taskDispatcher  `autowired:""`
 	cfg            *Config
@@ -72,10 +70,6 @@ type taskReceiver struct {
 	subtaskQueueSize         int
 	subtaskInflight          *inflight.InFlight
 	subtaskQueue             chan *SubtaskBag
-	taskWorker               int
-	taskQueueSize            int
-	taskInflight             *inflight.InFlight
-	taskQueue                chan *model.Task
 	subtaskRollbackWorker    int
 	subtaskRollbackQueueSize int
 	subtaskRollbackQueue     chan *SubtaskBag
@@ -107,7 +101,6 @@ func (t *taskReceiver) Start() error {
 	t.stopChan = make(chan struct{})
 
 	t.subtaskQueue = make(chan *SubtaskBag, t.subtaskQueueSize)
-	t.taskQueue = make(chan *model.Task, t.taskQueueSize)
 	t.subtaskRollbackQueue = make(chan *SubtaskBag, t.subtaskRollbackQueueSize)
 
 	t.startSubtaskWorkers()
@@ -130,90 +123,23 @@ func (t *taskReceiver) Close() {
 
 	logger.Info("[taskReceiver] waiting for workers to finish...")
 	t.wg.Wait()
+	if t.TaskDispatcher != nil {
+		t.TaskDispatcher.stopOwnerNotifier()
+	}
 	logger.Info("[taskReceiver] closed")
 }
 
-// deliverSubtask is the public entry point for handing a batch of subtask
-// IDs to the local worker. The `rollback=false` variant pushes work into
-// the main subtask queue.
-func (t *taskReceiver) deliverSubtask(ctx context.Context, subtaskIDs []string) error {
-	if len(subtaskIDs) == 0 {
-		return nil
-	}
-	return t.handleSubtask(ctx, subtaskIDs, false)
-}
-
-// deliverSubtaskRollback is the public entry point for handing a batch of
-// subtask IDs to the rollback worker.
-func (t *taskReceiver) deliverSubtaskRollback(ctx context.Context, subtaskIDs []string) error {
-	if len(subtaskIDs) == 0 {
-		return nil
-	}
-	return t.handleSubtask(ctx, subtaskIDs, true)
-}
-
-// handleSubtask loads the requested subtasks + their parent tasks and
-// pushes every eligible subtask onto either the main or the rollback
-// worker queue. Returns the first non-recoverable error encountered.
-func (t *taskReceiver) handleSubtask(ctx context.Context, subtaskIDs []string, rollback bool) error {
-	subtasks, taskByID, err := t.loadSubtasksAndTasks(ctx, subtaskIDs)
-	if err != nil {
-		logger.Error("[handleSubtask] %v", err)
-		return err
-	}
-	if len(subtasks) == 0 {
-		return nil
-	}
-
-	for i := range subtasks {
-		subtask := &subtasks[i]
-		task := taskByID[subtask.TaskID]
-		if task == nil {
-			logger.Warn("[handleSubtask] parent task %s for subtask %s not found, skip",
-				subtask.TaskID, subtask.ID)
+// deliverSubtaskBags enqueues preloaded subtask bags directly without re-querying storage.
+func (t *taskReceiver) deliverSubtaskBags(bags []*SubtaskBag, rollback bool) error {
+	for _, bag := range bags {
+		if bag == nil || bag.subtask == nil || bag.task == nil {
 			continue
 		}
-
-		if skip, reason := t.shouldSkipSubtask(subtask, rollback); skip {
-			logger.Trace("[handleSubtask] subtask %s skipped: %s", subtask.ID, reason)
+		if skip, reason := t.shouldSkipSubtask(bag.subtask, rollback); skip {
+			logger.Trace("[deliverSubtaskBags] subtask %s skipped: %s", bag.subtask.ID, reason)
 			continue
 		}
-
-		if err := t.enqueueSubtask(&SubtaskBag{subtask: subtask, task: task}, rollback); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// deliverTask is the public entry point for handing a batch of task IDs
-// to the local task worker. The corresponding execTask path is currently
-// disabled (see commented startTaskThreads above); this function is kept
-// for the gRPC service contract.
-func (t *taskReceiver) deliverTask(ctx context.Context, taskIDs []string) error {
-	if len(taskIDs) == 0 {
-		return nil
-	}
-	tasks, err := t.TaskDao.GetByIDs(ctx, taskIDs)
-	if err != nil {
-		logger.Error("[deliverTask] get tasks by IDs failed. err=%v", err)
-		return err
-	}
-	for i := range tasks {
-		task := &tasks[i]
-
-		if task.Worker != t.Cluster.GetMyName() {
-			logger.Trace("[deliverTask] task %s owned by %s, skip", task.ID, task.Worker)
-			continue
-		}
-		if isFinished(task.State) {
-			logger.Trace("[deliverTask] task %s is finished, skip", task.ID)
-			continue
-		}
-		// enqueueTask owns the running-check, inflight tracking and the
-		// queue-full backpressure. The earlier worker/state filters only
-		// avoid a SQL insert when we already know the slot would be wasted.
-		if err := t.enqueueTask(task); err != nil {
+		if err := t.enqueueSubtask(bag, rollback); err != nil {
 			return err
 		}
 	}
@@ -363,6 +289,13 @@ func (t *taskReceiver) prepareSubtaskRun(ctx context.Context, bag *SubtaskBag, r
 		logger.Info("[execSubtask] subtask %s skipped: %s", subtaskID, reason)
 		return false
 	}
+	// Sync live scheduling fields from DB so outcome persistence (e.g. Retry decrement) uses fresh state.
+	bag.subtask.Worker = fresh.Worker
+	bag.subtask.State = fresh.State
+	bag.subtask.Rollback = fresh.Rollback
+	bag.subtask.Retry = fresh.Retry
+	bag.subtask.RetryInterval = fresh.RetryInterval
+	bag.subtask.LastRunTime = fresh.LastRunTime
 	logger.Trace("[execSubtask] start subtask=%s task=%s urgent=%v worker=%s",
 		subtaskID, taskID, bag.task.Urgent, fresh.Worker)
 	return true

@@ -68,6 +68,13 @@ func (t *taskDispatcher) remoteCallTimeout() time.Duration {
 	return defaultRemoteCallTimeout
 }
 
+func (t *taskDispatcher) runningScanInterval() time.Duration {
+	if t.cfg != nil && t.cfg.RunningScanInterval > 0 {
+		return t.cfg.RunningScanInterval
+	}
+	return defaultRunningScanInterval
+}
+
 // startDispatchLoop idempotently starts the delayQueue feeder and bucketed worker goroutines.
 func (t *taskDispatcher) startDispatchLoop() {
 	if t.closed.Load() {
@@ -111,6 +118,7 @@ func (t *taskDispatcher) startDispatchLoop() {
 // shutdown permanently stops the dispatcher and rejects any subsequent restart attempts.
 func (t *taskDispatcher) shutdown(flushCache bool) {
 	t.closed.Store(true)
+	t.stopOwnerNotifier()
 	t.stopDispatchLoop(flushCache)
 }
 
@@ -155,9 +163,10 @@ func (t *taskDispatcher) runDelayQueueFeeder(buckets []chan string, stopChan <-c
 
 		logger.Trace("[dispatchFeeder] took taskIDs=%v from delayQueue", taskIDs)
 
-		// Clear dedup markers upfront so an early stop never strands task IDs in inQueueTasks.
+		// Clear dedup markers upfront so an early stop never strands task IDs in inQueueTasks or retryScheduled.
 		for _, id := range taskIDs {
 			t.inQueueTasks.Delete(id)
+			t.retryScheduled.Delete(id)
 		}
 
 		for _, id := range taskIDs {
@@ -177,6 +186,7 @@ func (t *taskDispatcher) runDelayQueueFeeder(buckets []chan string, stopChan <-c
 func (t *taskDispatcher) runDispatchBucket(bucketIdx int, ch <-chan string, stopChan <-chan struct{}) {
 	defer t.dispatchWG.Done()
 	batch := make([]string, 0, dispatchMicroBatchSize)
+	seen := make(map[string]struct{}, dispatchMicroBatchSize)
 
 	for {
 		select {
@@ -184,11 +194,17 @@ func (t *taskDispatcher) runDispatchBucket(bucketIdx int, ch <-chan string, stop
 			return
 		case firstID := <-ch:
 			batch = batch[:0]
+			clear(seen)
+			seen[firstID] = struct{}{}
 			batch = append(batch, firstID)
-			// Drain additional ready IDs into a micro-batch to preserve bulk DB/RPC efficiency.
+			// Drain additional ready IDs into a deduplicated micro-batch to preserve bulk DB/RPC efficiency.
 			for len(batch) < dispatchMicroBatchSize {
 				select {
 				case id := <-ch:
+					if _, dup := seen[id]; dup {
+						continue
+					}
+					seen[id] = struct{}{}
 					batch = append(batch, id)
 				default:
 					goto dispatch
@@ -227,6 +243,7 @@ func (t *taskDispatcher) deleteTaskCache(taskID string) {
 
 func (t *taskDispatcher) updateAliveNodes(leaderName string, nodes []string) {
 	if t.getRouter().UpdateAuthoritativeAliveNodes(leaderName, nodes) {
+		t.lastRunningScanTime.Store(time.Time{})
 		t.evictNonOwnedTaskCache()
 	}
 }

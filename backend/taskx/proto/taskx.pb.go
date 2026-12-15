@@ -21,17 +21,181 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SubtaskPayload struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TaskId          string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskName        string                 `protobuf:"bytes,3,opt,name=task_name,json=taskName,proto3" json:"task_name,omitempty"`
+	ParentTaskName  string                 `protobuf:"bytes,4,opt,name=parent_task_name,json=parentTaskName,proto3" json:"parent_task_name,omitempty"`
+	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Urgent          bool                   `protobuf:"varint,6,opt,name=urgent,proto3" json:"urgent,omitempty"`
+	Input           string                 `protobuf:"bytes,7,opt,name=input,proto3" json:"input,omitempty"`
+	Output          string                 `protobuf:"bytes,8,opt,name=output,proto3" json:"output,omitempty"`
+	Settings        string                 `protobuf:"bytes,9,opt,name=settings,proto3" json:"settings,omitempty"`
+	State           string                 `protobuf:"bytes,10,opt,name=state,proto3" json:"state,omitempty"`
+	Rollback        string                 `protobuf:"bytes,11,opt,name=rollback,proto3" json:"rollback,omitempty"`
+	Worker          string                 `protobuf:"bytes,12,opt,name=worker,proto3" json:"worker,omitempty"`
+	Retry           int32                  `protobuf:"varint,13,opt,name=retry,proto3" json:"retry,omitempty"`
+	RetryInterval   int32                  `protobuf:"varint,14,opt,name=retry_interval,json=retryInterval,proto3" json:"retry_interval,omitempty"`
+	Timeout         int32                  `protobuf:"varint,15,opt,name=timeout,proto3" json:"timeout,omitempty"`
+	LastRunTimeUnix int64                  `protobuf:"varint,16,opt,name=last_run_time_unix,json=lastRunTimeUnix,proto3" json:"last_run_time_unix,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SubtaskPayload) Reset() {
+	*x = SubtaskPayload{}
+	mi := &file_taskx_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubtaskPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubtaskPayload) ProtoMessage() {}
+
+func (x *SubtaskPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_taskx_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubtaskPayload.ProtoReflect.Descriptor instead.
+func (*SubtaskPayload) Descriptor() ([]byte, []int) {
+	return file_taskx_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *SubtaskPayload) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetTaskName() string {
+	if x != nil {
+		return x.TaskName
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetParentTaskName() string {
+	if x != nil {
+		return x.ParentTaskName
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetUrgent() bool {
+	if x != nil {
+		return x.Urgent
+	}
+	return false
+}
+
+func (x *SubtaskPayload) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetSettings() string {
+	if x != nil {
+		return x.Settings
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetRollback() string {
+	if x != nil {
+		return x.Rollback
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetWorker() string {
+	if x != nil {
+		return x.Worker
+	}
+	return ""
+}
+
+func (x *SubtaskPayload) GetRetry() int32 {
+	if x != nil {
+		return x.Retry
+	}
+	return 0
+}
+
+func (x *SubtaskPayload) GetRetryInterval() int32 {
+	if x != nil {
+		return x.RetryInterval
+	}
+	return 0
+}
+
+func (x *SubtaskPayload) GetTimeout() int32 {
+	if x != nil {
+		return x.Timeout
+	}
+	return 0
+}
+
+func (x *SubtaskPayload) GetLastRunTimeUnix() int64 {
+	if x != nil {
+		return x.LastRunTimeUnix
+	}
+	return 0
+}
+
 type DeliverRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ids           []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
 	TraceId       string                 `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	Items         []*SubtaskPayload      `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeliverRequest) Reset() {
 	*x = DeliverRequest{}
-	mi := &file_taskx_proto_msgTypes[0]
+	mi := &file_taskx_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +207,7 @@ func (x *DeliverRequest) String() string {
 func (*DeliverRequest) ProtoMessage() {}
 
 func (x *DeliverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[0]
+	mi := &file_taskx_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,14 +220,7 @@ func (x *DeliverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliverRequest.ProtoReflect.Descriptor instead.
 func (*DeliverRequest) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *DeliverRequest) GetIds() []string {
-	if x != nil {
-		return x.Ids
-	}
-	return nil
+	return file_taskx_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *DeliverRequest) GetTraceId() string {
@@ -71,6 +228,13 @@ func (x *DeliverRequest) GetTraceId() string {
 		return x.TraceId
 	}
 	return ""
+}
+
+func (x *DeliverRequest) GetItems() []*SubtaskPayload {
+	if x != nil {
+		return x.Items
+	}
+	return nil
 }
 
 type DeliverResponse struct {
@@ -81,7 +245,7 @@ type DeliverResponse struct {
 
 func (x *DeliverResponse) Reset() {
 	*x = DeliverResponse{}
-	mi := &file_taskx_proto_msgTypes[1]
+	mi := &file_taskx_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -93,7 +257,7 @@ func (x *DeliverResponse) String() string {
 func (*DeliverResponse) ProtoMessage() {}
 
 func (x *DeliverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[1]
+	mi := &file_taskx_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -106,7 +270,7 @@ func (x *DeliverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliverResponse.ProtoReflect.Descriptor instead.
 func (*DeliverResponse) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{1}
+	return file_taskx_proto_rawDescGZIP(), []int{2}
 }
 
 type HandleTaskImmediatelyRequest struct {
@@ -119,7 +283,7 @@ type HandleTaskImmediatelyRequest struct {
 
 func (x *HandleTaskImmediatelyRequest) Reset() {
 	*x = HandleTaskImmediatelyRequest{}
-	mi := &file_taskx_proto_msgTypes[2]
+	mi := &file_taskx_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +295,7 @@ func (x *HandleTaskImmediatelyRequest) String() string {
 func (*HandleTaskImmediatelyRequest) ProtoMessage() {}
 
 func (x *HandleTaskImmediatelyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[2]
+	mi := &file_taskx_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +308,7 @@ func (x *HandleTaskImmediatelyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleTaskImmediatelyRequest.ProtoReflect.Descriptor instead.
 func (*HandleTaskImmediatelyRequest) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{2}
+	return file_taskx_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *HandleTaskImmediatelyRequest) GetTaskIds() []string {
@@ -169,7 +333,7 @@ type HandleTaskImmediatelyResponse struct {
 
 func (x *HandleTaskImmediatelyResponse) Reset() {
 	*x = HandleTaskImmediatelyResponse{}
-	mi := &file_taskx_proto_msgTypes[3]
+	mi := &file_taskx_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -181,7 +345,7 @@ func (x *HandleTaskImmediatelyResponse) String() string {
 func (*HandleTaskImmediatelyResponse) ProtoMessage() {}
 
 func (x *HandleTaskImmediatelyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[3]
+	mi := &file_taskx_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -194,7 +358,7 @@ func (x *HandleTaskImmediatelyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleTaskImmediatelyResponse.ProtoReflect.Descriptor instead.
 func (*HandleTaskImmediatelyResponse) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{3}
+	return file_taskx_proto_rawDescGZIP(), []int{4}
 }
 
 type SyncAliveNodesRequest struct {
@@ -207,7 +371,7 @@ type SyncAliveNodesRequest struct {
 
 func (x *SyncAliveNodesRequest) Reset() {
 	*x = SyncAliveNodesRequest{}
-	mi := &file_taskx_proto_msgTypes[4]
+	mi := &file_taskx_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -219,7 +383,7 @@ func (x *SyncAliveNodesRequest) String() string {
 func (*SyncAliveNodesRequest) ProtoMessage() {}
 
 func (x *SyncAliveNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[4]
+	mi := &file_taskx_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -232,7 +396,7 @@ func (x *SyncAliveNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncAliveNodesRequest.ProtoReflect.Descriptor instead.
 func (*SyncAliveNodesRequest) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{4}
+	return file_taskx_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SyncAliveNodesRequest) GetAliveNodes() []string {
@@ -257,7 +421,7 @@ type SyncAliveNodesResponse struct {
 
 func (x *SyncAliveNodesResponse) Reset() {
 	*x = SyncAliveNodesResponse{}
-	mi := &file_taskx_proto_msgTypes[5]
+	mi := &file_taskx_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -269,7 +433,7 @@ func (x *SyncAliveNodesResponse) String() string {
 func (*SyncAliveNodesResponse) ProtoMessage() {}
 
 func (x *SyncAliveNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_taskx_proto_msgTypes[5]
+	mi := &file_taskx_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -282,17 +446,36 @@ func (x *SyncAliveNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncAliveNodesResponse.ProtoReflect.Descriptor instead.
 func (*SyncAliveNodesResponse) Descriptor() ([]byte, []int) {
-	return file_taskx_proto_rawDescGZIP(), []int{5}
+	return file_taskx_proto_rawDescGZIP(), []int{6}
 }
 
 var File_taskx_proto protoreflect.FileDescriptor
 
 const file_taskx_proto_rawDesc = "" +
 	"\n" +
-	"\vtaskx.proto\x12\x05taskx\"=\n" +
-	"\x0eDeliverRequest\x12\x10\n" +
-	"\x03ids\x18\x01 \x03(\tR\x03ids\x12\x19\n" +
-	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x11\n" +
+	"\vtaskx.proto\x12\x05taskx\"\xcf\x03\n" +
+	"\x0eSubtaskPayload\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x1b\n" +
+	"\ttask_name\x18\x03 \x01(\tR\btaskName\x12(\n" +
+	"\x10parent_task_name\x18\x04 \x01(\tR\x0eparentTaskName\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06urgent\x18\x06 \x01(\bR\x06urgent\x12\x14\n" +
+	"\x05input\x18\a \x01(\tR\x05input\x12\x16\n" +
+	"\x06output\x18\b \x01(\tR\x06output\x12\x1a\n" +
+	"\bsettings\x18\t \x01(\tR\bsettings\x12\x14\n" +
+	"\x05state\x18\n" +
+	" \x01(\tR\x05state\x12\x1a\n" +
+	"\brollback\x18\v \x01(\tR\brollback\x12\x16\n" +
+	"\x06worker\x18\f \x01(\tR\x06worker\x12\x14\n" +
+	"\x05retry\x18\r \x01(\x05R\x05retry\x12%\n" +
+	"\x0eretry_interval\x18\x0e \x01(\x05R\rretryInterval\x12\x18\n" +
+	"\atimeout\x18\x0f \x01(\x05R\atimeout\x12+\n" +
+	"\x12last_run_time_unix\x18\x10 \x01(\x03R\x0flastRunTimeUnix\"X\n" +
+	"\x0eDeliverRequest\x12\x19\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12+\n" +
+	"\x05items\x18\x03 \x03(\v2\x15.taskx.SubtaskPayloadR\x05items\"\x11\n" +
 	"\x0fDeliverResponse\"T\n" +
 	"\x1cHandleTaskImmediatelyRequest\x12\x19\n" +
 	"\btask_ids\x18\x01 \x03(\tR\ataskIds\x12\x19\n" +
@@ -303,9 +486,8 @@ const file_taskx_proto_rawDesc = "" +
 	"aliveNodes\x12\x1f\n" +
 	"\vleader_name\x18\x02 \x01(\tR\n" +
 	"leaderName\"\x18\n" +
-	"\x16SyncAliveNodesResponse2\x89\x03\n" +
-	"\fTaskXService\x12<\n" +
-	"\vDeliverTask\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12?\n" +
+	"\x16SyncAliveNodesResponse2\xcb\x02\n" +
+	"\fTaskXService\x12?\n" +
 	"\x0eDeliverSubtask\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12G\n" +
 	"\x16DeliverSubtaskRollback\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12b\n" +
 	"\x15HandleTaskImmediately\x12#.taskx.HandleTaskImmediatelyRequest\x1a$.taskx.HandleTaskImmediatelyResponse\x12M\n" +
@@ -323,31 +505,31 @@ func file_taskx_proto_rawDescGZIP() []byte {
 	return file_taskx_proto_rawDescData
 }
 
-var file_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_taskx_proto_goTypes = []any{
-	(*DeliverRequest)(nil),                // 0: taskx.DeliverRequest
-	(*DeliverResponse)(nil),               // 1: taskx.DeliverResponse
-	(*HandleTaskImmediatelyRequest)(nil),  // 2: taskx.HandleTaskImmediatelyRequest
-	(*HandleTaskImmediatelyResponse)(nil), // 3: taskx.HandleTaskImmediatelyResponse
-	(*SyncAliveNodesRequest)(nil),         // 4: taskx.SyncAliveNodesRequest
-	(*SyncAliveNodesResponse)(nil),        // 5: taskx.SyncAliveNodesResponse
+	(*SubtaskPayload)(nil),                // 0: taskx.SubtaskPayload
+	(*DeliverRequest)(nil),                // 1: taskx.DeliverRequest
+	(*DeliverResponse)(nil),               // 2: taskx.DeliverResponse
+	(*HandleTaskImmediatelyRequest)(nil),  // 3: taskx.HandleTaskImmediatelyRequest
+	(*HandleTaskImmediatelyResponse)(nil), // 4: taskx.HandleTaskImmediatelyResponse
+	(*SyncAliveNodesRequest)(nil),         // 5: taskx.SyncAliveNodesRequest
+	(*SyncAliveNodesResponse)(nil),        // 6: taskx.SyncAliveNodesResponse
 }
 var file_taskx_proto_depIdxs = []int32{
-	0, // 0: taskx.TaskXService.DeliverTask:input_type -> taskx.DeliverRequest
-	0, // 1: taskx.TaskXService.DeliverSubtask:input_type -> taskx.DeliverRequest
-	0, // 2: taskx.TaskXService.DeliverSubtaskRollback:input_type -> taskx.DeliverRequest
-	2, // 3: taskx.TaskXService.HandleTaskImmediately:input_type -> taskx.HandleTaskImmediatelyRequest
-	4, // 4: taskx.TaskXService.SyncAliveNodes:input_type -> taskx.SyncAliveNodesRequest
-	1, // 5: taskx.TaskXService.DeliverTask:output_type -> taskx.DeliverResponse
-	1, // 6: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
-	1, // 7: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
-	3, // 8: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
-	5, // 9: taskx.TaskXService.SyncAliveNodes:output_type -> taskx.SyncAliveNodesResponse
-	5, // [5:10] is the sub-list for method output_type
-	0, // [0:5] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: taskx.DeliverRequest.items:type_name -> taskx.SubtaskPayload
+	1, // 1: taskx.TaskXService.DeliverSubtask:input_type -> taskx.DeliverRequest
+	1, // 2: taskx.TaskXService.DeliverSubtaskRollback:input_type -> taskx.DeliverRequest
+	3, // 3: taskx.TaskXService.HandleTaskImmediately:input_type -> taskx.HandleTaskImmediatelyRequest
+	5, // 4: taskx.TaskXService.SyncAliveNodes:input_type -> taskx.SyncAliveNodesRequest
+	2, // 5: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
+	2, // 6: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
+	4, // 7: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
+	6, // 8: taskx.TaskXService.SyncAliveNodes:output_type -> taskx.SyncAliveNodesResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_taskx_proto_init() }
@@ -361,7 +543,7 @@ func file_taskx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_taskx_proto_rawDesc), len(file_taskx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

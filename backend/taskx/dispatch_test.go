@@ -248,14 +248,10 @@ func commonTaskx(cluster1, cluster2, cluster3 cluster.ICluster) (dispatcher1, di
 	newReceiver := func(c cluster.ICluster) *taskReceiver {
 		return &taskReceiver{
 			Cluster:                  c,
-			TaskDao:                  taskDao,
 			SubtaskDao:               subtaskDao,
 			subtaskInflight:          inflight.NewInFlight(),
-			taskInflight:             inflight.NewInFlight(),
 			subtaskWorker:            50,
-			taskWorker:               5,
 			subtaskRollbackWorker:    10,
-			taskQueueSize:            1000,
 			subtaskQueueSize:         1000,
 			subtaskRollbackQueueSize: 200,
 			cfg:                      cfg,
@@ -1099,14 +1095,10 @@ func commonTaskxRedis(cluster1, cluster2, cluster3 cluster.ICluster, rc v2.Redis
 	newReceiver := func(c cluster.ICluster) *taskReceiver {
 		return &taskReceiver{
 			Cluster:                  c,
-			TaskDao:                  taskDao,
 			SubtaskDao:               subtaskDao,
 			subtaskInflight:          inflight.NewInFlight(),
-			taskInflight:             inflight.NewInFlight(),
 			subtaskWorker:            50,
-			taskWorker:               5,
 			subtaskRollbackWorker:    10,
-			taskQueueSize:            1000,
 			subtaskQueueSize:         1000,
 			subtaskRollbackQueueSize: 200,
 			cfg:                      cfg,

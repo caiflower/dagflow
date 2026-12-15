@@ -534,3 +534,46 @@ func TestCachedDAO_ConcurrentWarmupAndDegradeRace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, todo, 6)
 }
+
+// TestCachedDAO_BatchReadsMergedCASAndExecCheck verifies cache-hit/miss batch reads, merged CAS sync, and narrow exec check.
+func TestCachedDAO_BatchReadsMergedCASAndExecCheck(t *testing.T) {
+	_, mr, _, bundle := setupCachedEnv(t, nil)
+	ctx := context.Background()
+
+	_, err := bundle.SubtaskDAO.BatchInsert(ctx, []model.Subtask{
+		{ID: "cs1", TaskID: "ct1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5, Status: 1},
+		{ID: "cs2", TaskID: "ct2", TaskName: "b", State: "pending", Input: "big-in", Output: "big-out", Retry: 4, RetryInterval: 8, Status: 1},
+	})
+	require.NoError(t, err)
+	_, err = bundle.TaskEdgeDAO.BatchInsert(ctx, []model.TaskEdge{
+		{ID: "ce1", TaskID: "ct1", FromSubtaskID: "a", ToSubtaskID: "b", EdgeType: "control"},
+		{ID: "ce2", TaskID: "ct2", FromSubtaskID: "c", ToSubtaskID: "d", EdgeType: "data"},
+	})
+	require.NoError(t, err)
+
+	// Evict ct2 from Redis to exercise partial cache-hit + SQL batch fallback.
+	mr.Del(redisd.SubtaskIndexKey("taskx_test", "ct2"))
+	mr.Del(redisd.EdgeIndexKey("taskx_test", "ct2"))
+
+	subs, err := bundle.SubtaskDAO.GetByTaskIDs(ctx, []string{"ct1", "ct2"})
+	require.NoError(t, err)
+	assert.Len(t, subs, 2)
+	assert.True(t, mr.Exists(redisd.SubtaskIndexKey("taskx_test", "ct2")))
+
+	edges, err := bundle.TaskEdgeDAO.GetByTaskIDs(ctx, []string{"ct1", "ct2"})
+	require.NoError(t, err)
+	assert.Len(t, edges, 2)
+	assert.True(t, mr.Exists(redisd.EdgeIndexKey("taskx_test", "ct2")))
+
+	n, err := bundle.SubtaskDAO.CASWorkerStateAndInput(ctx, "cs1", "node-9", "running", `{"merged":true}`, "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
+	assert.Equal(t, "node-9", mr.HGet(redisd.SubtaskKey("taskx_test", "cs1"), "worker"))
+	assert.Equal(t, `{"merged":true}`, mr.HGet(redisd.SubtaskKey("taskx_test", "cs1"), "input"))
+
+	check, err := bundle.SubtaskDAO.GetExecCheckByID(ctx, "cs2")
+	require.NoError(t, err)
+	require.NotNil(t, check)
+	assert.Equal(t, int8(4), check.Retry)
+	assert.Empty(t, check.Input)
+}

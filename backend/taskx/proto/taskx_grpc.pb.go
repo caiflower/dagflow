@@ -19,7 +19,6 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	TaskXService_DeliverTask_FullMethodName            = "/taskx.TaskXService/DeliverTask"
 	TaskXService_DeliverSubtask_FullMethodName         = "/taskx.TaskXService/DeliverSubtask"
 	TaskXService_DeliverSubtaskRollback_FullMethodName = "/taskx.TaskXService/DeliverSubtaskRollback"
 	TaskXService_HandleTaskImmediately_FullMethodName  = "/taskx.TaskXService/HandleTaskImmediately"
@@ -30,7 +29,6 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type TaskXServiceClient interface {
-	DeliverTask(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	DeliverSubtask(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	DeliverSubtaskRollback(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	HandleTaskImmediately(ctx context.Context, in *HandleTaskImmediatelyRequest, opts ...grpc.CallOption) (*HandleTaskImmediatelyResponse, error)
@@ -43,16 +41,6 @@ type taskXServiceClient struct {
 
 func NewTaskXServiceClient(cc grpc.ClientConnInterface) TaskXServiceClient {
 	return &taskXServiceClient{cc}
-}
-
-func (c *taskXServiceClient) DeliverTask(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeliverResponse)
-	err := c.cc.Invoke(ctx, TaskXService_DeliverTask_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (c *taskXServiceClient) DeliverSubtask(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error) {
@@ -99,7 +87,6 @@ func (c *taskXServiceClient) SyncAliveNodes(ctx context.Context, in *SyncAliveNo
 // All implementations must embed UnimplementedTaskXServiceServer
 // for forward compatibility.
 type TaskXServiceServer interface {
-	DeliverTask(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	DeliverSubtask(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	DeliverSubtaskRollback(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	HandleTaskImmediately(context.Context, *HandleTaskImmediatelyRequest) (*HandleTaskImmediatelyResponse, error)
@@ -114,9 +101,6 @@ type TaskXServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedTaskXServiceServer struct{}
 
-func (UnimplementedTaskXServiceServer) DeliverTask(context.Context, *DeliverRequest) (*DeliverResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeliverTask not implemented")
-}
 func (UnimplementedTaskXServiceServer) DeliverSubtask(context.Context, *DeliverRequest) (*DeliverResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeliverSubtask not implemented")
 }
@@ -148,24 +132,6 @@ func RegisterTaskXServiceServer(s grpc.ServiceRegistrar, srv TaskXServiceServer)
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&TaskXService_ServiceDesc, srv)
-}
-
-func _TaskXService_DeliverTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeliverRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TaskXServiceServer).DeliverTask(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: TaskXService_DeliverTask_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TaskXServiceServer).DeliverTask(ctx, req.(*DeliverRequest))
-	}
-	return interceptor(ctx, in, info, handler)
 }
 
 func _TaskXService_DeliverSubtask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -247,10 +213,6 @@ var TaskXService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "taskx.TaskXService",
 	HandlerType: (*TaskXServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "DeliverTask",
-			Handler:    _TaskXService_DeliverTask_Handler,
-		},
 		{
 			MethodName: "DeliverSubtask",
 			Handler:    _TaskXService_DeliverSubtask_Handler,

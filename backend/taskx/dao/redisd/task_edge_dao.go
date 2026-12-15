@@ -79,9 +79,26 @@ func (d *taskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.T
 	return edges, err
 }
 
+func (d *taskEdgeDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.TaskEdge, error) {
+	_, grouped, err := getEdgesByTaskIDs(ctx, d.scripts, d.keys, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.TaskEdge
+	for _, list := range grouped {
+		out = append(out, list...)
+	}
+	return out, nil
+}
+
 // GetEdgesByTaskIDWithHit returns (indexExists, edges, err) for cache-aside hit detection.
 func GetEdgesByTaskIDWithHit(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, taskID string) (bool, []model.TaskEdge, error) {
 	return getEdgesByTaskID(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), taskID)
+}
+
+// GetEdgesByTaskIDsWithHits returns per-taskID cache hit flags and edges aligned with taskIDs.
+func GetEdgesByTaskIDsWithHits(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, taskIDs []string) ([]bool, [][]model.TaskEdge, error) {
+	return getEdgesByTaskIDs(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), taskIDs)
 }
 
 func getEdgesByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, taskID string) (bool, []model.TaskEdge, error) {
@@ -92,7 +109,32 @@ func getEdgesByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBuild
 	if !hit {
 		return false, nil, nil
 	}
-	var edges []model.TaskEdge
+	return true, decodeEdges(maps), nil
+}
+
+func getEdgesByTaskIDs(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, taskIDs []string) ([]bool, [][]model.TaskEdge, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil, nil
+	}
+	indexKeys := make([]string, len(taskIDs))
+	for i, tid := range taskIDs {
+		indexKeys[i] = kb.edgeIndexKey(tid)
+	}
+	hits, groups, err := scripts.GetByIndexes(ctx, indexKeys, kb.prefix+":edge:{", "}")
+	if err != nil {
+		return nil, nil, fmt.Errorf("edge GetByTaskIDs lua: %w", err)
+	}
+	out := make([][]model.TaskEdge, len(taskIDs))
+	for i, maps := range groups {
+		if hits[i] && len(maps) > 0 {
+			out[i] = decodeEdges(maps)
+		}
+	}
+	return hits, out, nil
+}
+
+func decodeEdges(maps []map[string]string) []model.TaskEdge {
+	edges := make([]model.TaskEdge, 0, len(maps))
 	for _, m := range maps {
 		e := new(model.TaskEdge)
 		if err := fromHash(m, e); err != nil {
@@ -100,5 +142,5 @@ func getEdgesByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBuild
 		}
 		edges = append(edges, *e)
 	}
-	return true, edges, nil
+	return edges
 }

@@ -47,43 +47,6 @@ func (t *taskReceiver) isRunning() bool {
 	return v != nil && v.(bool)
 }
 
-// loadSubtasksAndTasks fetches the requested subtasks and the related
-// parent tasks in two queries. Tasks that are not present in the DB are
-// silently dropped from the result map (caller must guard against nil).
-//
-// The returned map is keyed by task ID and stores pointers into the
-// underlying tasks slice; the slice itself is not retained.
-func (t *taskReceiver) loadSubtasksAndTasks(ctx context.Context, subtaskIDs []string) ([]model.Subtask, map[string]*model.Task, error) {
-	subtasks, err := t.SubtaskDao.GetByIDs(ctx, subtaskIDs)
-	if err != nil {
-		return nil, nil, fmt.Errorf("get subtasks by ids: %w", err)
-	}
-	if len(subtasks) == 0 {
-		return nil, nil, nil
-	}
-
-	// Collect unique task IDs in insertion order to keep DB query stable.
-	seen := make(map[string]struct{}, len(subtasks))
-	taskIDs := make([]string, 0, len(subtasks))
-	for _, s := range subtasks {
-		if _, ok := seen[s.TaskID]; ok {
-			continue
-		}
-		seen[s.TaskID] = struct{}{}
-		taskIDs = append(taskIDs, s.TaskID)
-	}
-
-	tasks, err := t.TaskDao.GetByIDs(ctx, taskIDs)
-	if err != nil {
-		return nil, nil, fmt.Errorf("get tasks by ids: %w", err)
-	}
-	taskByID := make(map[string]*model.Task, len(tasks))
-	for i := range tasks {
-		taskByID[tasks[i].ID] = &tasks[i]
-	}
-	return subtasks, taskByID, nil
-}
-
 // enqueueSubtask claims an inflight slot and pushes the bag onto the
 // appropriate worker queue. On a full queue it releases the inflight slot
 // before returning errQueueFull. On a closed receiver it returns
@@ -116,28 +79,6 @@ func (t *taskReceiver) enqueueSubtask(bag *SubtaskBag, rollback bool) error {
 	}
 }
 
-// enqueueTask claims an inflight slot and pushes the task onto the worker
-// queue. Behaviour mirrors enqueueSubtask.
-func (t *taskReceiver) enqueueTask(task *model.Task) error {
-	if !t.isRunning() {
-		return errReceiverClosed
-	}
-	if task == nil {
-		return errors.New("taskx: nil task")
-	}
-	if !t.taskInflight.InsertString(task.ID) {
-		return nil
-	}
-	select {
-	case t.taskQueue <- task:
-		return nil
-	default:
-		t.taskInflight.DeleteString(task.ID)
-		logger.Warn("[enqueueTask] task queue is full, task %s dropped", task.ID)
-		return errQueueFull
-	}
-}
-
 // shouldSkipSubtask returns true when the subtask is not eligible to run
 // on this node right now. The reason is returned for structured logging.
 func (t *taskReceiver) shouldSkipSubtask(s *model.Subtask, rollback bool) (skip bool, reason string) {
@@ -164,10 +105,10 @@ func (t *taskReceiver) shouldSkipSubtask(s *model.Subtask, rollback bool) (skip 
 	return false, ""
 }
 
-// loadFreshSubtask re-fetches a subtask by ID. It logs and returns nil on
-// any error so the caller can simply treat nil as "skip this subtask".
+// loadFreshSubtask re-fetches lightweight scheduling/idempotency fields by ID.
+// It logs and returns nil on any error so the caller can simply treat nil as "skip this subtask".
 func (t *taskReceiver) loadFreshSubtask(ctx context.Context, subtaskID string) *model.Subtask {
-	fresh, err := t.SubtaskDao.GetByID(ctx, subtaskID)
+	fresh, err := t.SubtaskDao.GetExecCheckByID(ctx, subtaskID)
 	if err != nil {
 		logger.Error("[loadFreshSubtask] get subtask %s failed. err=%v", subtaskID, err)
 		return nil

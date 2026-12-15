@@ -87,7 +87,35 @@ func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, er
 	if err := fromHash(m, s); err != nil {
 		return nil, fmt.Errorf("subtask GetByID fromHash: %w", err)
 	}
-	if s.Status == -1 {
+	if s.Status <= 0 {
+		return nil, nil
+	}
+	return s, nil
+}
+
+var execCheckFields = []string{"id", "taskID", "worker", "state", "rollback", "retry", "retryInterval", "lastRunTime", "status"}
+
+// GetExecCheckByID fetches only lightweight scheduling/idempotency fields via HMGET.
+func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Subtask, error) {
+	key := d.keys.subtaskKey(id)
+	vals, err := cmd(d.client).HMGet(ctx, key, execCheckFields...).Result()
+	if err != nil {
+		return nil, fmt.Errorf("subtask GetExecCheckByID HMGet: %w", err)
+	}
+	m := make(map[string]string, len(execCheckFields))
+	for i, f := range execCheckFields {
+		if i < len(vals) && vals[i] != nil {
+			m[f] = toString(vals[i])
+		}
+	}
+	if len(m) == 0 {
+		return nil, nil
+	}
+	s := new(model.Subtask)
+	if err := fromHash(m, s); err != nil {
+		return nil, fmt.Errorf("subtask GetExecCheckByID fromHash: %w", err)
+	}
+	if s.Status <= 0 {
 		return nil, nil
 	}
 	return s, nil
@@ -98,9 +126,26 @@ func (d *subtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.Su
 	return subtasks, err
 }
 
+func (d *subtaskDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.Subtask, error) {
+	_, grouped, err := getSubtasksByTaskIDs(ctx, d.scripts, d.keys, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Subtask
+	for _, list := range grouped {
+		out = append(out, list...)
+	}
+	return out, nil
+}
+
 // GetSubtasksByTaskIDWithHit returns (indexExists, subtasks, err) for cache-aside hit detection.
 func GetSubtasksByTaskIDWithHit(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, taskID string) (bool, []model.Subtask, error) {
 	return getSubtasksByTaskID(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), taskID)
+}
+
+// GetSubtasksByTaskIDsWithHits returns per-taskID cache hit flags and subtasks aligned with taskIDs.
+func GetSubtasksByTaskIDsWithHits(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, taskIDs []string) ([]bool, [][]model.Subtask, error) {
+	return getSubtasksByTaskIDs(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), taskIDs)
 }
 
 func getSubtasksByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, taskID string) (bool, []model.Subtask, error) {
@@ -111,7 +156,32 @@ func getSubtasksByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBu
 	if !hit {
 		return false, nil, nil
 	}
-	var subtasks []model.Subtask
+	return true, decodeActiveSubtasks(maps), nil
+}
+
+func getSubtasksByTaskIDs(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, taskIDs []string) ([]bool, [][]model.Subtask, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil, nil
+	}
+	indexKeys := make([]string, len(taskIDs))
+	for i, tid := range taskIDs {
+		indexKeys[i] = kb.subtaskIndexKey(tid)
+	}
+	hits, groups, err := scripts.GetByIndexes(ctx, indexKeys, kb.prefix+":subtask:{", "}")
+	if err != nil {
+		return nil, nil, fmt.Errorf("subtask GetByTaskIDs lua: %w", err)
+	}
+	out := make([][]model.Subtask, len(taskIDs))
+	for i, maps := range groups {
+		if hits[i] && len(maps) > 0 {
+			out[i] = decodeActiveSubtasks(maps)
+		}
+	}
+	return hits, out, nil
+}
+
+func decodeActiveSubtasks(maps []map[string]string) []model.Subtask {
+	subtasks := make([]model.Subtask, 0, len(maps))
 	for _, m := range maps {
 		s := new(model.Subtask)
 		if err := fromHash(m, s); err != nil {
@@ -121,7 +191,7 @@ func getSubtasksByTaskID(ctx context.Context, scripts *ScriptExecutor, kb *keyBu
 			subtasks = append(subtasks, *s)
 		}
 	}
-	return true, subtasks, nil
+	return subtasks
 }
 
 func (d *subtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, state string, oldWorker string) (int64, error) {
@@ -132,41 +202,20 @@ func (d *subtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, s
 	return result, nil
 }
 
+func (d *subtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error) {
+	result, err := d.scripts.CASWorkerStateAndInput(ctx, d.keys.subtaskKey(id), oldWorker, worker, state, input)
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASWorkerStateAndInput: %w", err)
+	}
+	return result, nil
+}
+
 func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker, rollback string, oldWorker string) (int64, error) {
 	result, err := d.scripts.CASWorkerAndRollback(ctx, d.keys.subtaskKey(id), oldWorker, worker, rollback)
 	if err != nil {
 		return 0, fmt.Errorf("subtask CASWorkerAndRollback: %w", err)
 	}
 	return result, nil
-}
-
-func (d *subtaskDAO) GetByIDs(ctx context.Context, ids []string) ([]model.Subtask, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	keys := make([]string, len(ids))
-	for i, id := range ids {
-		keys[i] = d.keys.subtaskKey(id)
-	}
-	maps, err := d.scripts.HGetAllBatch(ctx, keys)
-	if err != nil {
-		return nil, fmt.Errorf("subtask GetByIDs hgetall_batch: %w", err)
-	}
-
-	var subtasks []model.Subtask
-	for _, m := range maps {
-		if len(m) == 0 {
-			continue
-		}
-		s := new(model.Subtask)
-		if err := fromHash(m, s); err != nil {
-			continue
-		}
-		if s.Status > 0 {
-			subtasks = append(subtasks, *s)
-		}
-	}
-	return subtasks, nil
 }
 
 func (d *subtaskDAO) setFields(ctx context.Context, id, op string, kvPairs ...interface{}) error {

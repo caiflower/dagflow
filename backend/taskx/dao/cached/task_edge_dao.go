@@ -53,6 +53,47 @@ func (d *cachedTaskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]m
 	return edges, nil
 }
 
+func (d *cachedTaskEdgeDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.TaskEdge, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
+	if !d.coord.CanUseCache(ctx) {
+		return d.sql.GetByTaskIDs(ctx, taskIDs)
+	}
+
+	hits, groups, err := redisd.GetEdgesByTaskIDsWithHits(ctx, d.client, d.keyCfg, taskIDs)
+	if err != nil {
+		d.coord.MarkDegraded(err)
+		return d.sql.GetByTaskIDs(ctx, taskIDs)
+	}
+
+	var result []model.TaskEdge
+	var missing []string
+	for i, tid := range taskIDs {
+		if hits[i] {
+			result = append(result, groups[i]...)
+		} else {
+			missing = append(missing, tid)
+		}
+	}
+	if len(missing) == 0 {
+		return result, nil
+	}
+
+	sqlEdges, err := d.sql.GetByTaskIDs(ctx, missing)
+	if err != nil {
+		return nil, err
+	}
+	byTask := make(map[string][]model.TaskEdge, len(missing))
+	for _, e := range sqlEdges {
+		byTask[e.TaskID] = append(byTask[e.TaskID], e)
+	}
+	for _, tid := range missing {
+		d.backfillEdges(ctx, tid, byTask[tid])
+	}
+	return append(result, sqlEdges...), nil
+}
+
 func (d *cachedTaskEdgeDAO) backfillEdges(ctx context.Context, taskID string, edges []model.TaskEdge) {
 	if !d.coord.CanUseCache(ctx) {
 		return

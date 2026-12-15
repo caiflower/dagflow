@@ -71,3 +71,15 @@ func (d *taskEdgeDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.T
 	}
 	return edges, nil
 }
+
+func (d *taskEdgeDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]model.TaskEdge, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
+	var edges []model.TaskEdge
+	err := d.client.GetDB().NewSelect().Model(&edges).ModelTableExpr(d.tableName).ColumnExpr("*").Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &edges)
+	if err != nil {
+		return nil, err
+	}
+	return edges, nil
+}

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/caiflower/common-tools/cluster"
@@ -57,6 +58,7 @@ type shardRouter struct {
 	localShards    []int32
 	overrideAlive  []string
 	overrideAt     time.Time
+	topologyEpoch  atomic.Uint64
 }
 
 func newShardRouter(mode string, shardCount int, c cluster.ICluster) *shardRouter {
@@ -105,6 +107,11 @@ func (r *shardRouter) IsSharded() bool {
 
 func (r *shardRouter) ShardIDForTask(taskID string) int32 {
 	return ComputeShardID(taskID, r.shardCount)
+}
+
+// TopologyEpoch returns a monotonically increasing counter bumped on every cluster membership change.
+func (r *shardRouter) TopologyEpoch() uint64 {
+	return r.topologyEpoch.Load()
 }
 
 // UpdateAuthoritativeAliveNodes applies the current leader's membership view and returns whether topology changed.
@@ -274,6 +281,7 @@ func (r *shardRouter) refreshIfNeeded() bool {
 
 	r.owners = owners
 	r.localShards = local
+	r.topologyEpoch.Add(1)
 	return true
 }
 

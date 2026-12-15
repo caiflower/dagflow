@@ -22,14 +22,16 @@ const (
 
 	scriptPreloadTimeout = 5 * time.Second
 
-	opBatchExec            = "batch_exec"
-	opCASWorkerAndState    = "cas_worker_and_state"
-	opCASWorkerAndRollback = "cas_worker_and_rollback"
-	opHSetIfExists         = "hset_if_exists"
-	opTaskSetStateSingle   = "task_set_state_single"
-	opHGetAllBatch         = "hgetall_batch"
-	opGetByIndex           = "get_by_index"
-	opGetTodoByShards      = "get_todo_by_shards"
+	opBatchExec              = "batch_exec"
+	opCASWorkerAndState      = "cas_worker_and_state"
+	opCASWorkerStateAndInput = "cas_worker_state_and_input"
+	opCASWorkerAndRollback   = "cas_worker_and_rollback"
+	opHSetIfExists           = "hset_if_exists"
+	opTaskSetStateSingle     = "task_set_state_single"
+	opHGetAllBatch           = "hgetall_batch"
+	opGetByIndex             = "get_by_index"
+	opGetByIndexes           = "get_by_indexes"
+	opGetTodoByShards        = "get_todo_by_shards"
 	opTaskExpireBundle     = "task_expire_bundle"
 	opTaskPersistBundle    = "task_persist_bundle"
 	opTaskDeleteBundle     = "task_delete_bundle"
@@ -49,6 +51,14 @@ return #cmds
 	scriptCASWorkerAndState = `
 if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] then
 	redis.call('HSET', KEYS[1], 'worker', ARGV[2], 'state', ARGV[3])
+	return 1
+end
+return 0
+`
+
+	scriptCASWorkerStateAndInput = `
+if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] then
+	redis.call('HSET', KEYS[1], 'worker', ARGV[2], 'state', ARGV[3], 'input', ARGV[4])
 	return 1
 end
 return 0
@@ -106,6 +116,28 @@ for i = 1, #ids do
 	end
 end
 return {1, items}
+`
+
+	scriptGetByIndexes = `
+local out = {}
+for k = 1, #KEYS do
+	if redis.call('EXISTS', KEYS[k]) == 0 then
+		out[k] = {0}
+	else
+		local ids = redis.call('SMEMBERS', KEYS[k])
+		local items = {}
+		for i = 1, #ids do
+			if ids[i] ~= '__empty__' then
+				local h = redis.call('HGETALL', ARGV[1] .. ids[i] .. ARGV[2])
+				if #h > 0 then
+					items[#items + 1] = h
+				end
+			end
+		end
+		out[k] = {1, items}
+	end
+end
+return out
 `
 
 	// KEYS[1] is sentinelKey when ARGV[6] == '1'; shard ZSET keys start at shardStartIdx.
@@ -327,18 +359,20 @@ func GetScriptExecutor(client v2.RedisClient) *ScriptExecutor {
 		sm := v2.NewScriptManager(raw)
 
 		allScripts := map[string]string{
-			opBatchExec:            scriptBatchExec,
-			opCASWorkerAndState:    scriptCASWorkerAndState,
-			opCASWorkerAndRollback: scriptCASWorkerAndRollback,
-			opHSetIfExists:         scriptHSetIfExists,
-			opTaskSetStateSingle:   scriptTaskSetStateSingle,
-			opHGetAllBatch:         scriptHGetAllBatch,
-			opGetByIndex:           scriptGetByIndex,
-			opGetTodoByShards:      scriptGetTodoByShards,
-			opTaskExpireBundle:     scriptTaskExpireBundle,
-			opTaskPersistBundle:    scriptTaskPersistBundle,
-			opTaskDeleteBundle:     scriptTaskDeleteBundle,
-			opUnlockIfOwner:        scriptUnlockIfOwner,
+			opBatchExec:              scriptBatchExec,
+			opCASWorkerAndState:      scriptCASWorkerAndState,
+			opCASWorkerStateAndInput: scriptCASWorkerStateAndInput,
+			opCASWorkerAndRollback:   scriptCASWorkerAndRollback,
+			opHSetIfExists:           scriptHSetIfExists,
+			opTaskSetStateSingle:     scriptTaskSetStateSingle,
+			opHGetAllBatch:           scriptHGetAllBatch,
+			opGetByIndex:             scriptGetByIndex,
+			opGetByIndexes:           scriptGetByIndexes,
+			opGetTodoByShards:        scriptGetTodoByShards,
+			opTaskExpireBundle:       scriptTaskExpireBundle,
+			opTaskPersistBundle:      scriptTaskPersistBundle,
+			opTaskDeleteBundle:       scriptTaskDeleteBundle,
+			opUnlockIfOwner:          scriptUnlockIfOwner,
 		}
 		for op, src := range allScripts {
 			_ = sm.Register(op, src)
@@ -467,6 +501,11 @@ func (e *ScriptExecutor) CASWorkerAndState(ctx context.Context, key, oldWorker, 
 	return e.manager.EvalShaInt(ctx, opCASWorkerAndState, []string{key}, oldWorker, newWorker, newState)
 }
 
+// CASWorkerStateAndInput atomically compares worker and updates worker + state + input.
+func (e *ScriptExecutor) CASWorkerStateAndInput(ctx context.Context, key, oldWorker, newWorker, newState, input string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASWorkerStateAndInput, []string{key}, oldWorker, newWorker, newState, input)
+}
+
 // CASWorkerAndRollback atomically compares worker and updates worker + rollback.
 func (e *ScriptExecutor) CASWorkerAndRollback(ctx context.Context, key, oldWorker, newWorker, rollback string) (int64, error) {
 	return e.manager.EvalShaInt(ctx, opCASWorkerAndRollback, []string{key}, oldWorker, newWorker, rollback)
@@ -501,7 +540,8 @@ func (e *ScriptExecutor) TaskSetStateSingle(ctx context.Context, key, state stri
 	return updated, shardID, execTime, nil
 }
 
-// HGetAllBatch reads multiple hash keys via Lua, preserving input key order.
+// HGetAllBatch reads multiple hash keys, preserving input key order.
+// Standalone uses a single Lua round-trip; Cluster uses a single go-redis pipeline routed per node.
 func (e *ScriptExecutor) HGetAllBatch(ctx context.Context, keys []string) ([]map[string]string, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -510,33 +550,23 @@ func (e *ScriptExecutor) HGetAllBatch(ctx context.Context, keys []string) ([]map
 		return e.hgetAllBatchChunk(ctx, keys)
 	}
 
-	type indexedKey struct {
-		idx int
-		key string
-	}
-	buckets := make(map[uint16][]indexedKey)
-	order := make([]uint16, 0)
+	pipe := e.client.Cmd().Pipeline()
+	cmds := make([]*redis.MapStringStringCmd, len(keys))
 	for i, k := range keys {
-		slot := HashSlot(k)
-		if _, exists := buckets[slot]; !exists {
-			order = append(order, slot)
-		}
-		buckets[slot] = append(buckets[slot], indexedKey{idx: i, key: k})
+		cmds[i] = pipe.HGetAll(ctx, k)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
+		return nil, err
 	}
 
 	out := make([]map[string]string, len(keys))
-	for _, slot := range order {
-		items := buckets[slot]
-		chunkKeys := make([]string, len(items))
-		for i, item := range items {
-			chunkKeys[i] = item.key
-		}
-		chunkRes, err := e.hgetAllBatchChunk(ctx, chunkKeys)
-		if err != nil {
+	for i, c := range cmds {
+		m, err := c.Result()
+		if err != nil && err != redis.Nil {
 			return nil, err
 		}
-		for i, item := range items {
-			out[item.idx] = chunkRes[i]
+		if len(m) > 0 {
+			out[i] = m
 		}
 	}
 	return out, nil
@@ -603,6 +633,98 @@ func (e *ScriptExecutor) GetByIndex(ctx context.Context, indexKey, entityPrefix,
 		}
 	}
 	return true, out, nil
+}
+
+// GetByIndexes reads all hashes referenced by multiple index sets in one round-trip (standalone) or pipelined batches (cluster).
+// Returned hits and items align positionally with indexKeys.
+func (e *ScriptExecutor) GetByIndexes(ctx context.Context, indexKeys []string, entityPrefix, entitySuffix string) ([]bool, [][]map[string]string, error) {
+	if len(indexKeys) == 0 {
+		return nil, nil, nil
+	}
+	if len(indexKeys) == 1 {
+		hit, maps, err := e.GetByIndex(ctx, indexKeys[0], entityPrefix, entitySuffix)
+		if err != nil {
+			return nil, nil, err
+		}
+		return []bool{hit}, [][]map[string]string{maps}, nil
+	}
+
+	hits := make([]bool, len(indexKeys))
+	groups := make([][]map[string]string, len(indexKeys))
+
+	if !e.isCluster {
+		res, err := e.manager.EvalSha(ctx, opGetByIndexes, indexKeys, entityPrefix, entitySuffix)
+		if err != nil {
+			return nil, nil, err
+		}
+		for i := 0; i < len(res) && i < len(indexKeys); i++ {
+			entry, ok := res[i].([]interface{})
+			if !ok || len(entry) == 0 || toInt64(entry[0]) == 0 {
+				continue
+			}
+			hits[i] = true
+			if len(entry) >= 2 {
+				groups[i] = parseHashList(entry[1])
+			}
+		}
+		return hits, groups, nil
+	}
+
+	c := e.client.Cmd()
+	pipe := c.Pipeline()
+	existsCmds := make([]*redis.IntCmd, len(indexKeys))
+	membersCmds := make([]*redis.StringSliceCmd, len(indexKeys))
+	for i, k := range indexKeys {
+		existsCmds[i] = pipe.Exists(ctx, k)
+		membersCmds[i] = pipe.SMembers(ctx, k)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
+		return nil, nil, err
+	}
+
+	type memberRef struct {
+		groupIdx int
+		key      string
+	}
+	refs := make([]memberRef, 0)
+	entityKeys := make([]string, 0)
+	for i := range indexKeys {
+		exists, err := existsCmds[i].Result()
+		if err != nil {
+			return nil, nil, err
+		}
+		if exists == 0 {
+			continue
+		}
+		hits[i] = true
+		ids, err := membersCmds[i].Result()
+		if err != nil && err != redis.Nil {
+			return nil, nil, err
+		}
+		for _, id := range ids {
+			if id == EmptySentinel {
+				continue
+			}
+			ek := entityPrefix + id + entitySuffix
+			refs = append(refs, memberRef{groupIdx: i, key: ek})
+			entityKeys = append(entityKeys, ek)
+		}
+	}
+	if len(entityKeys) == 0 {
+		return hits, groups, nil
+	}
+
+	maps, err := e.HGetAllBatch(ctx, entityKeys)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, m := range maps {
+		if len(m) > 0 {
+			g := refs[i].groupIdx
+			groups[g] = append(groups[g], m)
+		}
+	}
+	return hits, groups, nil
 }
 
 // GetTodoByShards fetches due tasks across shard ZSETs. When sentinelKey is non-empty and missing, warmed is false.

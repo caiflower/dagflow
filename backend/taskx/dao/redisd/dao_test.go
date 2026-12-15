@@ -309,21 +309,6 @@ func TestSubtaskDAO_SetInput(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestSubtaskDAO_GetByIDs(t *testing.T) {
-	rc, _ := createTestRedis(t)
-	dao := NewSubtaskDAOWithClient(rc)
-	ctx := context.Background()
-
-	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "s1", TaskID: "t1", TaskName: "a", State: "pending", Status: 1},
-		{ID: "s2", TaskID: "t1", TaskName: "b", State: "pending", Status: 1},
-	})
-
-	got, err := dao.GetByIDs(ctx, []string{"s1", "s2", "missing"})
-	require.NoError(t, err)
-	assert.Len(t, got, 2)
-}
-
 // --- TaskEdgeDAO Tests ---
 
 func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
@@ -656,4 +641,57 @@ func TestTaskDAO_GetTodoTaskByShards_RoundRobinFairness(t *testing.T) {
 	}
 	assert.Equal(t, 5, shardCounts[1])
 	assert.Equal(t, 5, shardCounts[9])
+}
+
+// TestRedisDAO_BatchReadsMergedCASAndExecCheck verifies GetByTaskIDs, CASWorkerStateAndInput, and GetExecCheckByID on Redis backend.
+func TestRedisDAO_BatchReadsMergedCASAndExecCheck(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	ctx := context.Background()
+
+	subDAO := NewSubtaskDAOWithClient(rc)
+	edgeDAO := NewTaskEdgeDAOWithClient(rc)
+
+	_, err := subDAO.BatchInsert(ctx, []model.Subtask{
+		{ID: "rs1", TaskID: "rt1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 4, Status: 1},
+		{ID: "rs2", TaskID: "rt2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"k":"v"}`, Retry: 3, RetryInterval: 6, Status: 1},
+	})
+	require.NoError(t, err)
+	_, err = edgeDAO.BatchInsert(ctx, []model.TaskEdge{
+		{ID: "re1", TaskID: "rt1", FromSubtaskID: "a", ToSubtaskID: "b", EdgeType: "control"},
+		{ID: "re2", TaskID: "rt2", FromSubtaskID: "c", ToSubtaskID: "d", EdgeType: "data"},
+	})
+	require.NoError(t, err)
+
+	subs, err := subDAO.GetByTaskIDs(ctx, []string{"rt1", "rt2", "rt-miss"})
+	require.NoError(t, err)
+	assert.Len(t, subs, 2)
+
+	edges, err := edgeDAO.GetByTaskIDs(ctx, []string{"rt1", "rt2", "rt-miss"})
+	require.NoError(t, err)
+	assert.Len(t, edges, 2)
+
+	n, err := subDAO.CASWorkerStateAndInput(ctx, "rs1", "node-1", "running", `{"merged":1}`, "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
+
+	n, err = subDAO.CASWorkerStateAndInput(ctx, "rs1", "node-2", "running", `{"merged":2}`, "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), n)
+
+	full, err := subDAO.GetByID(ctx, "rs1")
+	require.NoError(t, err)
+	require.NotNil(t, full)
+	assert.Equal(t, "node-1", full.Worker)
+	assert.Equal(t, "running", full.State)
+	assert.Equal(t, `{"merged":1}`, full.Input)
+
+	check, err := subDAO.GetExecCheckByID(ctx, "rs2")
+	require.NoError(t, err)
+	require.NotNil(t, check)
+	assert.Equal(t, "rs2", check.ID)
+	assert.Equal(t, int8(3), check.Retry)
+	assert.Equal(t, int32(6), check.RetryInterval)
+	assert.Empty(t, check.Input)
+	assert.Empty(t, check.Output)
+	assert.Empty(t, check.Settings)
 }

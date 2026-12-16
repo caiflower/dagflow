@@ -110,6 +110,7 @@ export default function FlowEditorPage() {
   const addNode = useCallback(
     (type: FlowNodeType['type']) => {
       nodeCounter++;
+      const defaultProtocol = type === 'task' ? (protocols[0]?.name || 'http') : '';
       const newNode: Node = {
         id: `${type}_${Date.now()}`,
         type,
@@ -117,14 +118,14 @@ export default function FlowEditorPage() {
         data: {
           label: `${type === 'task' ? '任务' : type === 'branch' ? '分支' : type === 'start' ? '开始' : '结束'} ${nodeCounter}`,
           nodeType: type,
-          protocol: type === 'task' ? 'local' : '',
+          protocol: defaultProtocol,
           config: {},
           state: 'pending',
         },
       };
       setNodes((prev) => [...prev, newNode]);
     },
-    [setNodes],
+    [setNodes, protocols],
   );
 
   const updateNodeProp = useCallback(
@@ -146,6 +147,10 @@ export default function FlowEditorPage() {
               delete config[key];
             } else {
               config[key] = value;
+            }
+            if (key === 'execMode' && value !== 'async') {
+              delete config.taskTimeout;
+              delete config.heartbeatTimeout;
             }
             data.config = config;
           }
@@ -351,10 +356,12 @@ export default function FlowEditorPage() {
               const data = n.data as Record<string, unknown>;
               const name = (data.label as string) || n.id;
               const protocol = (data.protocol as string) || '';
+              const isAsync = (data.config as Record<string, unknown> | undefined)?.execMode === 'async';
+              const meta = [protocol, isAsync ? 'async' : ''].filter(Boolean).join(' · ');
               return (
                 <TextArea
                   key={n.id}
-                  label={`${name}${protocol ? ` (${protocol})` : ''}`}
+                  label={`${name}${meta ? ` (${meta})` : ''}`}
                   value={runNodeInputs[name] || ''}
                   onChange={(e) => setRunNodeInputs((prev) => ({ ...prev, [name]: e.target.value }))}
                   rows={2}
@@ -472,17 +479,27 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
         {/* Config fields */}
         {isEditable && protocolSchema && protocolSchema.config_schema?.fields.length > 0 && (
           <div className="space-y-3">
-            <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              配置参数
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                配置参数
+              </div>
+              {config.execMode === 'async' && <Badge variant="purple">异步长任务</Badge>}
             </div>
-            {protocolSchema.config_schema.fields.map((field: ConfigField) => (
-              <ConfigFieldInput
-                key={field.name}
-                field={field}
-                value={config[field.name]}
-                onChange={(v) => onUpdate(`config.${field.name}`, v)}
-              />
-            ))}
+            {protocolSchema.config_schema.fields
+              .filter((field: ConfigField) => {
+                if (field.name === 'taskTimeout' || field.name === 'heartbeatTimeout') {
+                  return config.execMode === 'async';
+                }
+                return true;
+              })
+              .map((field: ConfigField) => (
+                <ConfigFieldInput
+                  key={field.name}
+                  field={field}
+                  value={config[field.name]}
+                  onChange={(v) => onUpdate(`config.${field.name}`, v)}
+                />
+              ))}
           </div>
         )}
 
@@ -527,9 +544,17 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
   );
 }
 
+const SELECT_OPTION_LABELS: Record<string, Record<string, string>> = {
+  execMode: {
+    sync: '同步执行 (sync)',
+    async: '异步长任务 (async)',
+  },
+};
+
 // ===== Config Field Input =====
 function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; value: unknown; onChange: (v: unknown) => void }) {
-  const strValue = value !== undefined && value !== null ? String(value) : field.default || '';
+  const defaultVal = field.default_value ?? field.default ?? '';
+  const strValue = value !== undefined && value !== null ? String(value) : defaultVal;
 
   if (field.type === 'textarea') {
     return (
@@ -544,6 +569,7 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
   }
 
   if (field.type === 'select' && field.options?.length) {
+    const optionLabels = SELECT_OPTION_LABELS[field.name];
     return (
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -559,11 +585,16 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
             color: 'var(--text-primary)',
           }}
         >
-          <option value="">选择...</option>
+          {!defaultVal && <option value="">选择...</option>}
           {field.options.map((opt) => (
-            <option key={opt} value={opt}>{opt}</option>
+            <option key={opt} value={opt}>{optionLabels?.[opt] || opt}</option>
           ))}
         </select>
+        {field.description && (
+          <span className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+            {field.description}
+          </span>
+        )}
       </div>
     );
   }
@@ -588,9 +619,16 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
     <Input
       label={field.label}
       type={field.type === 'number' ? 'number' : 'text'}
-      value={strValue}
-      onChange={(e) => onChange(field.type === 'number' ? Number(e.target.value) : e.target.value)}
-      placeholder={field.description}
+      value={value !== undefined && value !== null ? String(value) : ''}
+      onChange={(e) => {
+        if (field.type === 'number') {
+          onChange(e.target.value === '' ? '' : Number(e.target.value));
+        } else {
+          onChange(e.target.value);
+        }
+      }}
+      placeholder={defaultVal ? `默认 ${defaultVal}` : field.description}
+      hint={field.description}
     />
   );
 }

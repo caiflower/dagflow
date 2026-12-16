@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'subtle';
+type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'subtle' | 'purple';
 
 interface BadgeProps {
   variant?: BadgeVariant;
@@ -16,6 +16,7 @@ const variantStyles: Record<BadgeVariant, { bg: string; color: string; dot: stri
   danger:   { bg: 'var(--danger-subtle)', color: 'var(--danger)', dot: 'var(--danger)' },
   info:     { bg: 'var(--info-subtle)', color: 'var(--info)', dot: 'var(--info)' },
   subtle:   { bg: 'var(--accent-subtle)', color: 'var(--accent-primary)', dot: 'var(--accent-primary)' },
+  purple:   { bg: 'var(--purple-subtle)', color: 'var(--purple)', dot: 'var(--purple)' },
 };
 
 export default function Badge({ variant = 'default', children, className = '', dot = false }: BadgeProps) {

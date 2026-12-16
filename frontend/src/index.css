@@ -65,6 +65,10 @@ pre,
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes indeterminateBar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
 .animate-fade-in {
   animation: fadeIn 0.2s ease-out;
 }
@@ -73,6 +77,9 @@ pre,
 }
 .animate-slide-up {
   animation: slideUp 0.2s ease-out;
+}
+.animate-indeterminate {
+  animation: indeterminateBar 1.4s ease-in-out infinite;
 }
 
 /* ========== Focus ring ========== */

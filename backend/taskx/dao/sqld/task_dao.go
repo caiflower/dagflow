@@ -2,6 +2,7 @@ package sqld
 
 import (
 	"context"
+	"time"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/basic"
@@ -136,6 +137,7 @@ func (d *taskDAO) CASWorkerAndState(ctx context.Context, id string, worker, stat
 			Table(d.tableName).
 			Set("worker = ?", worker).
 			Set("state = ?", state).
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 			Where("id = ?", id).
 			Where("worker = ?", oldWorker).
 			Exec(ctx))
@@ -145,6 +147,7 @@ func (d *taskDAO) SetState(ctx context.Context, id string, state string) (int64,
 	return d.client.GetRowsAffected(d.db(ctx).NewUpdate().
 		Table(d.tableName).
 		Set("state = ?", state).
+		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 		Where("id = ?", id).
 		Exec(ctx))
 }

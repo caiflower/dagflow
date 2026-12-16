@@ -43,11 +43,19 @@ func requestLogMiddleware(c context.Context, ctx *app.RequestContext) {
 	start := time.Now()
 	ctx.Next(c)
 	duration := time.Since(start)
+	path := ctx.GetPath()
+	status := ctx.GetStatusCode()
+
+	// Downgrade high-frequency async heartbeat/progress requests to Debug on success.
+	if status < 400 && (path == "/api/v1/subtasks/progress" || path == "/api/v1/subtasks/progress/batch") {
+		logger.Debugf("[HTTP] %s %s %d %s", ctx.GetMethod(), path, status, duration.String())
+		return
+	}
 
 	logger.Infof("[HTTP] %s %s %d %s",
 		ctx.GetMethod(),
-		ctx.GetPath(),
-		ctx.GetStatusCode(),
+		path,
+		status,
 		duration.String(),
 	)
 }

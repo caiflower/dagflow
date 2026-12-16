@@ -115,6 +115,8 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 
 // ===== Flow Provider Registration =====
 
+var lastRegisteredFlowCount = -1
+
 // InitFlowProviders 从 DB 加载所有 Flow 并注册 Provider。
 // 在 bean.Ioc() 之后调用。
 func InitFlowProviders() {
@@ -133,5 +135,10 @@ func InitFlowProviders() {
 	for i := range flows {
 		provider.RegisterFlowProviders(&flows[i])
 	}
-	logger.Infof("InitFlowProviders: registered providers for %d flows", len(flows))
+	if len(flows) != lastRegisteredFlowCount {
+		lastRegisteredFlowCount = len(flows)
+		logger.Infof("InitFlowProviders: registered providers for %d flows", len(flows))
+	} else {
+		logger.Debugf("InitFlowProviders: refreshed providers for %d flows", len(flows))
+	}
 }

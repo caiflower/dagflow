@@ -184,6 +184,15 @@ func TestAsyncHTTPSubtask_ProgressAndResultEndToEnd(t *testing.T) {
 	// Downstream node should now run and complete the DAG.
 	finalExec := waitForExecutionTerminal(t, submitted.ID, 15*time.Second)
 	assert.Equal(t, "succeeded", finalExec.State)
+	assert.False(t, finalExec.EndTime.IsZero(), "terminal execution should record EndTime")
+
+	// Regression check: ListExecutions and GetStatus must format StartTime in the same timezone and expose EndTime.
+	listed, total, err := env.execSvc.ListExecutions(ctx, 1, 10, flow.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, listed, 1)
+	assert.Equal(t, finalExec.StartTime.String(), listed[0].StartTime.String())
+	assert.False(t, listed[0].EndTime.IsZero(), "listed terminal execution should record EndTime")
 
 	nodeByID := make(map[string]service.NodeStatus, len(finalExec.Nodes))
 	for _, n := range finalExec.Nodes {
@@ -191,8 +200,12 @@ func TestAsyncHTTPSubtask_ProgressAndResultEndToEnd(t *testing.T) {
 	}
 	assert.Equal(t, "succeeded", nodeByID["longStep"].State)
 	assert.Contains(t, nodeByID["longStep"].Output, "https://cdn.example.com/out.mp4")
+	assert.NotEmpty(t, nodeByID["longStep"].StartTime)
+	assert.NotEmpty(t, nodeByID["longStep"].EndTime)
+	assert.GreaterOrEqual(t, nodeByID["longStep"].DurationMs, int64(0))
 	assert.Equal(t, "succeeded", nodeByID["nextStep"].State)
 	assert.Contains(t, nodeByID["nextStep"].Output, "downstream-ok")
+	assert.NotEmpty(t, nodeByID["nextStep"].EndTime)
 }
 
 // TestAsyncSubtask_LeaseExpiryFailsExecution verifies that an expired waiting subtask is swept and fails the execution.

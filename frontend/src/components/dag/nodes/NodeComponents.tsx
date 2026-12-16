@@ -119,19 +119,37 @@ export function EndNode({ data }: NodeProps<Node<BaseNodeData>>) {
   );
 }
 
+function formatSecondsShort(val: unknown): string {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return `${val}s`;
+  if (n >= 3600 && n % 3600 === 0) return `${n / 3600}h`;
+  if (n >= 60 && n % 60 === 0) return `${n / 60}m`;
+  return `${n}s`;
+}
+
 export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
   const protocol = (data.protocol as string) || '';
   const visual = getProtocolVisual(protocol);
   const cfg = data.config;
   const primary = getPrimaryTarget(protocol, cfg);
+  const isAsync = cfg?.execMode === 'async';
 
-  const pills: string[] = [];
+  const pills: { label: string; accent?: boolean }[] = [];
+  if (isAsync) {
+    pills.push({ label: 'ASYNC', accent: true });
+    if (cfg?.taskTimeout !== undefined && cfg.taskTimeout !== '') {
+      pills.push({ label: `总超时 ${formatSecondsShort(cfg.taskTimeout)}` });
+    }
+    if (cfg?.heartbeatTimeout !== undefined && cfg.heartbeatTimeout !== '') {
+      pills.push({ label: `保活 ${formatSecondsShort(cfg.heartbeatTimeout)}` });
+    }
+  }
   if (cfg?.timeout !== undefined && cfg.timeout !== '') {
-    pills.push(`${cfg.timeout}s`);
+    pills.push({ label: `${cfg.timeout}s` });
   }
   if (cfg?.retry !== undefined && cfg.retry !== '') {
     const interval = cfg.retryInterval !== undefined && cfg.retryInterval !== '' ? `/${cfg.retryInterval}s` : '';
-    pills.push(`${cfg.retry}×${interval}`);
+    pills.push({ label: `${cfg.retry}×${interval}` });
   }
 
   return (
@@ -139,7 +157,7 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
       data={data}
       accentColor={visual.accent}
       iconBg={visual.gradient}
-      subtitle={visual.label}
+      subtitle={isAsync ? `${visual.label} · 异步` : visual.label}
       icon={renderProtocolIcon(protocol)}
       extra={
         primary || pills.length > 0 ? (
@@ -168,14 +186,21 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
               <div className="flex items-center gap-1.5 flex-wrap">
                 {pills.map((pill) => (
                   <span
-                    key={pill}
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded-[6px]"
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      color: 'var(--text-muted)',
-                    }}
+                    key={pill.label}
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-[6px]${pill.accent ? ' font-semibold' : ''}`}
+                    style={
+                      pill.accent
+                        ? {
+                            background: 'var(--purple-subtle)',
+                            color: 'var(--purple)',
+                          }
+                        : {
+                            background: 'var(--bg-secondary)',
+                            color: 'var(--text-muted)',
+                          }
+                    }
                   >
-                    {pill}
+                    {pill.label}
                   </span>
                 ))}
               </div>

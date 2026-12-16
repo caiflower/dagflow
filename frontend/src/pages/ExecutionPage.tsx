@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from '../store/toastStore';
-import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Search, X, Filter, RotateCcw } from 'lucide-react';
-import { useExecutionStore } from '../store';
+import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Radio, RadioTower, Search, X, Filter, RotateCcw } from 'lucide-react';
+import { useExecutionStore, isExecutionActive } from '../store';
 import { useFlowStore } from '../store';
 import { flowApi, executionApi, ApiError } from '../api/client';
 import type { FlowNode, NodeInput, Execution, NodeStatus } from '../types';
@@ -26,9 +26,25 @@ function formatJson(str: string): string {
   }
 }
 
+function renderProtocolIcon(protocol: string) {
+  switch (protocol) {
+    case 'http':
+      return <Globe size={11} />;
+    case 'grpc':
+      return <Radio size={11} />;
+    case 'remoteFunc':
+      return <RadioTower size={11} />;
+    default:
+      return <Terminal size={11} />;
+  }
+}
+
 function NodeDetailPanel({ node }: { node: NodeStatus }) {
   const [expanded, setExpanded] = useState(false);
-  const hasDetails = node.input || node.output || node.duration_ms > 0;
+  const progress = Math.max(0, Math.min(100, node.progress ?? 0));
+  const isWaiting = node.state === 'waiting';
+  const showProgressBar = isWaiting || progress > 0 || Boolean(node.progress_message);
+  const hasDetails = Boolean(node.input || node.output || node.duration_ms > 0 || node.start_time || node.progress_message);
 
   return (
     <div
@@ -51,13 +67,18 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
           </span>
           <span className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{node.name}</span>
           {node.protocol && (
-            <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-              {node.protocol === 'http' ? <Globe size={11} /> : <Terminal size={11} />}
+            <span className="flex items-center gap-1 text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+              {renderProtocolIcon(node.protocol)}
               {node.protocol}
             </span>
           )}
         </div>
         <div className="flex items-center gap-2.5 shrink-0 ml-3">
+          {showProgressBar && progress > 0 && (
+            <span className="text-xs font-mono font-medium" style={{ color: 'var(--purple)' }}>
+              {progress}%
+            </span>
+          )}
           {node.duration_ms > 0 && (
             <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
               {formatDuration(node.duration_ms)}
@@ -69,6 +90,35 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
         </div>
       </button>
 
+      {showProgressBar && (
+        <div className="px-3 pb-2.5 pt-0.5 space-y-1">
+          <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
+            {isWaiting && progress === 0 ? (
+              <div
+                className="h-full w-1/3 rounded-full animate-indeterminate"
+                style={{ background: 'var(--purple)' }}
+              />
+            ) : (
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${progress}%`,
+                  background: node.state === 'failed' ? 'var(--danger)' : node.state === 'succeeded' ? 'var(--success)' : 'var(--purple)',
+                }}
+              />
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <span className="truncate">
+              {node.progress_message || (isWaiting ? '等待异步回调...' : '')}
+            </span>
+            {isWaiting && progress === 0 && (
+              <span className="shrink-0 font-mono" style={{ color: 'var(--purple)' }}>async</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {expanded && hasDetails && (
         <div className="px-3 pb-3 space-y-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           {node.start_time && (
@@ -77,6 +127,16 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {node.start_time} → {node.end_time || '-'}
               </span>
+            </div>
+          )}
+          {node.progress_message && (
+            <div>
+              <div className="text-xs font-medium mb-1" style={{ color: 'var(--purple)' }}>
+                Progress{progress > 0 ? ` (${progress}%)` : ''}
+              </div>
+              <pre className="text-xs p-2 rounded-[var(--radius-sm)] overflow-x-auto max-h-24 whitespace-pre-wrap" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                {node.progress_message}
+              </pre>
             </div>
           )}
           {node.input && (
@@ -132,7 +192,7 @@ function ExecutionDetail({ exec }: { exec: Execution }) {
 }
 
 export default function ExecutionPage() {
-  const { executions, currentExec, runFlow, loadExecutions, pollExecution, stopAllPolling, total } = useExecutionStore();
+  const { executions, execDetails, currentExec, runFlow, setExecDetail, loadExecutions, pollExecution, stopPolling, stopAllPolling, total } = useExecutionStore();
   const { flows, loadFlows } = useFlowStore();
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -162,7 +222,8 @@ export default function ExecutionPage() {
         if (expandedExecId === execId) {
           const exec = await executionApi.get(execId);
           setExpandedExec(exec);
-          if (exec.state === 'running' || exec.state === 'pending') {
+          setExecDetail(exec);
+          if (isExecutionActive(exec)) {
             pollExecution(execId);
           }
         }
@@ -185,7 +246,8 @@ export default function ExecutionPage() {
       const exec = await executionApi.get(id);
       setExpandedExecId(exec.id);
       setExpandedExec(exec);
-      if (exec.state === 'running' || exec.state === 'pending') {
+      setExecDetail(exec);
+      if (isExecutionActive(exec)) {
         pollExecution(exec.id);
       }
     } catch (e) {
@@ -248,6 +310,9 @@ export default function ExecutionPage() {
 
   const handleExpandExec = async (execId: string) => {
     if (expandedExecId === execId) {
+      if (currentExec?.id !== execId) {
+        stopPolling(execId);
+      }
       setExpandedExecId(null);
       setExpandedExec(null);
       return;
@@ -257,8 +322,8 @@ export default function ExecutionPage() {
     try {
       const exec = await executionApi.get(execId);
       setExpandedExec(exec);
-      // 如果还在运行，开始轮询
-      if (exec.state === 'running' || exec.state === 'pending') {
+      setExecDetail(exec);
+      if (isExecutionActive(exec)) {
         pollExecution(execId);
       }
     } finally {
@@ -266,8 +331,9 @@ export default function ExecutionPage() {
     }
   };
 
-  const displayedExpandedExec =
-    expandedExecId && currentExec && currentExec.id === expandedExecId ? currentExec : expandedExec;
+  const displayedExpandedExec = expandedExecId
+    ? (currentExec?.id === expandedExecId ? currentExec : execDetails[expandedExecId] || expandedExec)
+    : null;
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-8">
@@ -328,16 +394,20 @@ export default function ExecutionPage() {
               <Zap size={14} style={{ color: 'var(--accent-primary)' }} />
               <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>节点输入参数</span>
             </div>
-            {flowNodes.map((node) => (
-              <TextArea
-                key={node.id}
-                label={`${node.name} (${node.protocol || node.type})`}
-                value={nodeInputs[node.name] || ''}
-                onChange={(e) => updateInput(node.name, e.target.value)}
-                rows={2}
-                placeholder={`为 "${node.name}" 输入 JSON 参数`}
-              />
-            ))}
+            {flowNodes.map((node) => {
+              const isAsync = node.config?.execMode === 'async';
+              const meta = [node.protocol || node.type, isAsync ? 'async' : ''].filter(Boolean).join(' · ');
+              return (
+                <TextArea
+                  key={node.id}
+                  label={`${node.name} (${meta})`}
+                  value={nodeInputs[node.name] || ''}
+                  onChange={(e) => updateInput(node.name, e.target.value)}
+                  rows={2}
+                  placeholder={`为 "${node.name}" 输入 JSON 参数`}
+                />
+              );
+            })}
           </div>
         )}
       </div>

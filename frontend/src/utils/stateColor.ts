@@ -16,6 +16,7 @@ export const nodeTypeColorMap: Record<string, { bg: string; border: string; text
 export const nodeStateColorMap: Record<string, { bg: string; border: string; glow: string }> = {
   pending:   { bg: '#1c1c1e', border: '#636366', glow: 'none' },
   running:   { bg: '#0a2a4a', border: '#40a0ff', glow: '0 0 8px #40a0ff80' },
+  waiting:   { bg: '#2e1065', border: '#a78bfa', glow: '0 0 8px #a78bfa80' },
   succeeded: { bg: '#0a3a1a', border: '#30d158', glow: '0 0 8px #30d15880' },
   failed:    { bg: '#3a1010', border: '#ff453a', glow: '0 0 8px #ff453a80' },
   skipped:   { bg: '#1c1c1e', border: '#545458', glow: 'none' },
@@ -44,9 +45,10 @@ export function getEdgeColor(type: string) {
 }
 
 /** 状态 Badge 变体映射（对应 Badge 组件的 variant） */
-export const stateBadgeVariant: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'default'> = {
+export const stateBadgeVariant: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'default' | 'purple'> = {
   pending:   'default',
   running:   'info',
+  waiting:   'purple',
   succeeded: 'success',
   failed:    'danger',
   skipped:   'default',

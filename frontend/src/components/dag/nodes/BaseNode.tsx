@@ -8,6 +8,7 @@ export interface BaseNodeData extends Record<string, unknown> {
   protocol?: string;
   config?: Record<string, unknown>;
   state?: string;
+  progress?: number;
   icon?: string;
   selected?: boolean;
   children?: ReactNode;
@@ -41,7 +42,7 @@ function BaseNode({
   const isSelected = data.selected === true;
   const [isHovered, setIsHovered] = useState(false);
 
-  const isRunning = state === 'running';
+  const isActive = state === 'running' || state === 'waiting';
   const glowColor = stateColor.glow !== 'none' ? stateColor.glow.split(' ').pop() : undefined;
 
   const borderColor = isSelected
@@ -52,7 +53,7 @@ function BaseNode({
 
   const boxShadow = isSelected
     ? '0 0 0 2.5px color-mix(in srgb, var(--node-selected-border) 20%, transparent), 0 8px 20px rgba(15, 23, 42, 0.08)'
-    : isRunning
+    : isActive
       ? undefined
       : isHovered
         ? '0 8px 22px rgba(15, 23, 42, 0.09)'
@@ -68,13 +69,13 @@ function BaseNode({
 
   return (
     <div
-      className={`relative rounded-2xl cursor-pointer select-none ${compact ? 'min-w-[152px] px-3 py-2.5' : 'w-[228px] p-3'} ${isRunning ? 'animate-pulse-glow' : ''}`}
+      className={`relative rounded-2xl cursor-pointer select-none ${compact ? 'min-w-[152px] px-3 py-2.5' : 'w-[228px] p-3'} ${isActive ? 'animate-pulse-glow' : ''}`}
       style={{
         background: 'var(--node-bg)',
         border: `1px solid ${borderColor}`,
         boxShadow,
         transition: 'border-color 150ms ease, box-shadow 150ms ease',
-        ...(isRunning && glowColor ? ({ '--glow-color': glowColor } as React.CSSProperties) : {}),
+        ...(isActive && glowColor ? ({ '--glow-color': glowColor } as React.CSSProperties) : {}),
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}

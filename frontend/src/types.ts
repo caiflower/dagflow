@@ -44,6 +44,7 @@ export interface ConfigField {
   type: 'string' | 'number' | 'boolean' | 'select' | 'textarea';
   required: boolean;
   default?: string;
+  default_value?: string;
   description?: string;
   options?: string[];
 }
@@ -75,6 +76,8 @@ export interface NodeStatus {
   duration_ms: number;
   node_type: string;
   protocol: string;
+  progress?: number;
+  progress_message?: string;
 }
 
 export interface PageResult<T> {

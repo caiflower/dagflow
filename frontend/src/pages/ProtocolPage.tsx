@@ -1,15 +1,14 @@
 import { useEffect } from 'react';
 import { toast } from '../store/toastStore';
 import { ApiError } from '../api/client';
-import { Plug, Globe, Radio, Terminal, Link, Settings } from 'lucide-react';
+import { Plug, Globe, Radio, RadioTower, Settings } from 'lucide-react';
 import { useProtocolStore } from '../store';
 import Badge from '../components/ui/Badge';
 
 const protocolIcons: Record<string, React.ComponentType<{ size?: number; style?: React.CSSProperties }>> = {
   http: Globe,
   grpc: Radio,
-  local: Terminal,
-  mcp: Link,
+  remoteFunc: RadioTower,
 };
 
 export default function ProtocolPage() {
@@ -37,6 +36,7 @@ export default function ProtocolPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {protocols.map((p) => {
           const Icon = protocolIcons[p.name] || Settings;
+          const supportsAsync = p.config_schema.fields.some((f) => f.name === 'execMode');
           return (
             <div
               key={p.name}
@@ -51,19 +51,22 @@ export default function ProtocolPage() {
                 e.currentTarget.style.boxShadow = '';
               }}
             >
-              <div className="flex items-center gap-3 mb-3">
-                <div
-                  className="p-2 rounded-[var(--radius-md)]"
-                  style={{ background: 'var(--accent-subtle)' }}
-                >
-                  <Icon size={18} style={{ color: 'var(--accent-primary)' }} />
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="p-2 rounded-[var(--radius-md)]"
+                    style={{ background: 'var(--accent-subtle)' }}
+                  >
+                    <Icon size={18} style={{ color: 'var(--accent-primary)' }} />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {p.display_name}
+                    </h3>
+                    <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{p.name}</span>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {p.display_name}
-                  </h3>
-                  <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{p.name}</span>
-                </div>
+                {supportsAsync && <Badge variant="purple">支持异步长任务</Badge>}
               </div>
               <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>{p.description}</p>
               <div>

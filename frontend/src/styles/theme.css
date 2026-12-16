@@ -31,6 +31,8 @@
   --danger-subtle: #ffeceb;
   --info: #5ac8fa;
   --info-subtle: #eaf8ff;
+  --purple: #7c3aed;
+  --purple-subtle: #f3e8ff;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
@@ -88,6 +90,8 @@
   --danger-subtle: #3a1010;
   --info: #64d2ff;
   --info-subtle: #0a2a3a;
+  --purple: #a78bfa;
+  --purple-subtle: #2e1065;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);

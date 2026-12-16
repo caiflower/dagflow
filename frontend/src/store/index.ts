@@ -72,12 +72,21 @@ export const useProtocolStore = create<ProtocolStore>((set) => ({
 
 const activePollers = new Map<string, ReturnType<typeof setTimeout>>();
 
+export function isExecutionActive(exec: Execution): boolean {
+  if (exec.state === 'running' || exec.state === 'pending') {
+    return true;
+  }
+  return Boolean(exec.nodes?.some((n) => n.state === 'running' || n.state === 'waiting'));
+}
+
 interface ExecutionStore {
   executions: Execution[];
+  execDetails: Record<string, Execution>;
   currentExec: Execution | null;
   loading: boolean;
   total: number;
   runFlow: (flowId: string, nodeInputs?: NodeInput[]) => Promise<Execution>;
+  setExecDetail: (exec: Execution) => void;
   pollExecution: (id: string) => void;
   stopPolling: (id: string) => void;
   stopAllPolling: () => void;
@@ -86,14 +95,22 @@ interface ExecutionStore {
 
 export const useExecutionStore = create<ExecutionStore>((set, get) => ({
   executions: [],
+  execDetails: {},
   currentExec: null,
   loading: false,
   total: 0,
+
+  setExecDetail: (exec: Execution) => {
+    set((s) => ({
+      execDetails: { ...s.execDetails, [exec.id]: exec },
+    }));
+  },
 
   runFlow: async (flowId: string, nodeInputs?: NodeInput[]) => {
     const exec = await executionApi.run(flowId, nodeInputs);
     set((s) => ({
       executions: [exec, ...s.executions],
+      execDetails: { ...s.execDetails, [exec.id]: exec },
       currentExec: exec,
       total: s.total + 1,
     }));
@@ -129,9 +146,10 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
         consecutiveErrors = 0;
         set((s) => ({
           currentExec: s.currentExec?.id === id ? exec : s.currentExec,
+          execDetails: { ...s.execDetails, [id]: exec },
           executions: s.executions.map((e) => (e.id === id ? exec : e)),
         }));
-        if (exec.state === 'running' || exec.state === 'pending') {
+        if (isExecutionActive(exec)) {
           activePollers.set(id, setTimeout(poll, 2000));
         }
       } catch {

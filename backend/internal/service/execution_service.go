@@ -236,7 +236,7 @@ func (s *ExecutionService) findExistingExecution(ctx context.Context, execID, id
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     "running",
-		StartTime: basic.NewFromTime(record.CreatedAt),
+		StartTime: toLocalBasicTime(record.CreatedAt),
 		TaskID:    record.TaskID,
 	}, nil
 }
@@ -376,7 +376,7 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     mapTaskxState(taskModel.State),
-		StartTime: basic.NewFromTime(record.CreatedAt),
+		StartTime: toLocalBasicTime(record.CreatedAt),
 		TaskID:    record.TaskID,
 	}
 
@@ -439,7 +439,7 @@ func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize in
 			FlowID:    r.FlowID,
 			FlowName:  r.FlowName,
 			State:     state,
-			StartTime: basic.NewFromTime(r.CreatedAt),
+			StartTime: toLocalBasicTime(r.CreatedAt),
 			EndTime:   endTime,
 			TaskID:    r.TaskID,
 		})
@@ -454,9 +454,16 @@ func (s *ExecutionService) buildArchivedExecution(record *model.ExecutionRecord)
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     "archived",
-		StartTime: basic.NewFromTime(record.CreatedAt),
+		StartTime: toLocalBasicTime(record.CreatedAt),
 		TaskID:    record.TaskID,
 	}
+}
+
+func toLocalBasicTime(ts time.Time) basic.Time {
+	if ts.IsZero() {
+		return basic.Time{}
+	}
+	return basic.NewFromTime(ts.Local())
 }
 
 // buildNodeStatuses 从 Flow 节点定义和 taskx Subtask 状态组装 NodeStatus 列表（按 DAG 拓扑序输出）
@@ -467,9 +474,11 @@ func buildNodeStatuses(flowNodes []converter.FlowNode, flowEdges []converter.Flo
 func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
 	// 构建 subtask name → state 映射，并收集 waiting 节点 ID 以便单次 Pipeline 批量查进度
 	subtaskMap := make(map[string]*taskxModel.Subtask, len(subtasks))
+	subtaskByID := make(map[string]*taskxModel.Subtask, len(subtasks))
 	var waitingIDs []string
 	for i := range subtasks {
 		subtaskMap[subtasks[i].TaskName] = &subtasks[i]
+		subtaskByID[subtasks[i].ID] = &subtasks[i]
 		if subtasks[i].State == string(t.TaskWaiting) {
 			waitingIDs = append(waitingIDs, subtasks[i].ID)
 		}
@@ -529,15 +538,18 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 
 			// 时间信息
 			if !st.LastRunTime.IsZero() {
-				ns.StartTime = st.LastRunTime.String()
-				// 如果节点已终态，用 task 级别的 LastRunTime 近似 endTime
-				if (ns.State == "succeeded" || ns.State == "failed") && taskModel != nil && !taskModel.LastRunTime.IsZero() {
-					ns.EndTime = taskModel.LastRunTime.String()
-					startMs := st.LastRunTime.Time().UnixMilli()
-					endMs := taskModel.LastRunTime.Time().UnixMilli()
-					if endMs > startMs {
-						ns.DurationMs = endMs - startMs
+				if ns.State == "succeeded" || ns.State == "failed" {
+					endTime := st.LastRunTime
+					startTime := inferSubtaskStartTime(st, subtaskByID, taskModel)
+					ns.EndTime = endTime.String()
+					if !startTime.IsZero() && !startTime.Time().After(endTime.Time()) {
+						ns.StartTime = startTime.String()
+						ns.DurationMs = endTime.Time().Sub(startTime.Time()).Milliseconds()
+					} else {
+						ns.StartTime = endTime.String()
 					}
+				} else {
+					ns.StartTime = st.LastRunTime.String()
 				}
 			}
 		}
@@ -664,7 +676,33 @@ func (s *ExecutionService) ReportResult(ctx context.Context, req taskx.AsyncResu
 	if err := taskx.ReportResult(ctx, req); err != nil {
 		return mapAsyncErr(err)
 	}
+	logger.Infof("async subtask result reported [taskID=%s subtaskID=%s state=%s]", req.TaskID, req.SubtaskID, req.State)
 	return nil
+}
+
+func inferSubtaskStartTime(st *taskxModel.Subtask, subtaskByID map[string]*taskxModel.Subtask, taskModel *taskxModel.Task) basic.Time {
+	var latestPre basic.Time
+	if st.PreSubtaskID != "" {
+		for _, rawID := range strings.Split(st.PreSubtaskID, ",") {
+			preID := strings.TrimSpace(rawID)
+			if preID == "" {
+				continue
+			}
+			pre := subtaskByID[preID]
+			if pre != nil && !pre.LastRunTime.IsZero() {
+				if latestPre.IsZero() || pre.LastRunTime.Time().After(latestPre.Time()) {
+					latestPre = pre.LastRunTime
+				}
+			}
+		}
+	}
+	if !latestPre.IsZero() {
+		return latestPre
+	}
+	if taskModel != nil && !taskModel.CreateTime.IsZero() {
+		return taskModel.CreateTime
+	}
+	return basic.Time{}
 }
 
 func mapAsyncErr(err error) error {

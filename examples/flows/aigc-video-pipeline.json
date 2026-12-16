@@ -1,0 +1,113 @@
+{
+  "name": "AIGC 视频制作流水线 (本地调试)",
+  "description": "典型长任务编排模板：脚本校验(remoteFunc同步) → 并行扇出[AI视频渲染(remoteFunc异步长任务) + 语音合成(HTTP异步长任务)] → 音画合成质检(remoteFunc同步) → 发布通知(HTTP同步)",
+  "nodes": [
+    {
+      "id": "node_start",
+      "name": "开始",
+      "type": "start",
+      "protocol": "",
+      "config_json": "{}",
+      "position_x": 360,
+      "position_y": 40
+    },
+    {
+      "id": "node_validate_script",
+      "name": "脚本校验与分镜拆解",
+      "type": "task",
+      "protocol": "remoteFunc",
+      "config_json": "{\"funcName\":\"validate_script\",\"timeout\":15,\"execMode\":\"sync\",\"retry\":1,\"retryInterval\":3}",
+      "position_x": 322,
+      "position_y": 150
+    },
+    {
+      "id": "node_render_video",
+      "name": "AI 视频渲染",
+      "type": "task",
+      "protocol": "remoteFunc",
+      "config_json": "{\"funcName\":\"render_video\",\"timeout\":15,\"execMode\":\"async\",\"taskTimeout\":300,\"heartbeatTimeout\":30,\"retry\":1,\"retryInterval\":5}",
+      "position_x": 140,
+      "position_y": 320
+    },
+    {
+      "id": "node_tts_subtitle",
+      "name": "语音合成与字幕",
+      "type": "task",
+      "protocol": "http",
+      "config_json": "{\"url\":\"http://127.0.0.1:18090/api/tts/async\",\"method\":\"POST\",\"timeout\":15,\"execMode\":\"async\",\"taskTimeout\":300,\"heartbeatTimeout\":30,\"retry\":1,\"retryInterval\":5}",
+      "position_x": 500,
+      "position_y": 320
+    },
+    {
+      "id": "node_merge_qc",
+      "name": "音画合成与质检",
+      "type": "task",
+      "protocol": "remoteFunc",
+      "config_json": "{\"funcName\":\"merge_and_qc\",\"timeout\":30,\"execMode\":\"sync\",\"retry\":1,\"retryInterval\":3}",
+      "position_x": 322,
+      "position_y": 510
+    },
+    {
+      "id": "node_publish_notify",
+      "name": "推送发布通知",
+      "type": "task",
+      "protocol": "http",
+      "config_json": "{\"url\":\"http://127.0.0.1:18090/api/notify\",\"method\":\"POST\",\"timeout\":15,\"execMode\":\"sync\",\"retry\":1,\"retryInterval\":3}",
+      "position_x": 322,
+      "position_y": 670
+    },
+    {
+      "id": "node_end",
+      "name": "结束",
+      "type": "end",
+      "protocol": "",
+      "config_json": "{}",
+      "position_x": 360,
+      "position_y": 820
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_start_validate",
+      "source": "node_start",
+      "target": "node_validate_script",
+      "type": "control"
+    },
+    {
+      "id": "e_validate_render",
+      "source": "node_validate_script",
+      "target": "node_render_video",
+      "type": "control+data"
+    },
+    {
+      "id": "e_validate_tts",
+      "source": "node_validate_script",
+      "target": "node_tts_subtitle",
+      "type": "control+data"
+    },
+    {
+      "id": "e_render_merge",
+      "source": "node_render_video",
+      "target": "node_merge_qc",
+      "type": "control+data"
+    },
+    {
+      "id": "e_tts_merge",
+      "source": "node_tts_subtitle",
+      "target": "node_merge_qc",
+      "type": "control+data"
+    },
+    {
+      "id": "e_merge_notify",
+      "source": "node_merge_qc",
+      "target": "node_publish_notify",
+      "type": "control+data"
+    },
+    {
+      "id": "e_notify_end",
+      "source": "node_publish_notify",
+      "target": "node_end",
+      "type": "control"
+    }
+  ]
+}

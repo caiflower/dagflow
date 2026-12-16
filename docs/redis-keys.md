@@ -9,7 +9,7 @@
 - **`taskx` DAO 层所有 Key**均以 `{prefix}` 为前缀，默认值为 `taskx`，可通过 `backend/etc/config.yaml` 中的 `storage.redis_key_prefix`（或 `taskx.Config.RedisKeys.Prefix`）自定义。
 - **实体与任务索引 Key** 采用 Redis Cluster Hash Tag（`{id}`），保证同一 `taskID` 下的 `task:{taskID}`、`task:{taskID}:subtasks`、`task:{taskID}:edges` 落在同一 Hash Slot。
 - **存储模式差异**：
-  - `storage.backend: "sql"`：不使用 `taskx` Redis Key。
+  - `storage.backend: "sql"`：不使用 `taskx` DAO 缓存 Key；若主服务配置了 Redis，仍会使用 `{prefix}:async:*` 托管异步长任务的租约与实时进度。
   - `storage.backend: "redis"`：Redis 作为唯一持久化存储，所有活跃任务 Key 默认无 TTL，由 `RedisBackupManager` 定期清理。
   - `storage.backend: "both"`：SQL 作为持久化真源，Redis 作为 Write-Through 缓存层；仅缓存活跃表（`Task` / `Subtask` / `TaskEdge`），归档表（`*_archive`）直连 SQL；任务进入终态后由 `TerminalTTL` 自动过期，并由 `HybridBackupManager` 归档时顺带清理残留 Key。
 
@@ -27,8 +27,11 @@
 | `{prefix}:task:{taskID}:edges` | Set | 任务到边 ID 的关联索引（含空边哨兵） | `redis` / `both` | 同所属任务 |
 | `{prefix}:cache:warmed` | String | 缓存预热完成哨兵与时间戳 | `both` | 无 TTL；Redis 重启/清空后消失并触发自动预热 |
 | `{prefix}:cache:warmup:lock` | String | 集群预热分布式互斥锁 | `both` | `warmup_lock_ttl`（默认 `30s`）；预热结束由 Lua 校验 owner 后释放 |
-| `dagflow:node:{nodeID}` | String | 远程执行器节点注册信息（`node_registry`） | 全部模式 | `5m`（心跳续期） |
-| `dagflow:func:{funcName}` | Set | 函数名到注册节点 ID 的映射（`node_registry`） | 全部模式 | 随节点注册/反注册维护 |
+| `{prefix}:async:lease` | ZSet | 异步长任务租约过期索引（按过期时间排序） | 全部模式（配置 Redis 时） | 无 TTL；`ReportProgress` 续期 `ZADD`，终态/超时 `ZREM` |
+| `{prefix}:async:meta:{subtaskID}` | Hash | 异步长任务元数据、实时进度与取消标记 | 全部模式（配置 Redis 时） | `deadline + 10m`（至少 `10m`）；终态/超时主动 `DEL` |
+| `dagflow:node:{nodeID}` | String | 远程执行器节点注册信息（`noderegistry`） | 全部模式 | `5m`（心跳续期） |
+| `dagflow:func:{funcName}` | Set | 函数名到注册节点 ID 的映射（`noderegistry`） | 全部模式 | 随节点注册/反注册维护 |
+| `dagflow:submit:idem:{key}` | String | 异步提交幂等锁（`execution_service`） | 全部模式 | `idempotency_ttl`（防并发重复提交） |
 
 ---
 
@@ -75,14 +78,15 @@
 | `timeout` | int | 执行超时时间（秒） |
 | `input` | string | 子任务输入参数 |
 | `output` | string | 子任务输出结果 |
-| `state` | string | 子任务状态：`pending` / `running` / `succeeded` / `failed` |
+| `state` | string | 子任务状态：`pending` / `running` / `waiting` / `succeeded` / `failed` / `skipped` |
 | `worker` | string | 当前抢占执行该子任务的节点名（CAS 比较字段） |
 | `retry` | int8 | 剩余重试次数 |
 | `retryInterval` | int32 | 重试间隔（秒） |
 | `rollback` | string | 回滚状态 / 策略 |
 | `lastRunTime` | string | 最后执行时间（更新时写入 `2006-01-02 15:04:05`） |
 | `status` | int8 | 逻辑状态：`1` 启用、`0` 禁用、`-1` 软删除 |
-| `settings` | string | 扩展配置 JSON（如分支条件 `branch_config`） |
+| `settings` | string | 扩展配置 JSON（如 `branch_config`、`protocol`、`protocolConfig`） |
+| `callbackToken` | string | 异步长任务回调 Fencing Token（仅异步执行期间有效，终态/重试时清空） |
 
 ### 3.3 `{prefix}:edge:{edgeID}`（Hash）
 存储 `model.TaskEdge` 的完整字段：
@@ -121,6 +125,36 @@
 - **内容**：
   - 正常情况：`Member` 为各个 `edgeID`；
   - **空边哨兵 `__empty__`**：当某个单节点 DAG 在 SQL 中确实有 0 条边时，回填或预热会向该 Set 写入特殊成员 `"__empty__"`。读取脚本 `get_by_index` 检测到 Key 存在但仅含 `"__empty__"` 时返回“缓存命中且边列表为空”，从而精准区分“缓存未命中（需回源 SQL）”与“已缓存但确实 0 条边”，避免穿透 SQL。
+
+### 4.4 `{prefix}:async:lease`（ZSet）
+- **作用**：异步长任务（`execMode=async`，状态为 `waiting`）的租约过期索引，由 `AsyncLeaseStore`（`backend/taskx/async_lease.go`）管理。将「进度保活超时（`heartbeatTimeout`）」与「总超时（`taskTimeout`）」合并为单一截止时间戳，使过期巡检 `ZRANGEBYSCORE -inf now LIMIT 0 100` 只命中真正已过期的任务，避免全量扫描活跃长任务。
+- **内容**：
+  - `Member`：`{taskID}|{subtaskID}`
+  - `Score`：`leaseExpireAt.Unix()`（秒级 Unix 时间戳，取 `min(now + heartbeatTimeout, deadline)`）
+- **变更时机**：
+  - 异步节点 `Submit` 受理并进入 `waiting` 时 `ZADD`；
+  - 每次 `ReportProgress` 校验 token 通过后更新 `Score`（纯写 Redis，零 SQL 写入）；
+  - 收到 `ReportResult` 终态、失败重试或超时回收时执行 `ZREM` 清理；
+  - 巡检遇到畸形 member 时自动 `ZREM` 清除，防止阻塞头部。
+
+### 4.5 `{prefix}:async:meta:{subtaskID}`（Hash）
+- **作用**：存储单个在途异步长任务的鉴权 Token、超时参数、最新进度与取消标记。采用 `{subtaskID}` Hash Tag，由单 Key Lua 脚本 `scriptAsyncReportProgress` 原子执行校验与更新，在 Redis Cluster 模式下无 `CROSSSLOT` 问题。
+- **字段说明**：
+
+| Field | 类型说明 | 含义 |
+| :--- | :--- | :--- |
+| `taskId` | string | 所属主任务 ID（权威值，用于校验与拼接 `lease` ZSet member） |
+| `token` | string | 当前执行轮次的 `callbackToken`（Fencing Token） |
+| `heartbeatTimeoutSec` | int64 | 心跳/进度保活超时秒数（默认 `120`） |
+| `deadlineUnix` | int64 | 任务总超时截止时间戳（Unix 秒，限制续租上限） |
+| `heartbeatAt` | int64 | 最近一次有效 `ReportProgress` 的 Unix 秒级时间戳 |
+| `progress` | int32 | 最新进度百分比（`0..100`） |
+| `message` | string | 最新阶段文案（如 `"transcoding 60%"`） |
+| `cancelled` | int | 取消标记：`0` 正常、`1` 已取消（Task 失败时写入，供客户端下次 `ReportProgress` 感知并提前停算） |
+
+- **TTL 与恢复**：
+  - 创建时设置 `EXPIRE = max(deadline - now + 10m, 10m)`，任务终态或超时回收时立即 `DEL`；
+  - 若 Redis 重启导致 Key 丢失，下次 `ReportProgress` 命中 `NOT_FOUND` 时会自动回查持久化存储（`SubtaskDAO.GetByID`）校验 `callback_token` 并重建该 Hash 与 `lease` ZSet；对已完成/非法任务由进程内有界负缓存（`missCache`，TTL `30s`，上限 `4096`）抑制重复回源。
 
 ---
 
@@ -175,11 +209,12 @@
 
 ---
 
-## 8. 附录：非 `taskx` 模块的 Redis Key（`node_registry`）
+## 8. 附录：非 `taskx` 模块的 Redis Key（`noderegistry` / `execution_service`）
 
-主服务中的远程执行器注册中心（`backend/internal/node_registry/registry.go`）使用独立前缀 `dagflow:`，与 `taskx` 互不冲突：
+主服务中的远程执行器注册中心（`backend/internal/noderegistry/registry.go`）与异步提交幂等控制（`backend/internal/service/execution_service.go`）使用独立前缀 `dagflow:`，与 `taskx` 互不冲突：
 
 | Key 模板 | 类型 | 内容与作用 | TTL |
 | :--- | :--- | :--- | :--- |
 | `dagflow:node:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`），记录在线远程执行器节点 | `5m`（心跳超时阈值 `30s`） |
 | `dagflow:func:{funcName}` | Set | 注册了该远程函数的所有 `nodeID` 集合，用于按函数名发现可用执行节点 | 无 TTL（随注册/注销维护） |
+| `dagflow:submit:idem:{key}` | String | 异步提交幂等分布式锁（写入执行 ID / 占位值），防止 Kafka 重投或并发请求重复创建执行记录 | `idempotency_ttl`（默认由提交配置控制） |

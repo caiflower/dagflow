@@ -77,6 +77,10 @@ type taskReceiver struct {
 	subtaskRollbackQueue     chan *SubtaskBag
 	stopChan                 chan struct{}
 	wg                       sync.WaitGroup
+
+	cancelMu        sync.Mutex
+	inflightCancels map[string]context.CancelFunc
+	preCancelled    map[string]time.Time
 }
 
 func (t *taskReceiver) RegisterGRPCService() error {
@@ -231,19 +235,39 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 	if ap, ok := provider.(executor.AsyncCapableProvider); ok && ap.IsAsync() {
 		callbackToken = generateCallbackToken()
 		// Pre-persist callback token before Submit so an immediate callback never races ahead of SetWaiting.
-		if err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, callbackToken); err != nil {
+		rows, err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, callbackToken)
+		if err != nil {
 			logger.Errorf("[execSubtask] subtask %s SetCallbackToken failed: %v", subtaskID, err)
 			t.persistSubtaskOutcome(ctx, bag, nil, fmt.Errorf("set callback token failed: %w", err))
 			t.notifyLeader(taskID)
 			return
 		}
+		if rows == 0 {
+			logger.Debugf("[execSubtask] subtask %s no longer active before SetCallbackToken, skipping", subtaskID)
+			return
+		}
 	}
 
-	execCtx, cancel := withSubtaskTimeout(ctx, bag.subtask)
-	output, err := t.runExecutor(execCtx, provider,
+	execCtx, timeoutCancel := withSubtaskTimeout(ctx, bag.subtask)
+	runCtx, runCancel := context.WithCancel(execCtx)
+	if t.registerCancel(subtaskID, runCancel) {
+		runCancel()
+		timeoutCancel()
+		logger.Debugf("[execSubtask] subtask %s was pre-cancelled before execution", subtaskID)
+		return
+	}
+	output, err := t.runExecutor(runCtx, provider,
 		bag.task.TaskName, bag.subtask.TaskName,
 		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input, callbackToken)
-	cancel()
+	wasCancelled := runCtx.Err() == context.Canceled && execCtx.Err() == nil
+	t.unregisterCancel(subtaskID)
+	runCancel()
+	timeoutCancel()
+
+	if wasCancelled {
+		logger.Debugf("[execSubtask] subtask %s execution interrupted by cancel signal", subtaskID)
+		return
+	}
 
 	if err == nil {
 		if receipt, ok := output.(*executor.AsyncReceipt); ok && receipt != nil {
@@ -269,10 +293,15 @@ func (t *taskReceiver) enterAsyncWaiting(ctx context.Context, bag *SubtaskBag, r
 	}
 	// If the provider did not implement AsyncCapableProvider, persist token now before CAS SetWaiting.
 	if prePersistedToken == "" || token != prePersistedToken {
-		if err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, token); err != nil {
+		rows, err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, token)
+		if err != nil {
 			logger.Errorf("[execSubtask] subtask %s SetCallbackToken failed: %v", subtaskID, err)
 			t.persistSubtaskOutcome(ctx, bag, nil, fmt.Errorf("set callback token failed: %w", err))
 			t.notifyLeader(taskID)
+			return
+		}
+		if rows == 0 {
+			logger.Debugf("[execSubtask] subtask %s already converged before SetCallbackToken", subtaskID)
 			return
 		}
 	}
@@ -301,6 +330,9 @@ func (t *taskReceiver) enterAsyncWaiting(ctx context.Context, bag *SubtaskBag, r
 	if store := getAsyncLeaseStore(); store != nil {
 		if err := store.Register(ctx, taskID, subtaskID, token, hbTimeout, deadline, leaseExpireAt); err != nil {
 			logger.Warnf("[execSubtask] subtask %s register Redis async lease failed: %v", subtaskID, err)
+		} else if fresh := t.loadFreshSubtask(ctx, subtaskID); fresh != nil && fresh.State == string(types.TaskCancelled) {
+			// Guard against CancelTask racing between SetWaiting and store.Register.
+			store.MarkCancelled(ctx, subtaskID)
 		}
 	}
 	logger.Debugf("[execSubtask] subtask %s entered async waiting (leaseExpireAt=%s)", subtaskID, leaseExpireAt.Format(time.RFC3339))
@@ -394,6 +426,12 @@ func (t *taskReceiver) handleRollbackExecutorMissing(ctx context.Context, task *
 //   - success: write Output.Output and state=TaskSucceeded
 func (t *taskReceiver) persistSubtaskOutcome(ctx context.Context, bag *SubtaskBag, output any, execErr error) {
 	subtaskID := bag.subtask.ID
+
+	// Guard against overwriting a subtask that was cancelled concurrently during execution.
+	if fresh := t.loadFreshSubtask(ctx, subtaskID); fresh != nil && fresh.State == string(types.TaskCancelled) {
+		logger.Debugf("[execSubtask] subtask %s already cancelled, skipping outcome persistence", subtaskID)
+		return
+	}
 
 	_output := &Output{}
 	_ = tools.Unmarshal([]byte(bag.subtask.Output), _output)

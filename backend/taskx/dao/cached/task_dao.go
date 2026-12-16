@@ -143,7 +143,7 @@ func (d *cachedTaskDAO) CASWorkerAndState(ctx context.Context, taskID string, wo
 
 func (d *cachedTaskDAO) SetState(ctx context.Context, id string, state string) (int64, error) {
 	rows, err := d.sql.SetState(ctx, id, state)
-	if err != nil {
+	if err != nil || rows == 0 {
 		return rows, err
 	}
 	if isExternalTx(ctx) {
@@ -151,6 +151,20 @@ func (d *cachedTaskDAO) SetState(ctx context.Context, id string, state string) (
 	}
 	syncOp(ctx, d.coord, func(opCtx context.Context) error {
 		return d.syncSetState(opCtx, id, state)
+	})
+	return rows, nil
+}
+
+func (d *cachedTaskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
+	rows, err := d.sql.CASCancel(ctx, id)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
+		return d.syncSetState(opCtx, id, "cancelled")
 	})
 	return rows, nil
 }

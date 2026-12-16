@@ -337,7 +337,7 @@ func (c *Coordinator) BackfillTTLForTask(ctx context.Context, taskID string) int
 }
 
 func isTerminalState(state string) bool {
-	return state == "succeeded" || state == "failed"
+	return state == "succeeded" || state == "failed" || state == "cancelled"
 }
 
 func newLockOwner() string {

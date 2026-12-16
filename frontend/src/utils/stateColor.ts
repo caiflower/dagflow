@@ -20,6 +20,7 @@ export const nodeStateColorMap: Record<string, { bg: string; border: string; glo
   succeeded: { bg: '#0a3a1a', border: '#30d158', glow: '0 0 8px #30d15880' },
   failed:    { bg: '#3a1010', border: '#ff453a', glow: '0 0 8px #ff453a80' },
   skipped:   { bg: '#1c1c1e', border: '#545458', glow: 'none' },
+  cancelled: { bg: '#3a2a00', border: '#ff9f0a', glow: 'none' },
 };
 
 /** 边类型颜色 */
@@ -52,6 +53,7 @@ export const stateBadgeVariant: Record<string, 'success' | 'danger' | 'warning' 
   succeeded: 'success',
   failed:    'danger',
   skipped:   'default',
+  cancelled: 'warning',
   archived:  'warning',
 };
 

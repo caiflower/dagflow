@@ -39,7 +39,7 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 		cfg.BatchSize = 100
 	}
 	if len(cfg.FinalStates) == 0 {
-		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded)}
+		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded), string(types.TaskCancelled)}
 	}
 
 	tables := m.Tables.Normalize()

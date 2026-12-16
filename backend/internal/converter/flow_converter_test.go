@@ -171,3 +171,23 @@ func TestParseNonNegativeInt(t *testing.T) {
 	_, ok = parseNonNegativeInt(map[string]any{"retry": ""}, "retry")
 	assert.False(t, ok)
 }
+
+func TestFlowToTask_UncancellableConfig(t *testing.T) {
+	nodes := []FlowNode{
+		{ID: "n1", Name: "step1", Type: "task", Protocol: "local", Config: map[string]any{"uncancellable": true}},
+		{ID: "n2", Name: "step2", Type: "task", Protocol: "local", Config: map[string]any{"uncancellable": "true"}},
+		{ID: "n3", Name: "step3", Type: "task", Protocol: "local", Config: map[string]any{"uncancellable": false}},
+	}
+	task, err := FlowToTaskWithNodes("flow-cancel-policy", nodes, nil, stringProvider, nil)
+	assert.NoError(t, err)
+	_, err = task.Compile()
+	assert.NoError(t, err)
+
+	uncancellableByName := make(map[string]bool)
+	for _, st := range task.NextSubTasks() {
+		uncancellableByName[st.GetName()] = st.IsUncancellable()
+	}
+	assert.True(t, uncancellableByName["n1"])
+	assert.True(t, uncancellableByName["n2"])
+	assert.False(t, uncancellableByName["n3"])
+}

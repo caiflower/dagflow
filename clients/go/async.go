@@ -414,3 +414,8 @@ func (c *Client) ReportFailure(ctx context.Context, taskID, subtaskID, callbackT
 		Error:         errMsg,
 	})
 }
+
+// CancelExecution cancels an active DAG execution without triggering rollback.
+func (c *Client) CancelExecution(ctx context.Context, execID string) (*dagflowpb.CancelExecutionResponse, error) {
+	return c.Execution.Cancel(ctx, &dagflowpb.CancelExecutionRequest{Id: execID})
+}

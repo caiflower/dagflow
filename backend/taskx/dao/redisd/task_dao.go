@@ -46,7 +46,7 @@ func BuildTaskInsertCmds(keyCfg *KeyConfig, data *model.Task) ([]RedisCmd, error
 	key := kb.taskKey(data.ID)
 	cmds := make([]RedisCmd, 0, 2)
 	cmds = append(cmds, HSetCmd(key, fields))
-	if data.State != "succeeded" && data.State != "failed" {
+	if data.State != "succeeded" && data.State != "failed" && data.State != "cancelled" {
 		shardKey := kb.todoShardSetKey(data.ShardID)
 		cmds = append(cmds, RedisCmd{
 			Key:  shardKey,
@@ -209,6 +209,22 @@ func (d *taskDAO) SetState(ctx context.Context, id string, state string) (int64,
 	return setTaskState(ctx, d.scripts, d.keys, id, state, false)
 }
 
+func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
+	key := d.keys.taskKey(id)
+	updated, shardID, err := d.scripts.CASCancelTask(ctx, key, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("task CASCancel lua: %w", err)
+	}
+	if !updated {
+		return 0, nil
+	}
+	shardKey := d.keys.todoShardSetKey(shardID)
+	if err := cmd(d.client).ZRem(ctx, shardKey, id).Err(); err != nil {
+		return 1, fmt.Errorf("task CASCancel ZREM: %w", err)
+	}
+	return 1, nil
+}
+
 // SetTaskStateIfExists updates task state and todo shard ZSET only when the task hash already exists in Redis.
 func SetTaskStateIfExists(ctx context.Context, client v2.RedisClient, keyCfg *KeyConfig, id, state string) (bool, error) {
 	n, err := setTaskState(ctx, GetScriptExecutor(client), newKeyBuilder(keyCfg), id, state, true)
@@ -269,7 +285,7 @@ func setTaskState(ctx context.Context, scripts *ScriptExecutor, kb *keyBuilder, 
 	var zsetCmd RedisCmd
 	var zsetOp string
 	switch state {
-	case "succeeded", "failed":
+	case "succeeded", "failed", "cancelled":
 		shardKey := kb.todoShardSetKey(shardID)
 		zsetOp = "ZREM"
 		zsetCmd = RedisCmd{Key: shardKey, Args: []interface{}{"ZREM", shardKey, id}}

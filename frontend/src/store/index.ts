@@ -102,6 +102,7 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
 
   setExecDetail: (exec: Execution) => {
     set((s) => ({
+      currentExec: s.currentExec?.id === exec.id ? exec : s.currentExec,
       execDetails: { ...s.execDetails, [exec.id]: exec },
     }));
   },

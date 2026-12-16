@@ -9,6 +9,7 @@ service TaskXService {
   rpc DeliverSubtaskRollback(DeliverRequest) returns (DeliverResponse);
   rpc HandleTaskImmediately(HandleTaskImmediatelyRequest) returns (HandleTaskImmediatelyResponse);
   rpc SyncAliveNodes(SyncAliveNodesRequest) returns (SyncAliveNodesResponse);
+  rpc CancelSubtasks(CancelSubtasksRequest) returns (CancelSubtasksResponse);
 }
 
 message SubtaskPayload {
@@ -52,4 +53,13 @@ message SyncAliveNodesRequest {
 }
 
 message SyncAliveNodesResponse {
+}
+
+message CancelSubtasksRequest {
+  repeated string subtask_ids = 1;
+  string trace_id = 2;
+}
+
+message CancelSubtasksResponse {
+  int32 cancelled_count = 1;
 }

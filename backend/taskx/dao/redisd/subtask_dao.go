@@ -234,6 +234,12 @@ func (d *subtaskDAO) setFields(ctx context.Context, id, op string, kvPairs ...in
 }
 
 func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
+	if (state == "succeeded" || state == "failed") && BatchFromContext(ctx) == nil {
+		if _, err := d.scripts.SetOutputAndStateNotCancelled(ctx, d.keys.subtaskKey(id), output, state, NowTime()); err != nil {
+			return fmt.Errorf("subtask SetOutputAndState: %w", err)
+		}
+		return nil
+	}
 	return d.setFields(ctx, id, "SetOutputAndState", "output", output, "state", state, "lastRunTime", NowTime())
 }
 
@@ -246,11 +252,21 @@ func (d *subtaskDAO) SetInput(ctx context.Context, id, input string) error {
 }
 
 func (d *subtaskDAO) SetRetry(ctx context.Context, id string, retry int8) error {
+	if BatchFromContext(ctx) == nil {
+		if _, err := d.scripts.SetRetryNotCancelled(ctx, d.keys.subtaskKey(id), retry, NowTime()); err != nil {
+			return fmt.Errorf("subtask SetRetry: %w", err)
+		}
+		return nil
+	}
 	return d.setFields(ctx, id, "SetRetry", "retry", retry, "state", "pending", "callbackToken", "", "lastRunTime", NowTime())
 }
 
-func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
-	return d.setFields(ctx, id, "SetCallbackToken", "state", "running", "callbackToken", callbackToken, "lastRunTime", NowTime())
+func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) (int64, error) {
+	result, err := d.scripts.CASSetCallbackToken(ctx, d.keys.subtaskKey(id), callbackToken, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask SetCallbackToken: %w", err)
+	}
+	return result, nil
 }
 
 func (d *subtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
@@ -273,6 +289,30 @@ func (d *subtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, outpu
 	result, err := d.scripts.CASRetryAsync(ctx, d.keys.subtaskKey(id), callbackToken, output, newRetry, NowTime())
 	if err != nil {
 		return 0, fmt.Errorf("subtask CASRetryAsync: %w", err)
+	}
+	return result, nil
+}
+
+func (d *subtaskDAO) CASCancelPending(ctx context.Context, id, output string) (int64, error) {
+	result, err := d.scripts.CASCancelPending(ctx, d.keys.subtaskKey(id), output, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASCancelPending: %w", err)
+	}
+	return result, nil
+}
+
+func (d *subtaskDAO) CASCancelActive(ctx context.Context, id, output string) (int64, error) {
+	result, err := d.scripts.CASCancelActive(ctx, d.keys.subtaskKey(id), output, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASCancelActive: %w", err)
+	}
+	return result, nil
+}
+
+func (d *subtaskDAO) CASRevertCancelledToPending(ctx context.Context, id, output string) (int64, error) {
+	result, err := d.scripts.CASRevertCancelledToPending(ctx, d.keys.subtaskKey(id), output, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASRevertCancelledToPending: %w", err)
 	}
 	return result, nil
 }

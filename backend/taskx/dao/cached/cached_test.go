@@ -576,3 +576,71 @@ func TestCachedDAO_BatchReadsMergedCASAndExecCheck(t *testing.T) {
 	assert.Equal(t, int8(4), check.Retry)
 	assert.Empty(t, check.Input)
 }
+
+// TestCachedDAO_CancelledTerminalZSetTTLAndGuards verifies cancelled tasks are removed from todo ZSET, receive TerminalTTL, and reject stale CAS overwrites.
+func TestCachedDAO_CancelledTerminalZSetTTLAndGuards(t *testing.T) {
+	_, mr, _, bundle := setupCachedEnv(t, &CacheConfig{TerminalTTL: 5 * time.Minute})
+	ctx := context.Background()
+	now := basic.NewFromTime(time.Now().Add(-time.Minute))
+
+	task := &model.Task{
+		ID: "task-cancel-1", RequestID: "req-cancel", TaskName: "flowCancel",
+		State: "pending", Status: 1, ShardID: 3,
+		CreateTime: now, ExecuteTime: now,
+	}
+	subs := []model.Subtask{
+		{ID: "sub-cancel-1", TaskID: "task-cancel-1", TaskName: "n1", State: "pending", Status: 1},
+	}
+
+	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
+		if _, err := bundle.TaskDAO.Insert(txCtx, task); err != nil {
+			return err
+		}
+		_, err := bundle.SubtaskDAO.BatchInsert(txCtx, subs)
+		return err
+	}))
+
+	todoKey := redisd.TodoShardSetKey("taskx_test", 3)
+	_, err := mr.ZScore(todoKey, "task-cancel-1")
+	require.NoError(t, err, "active task must be in todo ZSET")
+
+	// Atomic cancel transitions pending -> cancelled, removes from todo ZSET, and sets TerminalTTL.
+	rows, err := bundle.TaskDAO.CASCancel(ctx, "task-cancel-1")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+
+	_, err = mr.ZScore(todoKey, "task-cancel-1")
+	assert.Error(t, err, "cancelled task must be removed from todo ZSET")
+	assert.Greater(t, mr.TTL(redisd.TaskKey("taskx_test", "task-cancel-1")), time.Duration(0), "cancelled task must have TerminalTTL")
+
+	// Subsequent CASWorkerAndState / SetState must not overwrite cancelled task.
+	rows, err = bundle.TaskDAO.CASWorkerAndState(ctx, "task-cancel-1", "worker-1", "running", "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), rows)
+	rows, err = bundle.TaskDAO.SetState(ctx, "task-cancel-1", "succeeded")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.TaskKey("taskx_test", "task-cancel-1"), "state"))
+
+	// Backfilling a cancelled task from SQL after eviction must not re-add it to todo ZSET.
+	mr.Del(redisd.TaskKey("taskx_test", "task-cancel-1"))
+	got, err := bundle.TaskDAO.GetByID(ctx, "task-cancel-1")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, "cancelled", got.State)
+	_, err = mr.ZScore(todoKey, "task-cancel-1")
+	assert.Error(t, err, "backfilling cancelled task must not re-add to todo ZSET")
+
+	// Subtask CASCancelPending + SetCallbackToken guard must prevent overwriting cancelled subtask.
+	rows, err = bundle.SubtaskDAO.CASCancelPending(ctx, "sub-cancel-1", `{"err":"task cancelled"}`)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+
+	rows, err = bundle.SubtaskDAO.SetCallbackToken(ctx, "sub-cancel-1", "tok-late")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-cancel-1"), "state"))
+
+	require.NoError(t, bundle.SubtaskDAO.SetOutputAndState(ctx, "sub-cancel-1", `{"output":"late"}`, "succeeded"))
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-cancel-1"), "state"))
+}

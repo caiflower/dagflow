@@ -82,6 +82,7 @@ type Subtask struct {
 	triggerMode   NodeTriggerMode
 	priority      int
 	timeout       time.Duration
+	uncancellable bool
 	preProcessor  Processor
 	postProcessor Processor
 
@@ -154,6 +155,20 @@ func (s *Subtask) SetPriority(priority int) *Subtask {
 func (s *Subtask) SetTimeout(timeout time.Duration) *Subtask {
 	s.timeout = timeout
 	return s
+}
+
+// SetUncancellable marks whether entering execution or completion of this subtask blocks cancelling the whole DAG task.
+func (s *Subtask) SetUncancellable(uncancellable bool) *Subtask {
+	s.uncancellable = uncancellable
+	return s
+}
+
+// IsUncancellable reports whether this subtask blocks cancelling the task once started or completed.
+func (s *Subtask) IsUncancellable() bool {
+	if s.uncancellable {
+		return true
+	}
+	return isSubtaskUncancellable(&s.subtask)
 }
 
 // SetPreProcessor sets the pre-processor.
@@ -254,7 +269,9 @@ func (s *Subtask) IsFinished() bool {
 }
 
 func isFinished(state string) bool {
-	return state == string(types.TaskFailed) || state == string(types.TaskSucceeded)
+	return state == string(types.TaskFailed) ||
+		state == string(types.TaskSucceeded) ||
+		state == string(types.TaskCancelled)
 }
 
 func isRollbackFinished(state string) bool {
@@ -430,6 +447,16 @@ func (t *Task) AddSubtask(subtask *Subtask) error {
 		}
 		settings.Protocol = string(subtask.provider.Protocol())
 		settings.ProtocolConfig = extractProviderConfig(subtask.provider)
+		if subtask.uncancellable {
+			settings.Uncancellable = true
+		}
+		subtask.subtask.Settings = tools.ToJson(settings)
+	} else if subtask.uncancellable {
+		settings := SubtaskSettings{}
+		if subtask.subtask.Settings != "" {
+			_ = tools.Unmarshal([]byte(subtask.subtask.Settings), &settings)
+		}
+		settings.Uncancellable = true
 		subtask.subtask.Settings = tools.ToJson(settings)
 	}
 	// Auto-register pre/post processors (needed when cluster receiver restores from DB)
@@ -498,12 +525,14 @@ func (t *Task) AddBranch(node *Subtask, branch *Branch) error {
 	}
 	// Create branch subtask (will be persisted as a regular subtask row)
 	branchSubtask := NewSubtask(name, branch.ConditionProvider)
+	branchSubtask.SetUncancellable(branch.Uncancellable)
 	branchSubtask.subtask.ID = fmt.Sprintf("branch_%s_%d", node.GetID(), len(t.dag.branches[node.GetID()]))
 	branchSubtask.subtask.Settings = tools.ToJson(SubtaskSettings{
 		BranchConfig: &BranchConfig{
 			EndNodes:          endNodeNames,
 			ConditionProvider: providerName,
 		},
+		Uncancellable: branch.Uncancellable,
 	})
 
 	// Add to subtask map so it participates in serialization and DAG compilation
@@ -670,7 +699,9 @@ func (t *Task) SkipSubtask(subtaskID string) error {
 
 // IsFinished checks whether the task is finished
 func (t *Task) IsFinished() bool {
-	if t.task.State == string(types.TaskFailed) || t.task.State == string(types.TaskSucceeded) {
+	if t.task.State == string(types.TaskFailed) ||
+		t.task.State == string(types.TaskSucceeded) ||
+		t.task.State == string(types.TaskCancelled) {
 		return true
 	}
 	if t.compiled != nil {

@@ -42,6 +42,11 @@ func (s *taskXServiceServer) SyncAliveNodes(_ context.Context, req *proto.SyncAl
 	return &proto.SyncAliveNodesResponse{}, nil
 }
 
+func (s *taskXServiceServer) CancelSubtasks(_ context.Context, req *proto.CancelSubtasksRequest) (*proto.CancelSubtasksResponse, error) {
+	count := s.receiver.cancelSubtasks(req.SubtaskIds)
+	return &proto.CancelSubtasksResponse{CancelledCount: int32(count)}, nil
+}
+
 func subtaskBagToProto(bag *SubtaskBag) *proto.SubtaskPayload {
 	if bag == nil || bag.subtask == nil || bag.task == nil {
 		return nil

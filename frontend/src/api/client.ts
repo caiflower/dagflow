@@ -106,6 +106,8 @@ export const executionApi = {
     api.get('/executions', { params: { page, page_size: pageSize, ...(flowId ? { flow_id: flowId } : {}) } }).then(r => unwrap<PageResult<Execution>>(r)),
   retry: (id: string) =>
     api.post(`/executions/${id}/retry`).then(r => unwrap<{ success: boolean; message: string; reset_subtasks_count: number }>(r)),
+  cancel: (id: string) =>
+    api.post(`/executions/${id}/cancel`).then(r => unwrap<{ success: boolean; message: string; cancelled_subtasks_count: number }>(r)),
 };
 
 // Node Registry types

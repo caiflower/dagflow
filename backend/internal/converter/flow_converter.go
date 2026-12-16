@@ -122,6 +122,7 @@ func FlowToTaskWithNodes(name string, nodes []FlowNode, edges []FlowEdge, provid
 
 		st := taskx.NewSubtask(n.ID, provider)
 		applySubtaskRetryConfig(st, n.Config)
+		applySubtaskCancelPolicy(st, n.Config)
 		if input, ok := nodeInputs[n.Name]; ok && input != "" {
 			st.SetInput(input)
 		}
@@ -200,6 +201,9 @@ func FlowToTaskWithNodes(name string, nodes []FlowNode, edges []FlowEdge, provid
 			}
 			branch := taskx.NewBranch(bi.provider, resolvedEndNodes)
 			branch.Name = bi.node.ID
+			if v, ok := parseBoolConfig(bi.node.Config, "uncancellable"); ok && v {
+				branch.Uncancellable = true
+			}
 			if err := task.AddBranch(predSt, branch); err != nil {
 				return nil, fmt.Errorf("add branch %s: %w", bi.node.Name, err)
 			}
@@ -286,6 +290,32 @@ func applySubtaskRetryConfig(st *taskx.Subtask, cfg map[string]any) {
 	} else if config.Prop.Retry.DefaultRetryInterval > 0 {
 		st.SetRetryInterval(config.Prop.Retry.DefaultRetryInterval)
 	}
+}
+
+func applySubtaskCancelPolicy(st *taskx.Subtask, cfg map[string]any) {
+	if v, ok := parseBoolConfig(cfg, "uncancellable"); ok && v {
+		st.SetUncancellable(true)
+	}
+}
+
+func parseBoolConfig(cfg map[string]any, key string) (bool, bool) {
+	if cfg == nil {
+		return false, false
+	}
+	raw, exists := cfg[key]
+	if !exists || raw == nil {
+		return false, false
+	}
+	switch v := raw.(type) {
+	case bool:
+		return v, true
+	case string:
+		b, err := strconv.ParseBool(strings.TrimSpace(v))
+		if err == nil {
+			return b, true
+		}
+	}
+	return false, false
 }
 
 func parseNonNegativeInt(cfg map[string]any, key string) (int64, bool) {

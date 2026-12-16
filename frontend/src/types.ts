@@ -58,7 +58,7 @@ export interface Execution {
   id: string;
   flow_id: string;
   flow_name: string;
-  state: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'archived';
+  state: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'archived';
   start_time: string;
   end_time: string;
   nodes: NodeStatus[];

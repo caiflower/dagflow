@@ -380,7 +380,7 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 		TaskID:    record.TaskID,
 	}
 
-	if exec.State == "succeeded" || exec.State == "failed" {
+	if exec.State == "succeeded" || exec.State == "failed" || exec.State == "cancelled" {
 		if !taskModel.LastRunTime.IsZero() {
 			exec.EndTime = taskModel.LastRunTime
 		}
@@ -388,8 +388,8 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 
 	exec.Nodes = buildNodeStatusesFromSorted(sortedNodes, subtasks, taskModel)
 
-	// Only cache succeeded terminal executions; failed executions may be reset via Retry.
-	if exec.State == "succeeded" {
+	// Cache immutable terminal executions; failed executions may be reset via Retry.
+	if exec.State == "succeeded" || exec.State == "cancelled" {
 		defaultExecCache.setTerminalExecution(exec)
 	}
 	return exec, nil
@@ -428,7 +428,7 @@ func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize in
 		var endTime basic.Time
 		if t != nil {
 			state = mapTaskxState(t.State)
-			if state == "succeeded" || state == "failed" {
+			if state == "succeeded" || state == "failed" || state == "cancelled" {
 				if !t.LastRunTime.IsZero() {
 					endTime = t.LastRunTime
 				}
@@ -538,7 +538,7 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 
 			// 时间信息
 			if !st.LastRunTime.IsZero() {
-				if ns.State == "succeeded" || ns.State == "failed" {
+				if ns.State == "succeeded" || ns.State == "failed" || ns.State == "cancelled" {
 					endTime := st.LastRunTime
 					startTime := inferSubtaskStartTime(st, subtaskByID, taskModel)
 					ns.EndTime = endTime.String()
@@ -626,6 +626,8 @@ func mapTaskxState(state string) string {
 		return "failed"
 	case string(t.TaskSkipped):
 		return "skipped"
+	case string(t.TaskCancelled):
+		return "cancelled"
 	default:
 		return state
 	}
@@ -651,6 +653,36 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 
 	logger.Infof("execution %s retry initiated, taskID=%s, reset %d subtasks", execID, record.TaskID, count)
 	return count, nil
+}
+
+// Cancel cancels an active execution without triggering rollback.
+func (s *ExecutionService) Cancel(ctx context.Context, execID string) (*taskx.CancelResult, error) {
+	record, err := s.ExecutionRecordDAO.GetByID(ctx, execID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
+		}
+		return nil, e.NewApiError(e.Internal, fmt.Sprintf("failed to load execution %s", execID), err)
+	}
+	if record == nil || record.TaskID == "" {
+		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found or has no task ID", execID), nil)
+	}
+
+	res, err := taskx.CancelTask(ctx, record.TaskID)
+	if err != nil {
+		switch {
+		case errors.Is(err, taskx.ErrTaskNotFound):
+			return nil, e.NewApiError(e.NotFound, err.Error(), err)
+		case errors.Is(err, taskx.ErrTaskAlreadyFinished), errors.Is(err, taskx.ErrTaskNotCancellable):
+			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
+		default:
+			return nil, e.NewApiError(e.Internal, err.Error(), err)
+		}
+	}
+	defaultExecCache.invalidateTerminalExecution(execID)
+
+	logger.Infof("execution %s cancelled, taskID=%s, cancelled %d subtasks", execID, record.TaskID, res.CancelledSubtasksCount)
+	return res, nil
 }
 
 // ReportProgress renews an async subtask's lease and records its progress.

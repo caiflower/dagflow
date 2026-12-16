@@ -500,6 +500,13 @@ func (t *taskDispatcher) ReportProgress(ctx context.Context, req ProgressReport)
 			if req.TaskID != "" && sub.TaskID != req.TaskID {
 				return nil, ErrSubtaskNotFound
 			}
+			if sub.State == string(types.TaskCancelled) {
+				if sub.CallbackToken != "" && sub.CallbackToken != req.CallbackToken {
+					store.recordNegativeCache(req.SubtaskID, req.CallbackToken)
+					return nil, ErrInvalidCallbackToken
+				}
+				return &ProgressResult{Cancelled: true}, nil
+			}
 			isActive := sub.State == string(types.TaskWaiting) || sub.State == string(types.TaskRunning)
 			if !isActive || sub.CallbackToken != req.CallbackToken {
 				store.recordNegativeCache(req.SubtaskID, req.CallbackToken)
@@ -536,6 +543,12 @@ func (t *taskDispatcher) ReportProgress(ctx context.Context, req ProgressReport)
 	}
 	if req.TaskID != "" && sub.TaskID != req.TaskID {
 		return nil, ErrSubtaskNotFound
+	}
+	if sub.State == string(types.TaskCancelled) {
+		if sub.CallbackToken != "" && sub.CallbackToken != req.CallbackToken {
+			return nil, ErrInvalidCallbackToken
+		}
+		return &ProgressResult{Cancelled: true}, nil
 	}
 	isActive := sub.State == string(types.TaskWaiting) || sub.State == string(types.TaskRunning)
 	if !isActive || sub.CallbackToken != req.CallbackToken {
@@ -577,6 +590,14 @@ func (t *taskDispatcher) ReportResult(ctx context.Context, req AsyncResultReport
 		return ErrSubtaskNotFound
 	}
 
+	// Ignore late async results for cancelled subtasks without overwriting cancelled state.
+	if sub.State == string(types.TaskCancelled) {
+		if sub.CallbackToken != "" && sub.CallbackToken != req.CallbackToken {
+			return ErrInvalidCallbackToken
+		}
+		getAsyncLeaseStore().Delete(ctx, sub.TaskID, sub.ID)
+		return nil
+	}
 	// Idempotent ack if already converged to the same terminal state.
 	if isFinished(sub.State) && sub.State == req.State && sub.CallbackToken == "" {
 		return nil

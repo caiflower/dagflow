@@ -23,6 +23,7 @@ const (
 	TaskXService_DeliverSubtaskRollback_FullMethodName = "/taskx.TaskXService/DeliverSubtaskRollback"
 	TaskXService_HandleTaskImmediately_FullMethodName  = "/taskx.TaskXService/HandleTaskImmediately"
 	TaskXService_SyncAliveNodes_FullMethodName         = "/taskx.TaskXService/SyncAliveNodes"
+	TaskXService_CancelSubtasks_FullMethodName         = "/taskx.TaskXService/CancelSubtasks"
 )
 
 // TaskXServiceClient is the client API for TaskXService service.
@@ -33,6 +34,7 @@ type TaskXServiceClient interface {
 	DeliverSubtaskRollback(ctx context.Context, in *DeliverRequest, opts ...grpc.CallOption) (*DeliverResponse, error)
 	HandleTaskImmediately(ctx context.Context, in *HandleTaskImmediatelyRequest, opts ...grpc.CallOption) (*HandleTaskImmediatelyResponse, error)
 	SyncAliveNodes(ctx context.Context, in *SyncAliveNodesRequest, opts ...grpc.CallOption) (*SyncAliveNodesResponse, error)
+	CancelSubtasks(ctx context.Context, in *CancelSubtasksRequest, opts ...grpc.CallOption) (*CancelSubtasksResponse, error)
 }
 
 type taskXServiceClient struct {
@@ -83,6 +85,16 @@ func (c *taskXServiceClient) SyncAliveNodes(ctx context.Context, in *SyncAliveNo
 	return out, nil
 }
 
+func (c *taskXServiceClient) CancelSubtasks(ctx context.Context, in *CancelSubtasksRequest, opts ...grpc.CallOption) (*CancelSubtasksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelSubtasksResponse)
+	err := c.cc.Invoke(ctx, TaskXService_CancelSubtasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TaskXServiceServer is the server API for TaskXService service.
 // All implementations must embed UnimplementedTaskXServiceServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type TaskXServiceServer interface {
 	DeliverSubtaskRollback(context.Context, *DeliverRequest) (*DeliverResponse, error)
 	HandleTaskImmediately(context.Context, *HandleTaskImmediatelyRequest) (*HandleTaskImmediatelyResponse, error)
 	SyncAliveNodes(context.Context, *SyncAliveNodesRequest) (*SyncAliveNodesResponse, error)
+	CancelSubtasks(context.Context, *CancelSubtasksRequest) (*CancelSubtasksResponse, error)
 	mustEmbedUnimplementedTaskXServiceServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedTaskXServiceServer) HandleTaskImmediately(context.Context, *H
 }
 func (UnimplementedTaskXServiceServer) SyncAliveNodes(context.Context, *SyncAliveNodesRequest) (*SyncAliveNodesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SyncAliveNodes not implemented")
+}
+func (UnimplementedTaskXServiceServer) CancelSubtasks(context.Context, *CancelSubtasksRequest) (*CancelSubtasksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelSubtasks not implemented")
 }
 func (UnimplementedTaskXServiceServer) mustEmbedUnimplementedTaskXServiceServer() {}
 func (UnimplementedTaskXServiceServer) testEmbeddedByValue()                      {}
@@ -206,6 +222,24 @@ func _TaskXService_SyncAliveNodes_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TaskXService_CancelSubtasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelSubtasksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TaskXServiceServer).CancelSubtasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TaskXService_CancelSubtasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TaskXServiceServer).CancelSubtasks(ctx, req.(*CancelSubtasksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TaskXService_ServiceDesc is the grpc.ServiceDesc for TaskXService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +262,10 @@ var TaskXService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SyncAliveNodes",
 			Handler:    _TaskXService_SyncAliveNodes_Handler,
+		},
+		{
+			MethodName: "CancelSubtasks",
+			Handler:    _TaskXService_CancelSubtasks_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

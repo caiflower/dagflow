@@ -272,7 +272,7 @@ func waitForExecutionTerminal(t *testing.T, execID string, timeout time.Duration
 	for time.Now().Before(deadline) {
 		exec, err := env.execSvc.GetStatus(context.Background(), execID)
 		require.NoError(t, err)
-		if exec.State == "succeeded" || exec.State == "failed" {
+		if exec.State == "succeeded" || exec.State == "failed" || exec.State == "cancelled" {
 			return exec
 		}
 		time.Sleep(100 * time.Millisecond)

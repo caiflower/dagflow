@@ -164,6 +164,14 @@ func (d *cachedSubtaskDAO) SetOutputAndState(ctx context.Context, id string, out
 	if isExternalTx(ctx) {
 		return nil
 	}
+	if state == "succeeded" || state == "failed" {
+		syncOp(ctx, d.coord, func(opCtx context.Context) error {
+			key := redisd.SubtaskKey(d.keyCfg.Prefix, id)
+			_, err := d.scripts.SetOutputAndStateNotCancelled(opCtx, key, output, state, redisd.NowTime())
+			return err
+		})
+		return nil
+	}
 	d.syncFieldsIfExists(ctx, id, "output", output, "state", state, "lastRunTime", redisd.NowTime())
 	return nil
 }
@@ -197,19 +205,24 @@ func (d *cachedSubtaskDAO) SetRetry(ctx context.Context, id string, retry int8) 
 	if isExternalTx(ctx) {
 		return nil
 	}
-	d.syncFieldsIfExists(ctx, id, "retry", retry, "state", "pending", "callbackToken", "", "lastRunTime", redisd.NowTime())
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
+		key := redisd.SubtaskKey(d.keyCfg.Prefix, id)
+		_, err := d.scripts.SetRetryNotCancelled(opCtx, key, retry, redisd.NowTime())
+		return err
+	})
 	return nil
 }
 
-func (d *cachedSubtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
-	if err := d.sql.SetCallbackToken(ctx, id, callbackToken); err != nil {
-		return err
+func (d *cachedSubtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) (int64, error) {
+	rows, err := d.sql.SetCallbackToken(ctx, id, callbackToken)
+	if err != nil || rows == 0 {
+		return rows, err
 	}
 	if isExternalTx(ctx) {
-		return nil
+		return rows, nil
 	}
 	d.syncFieldsIfExists(ctx, id, "state", "running", "callbackToken", callbackToken, "lastRunTime", redisd.NowTime())
-	return nil
+	return rows, nil
 }
 
 func (d *cachedSubtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
@@ -258,6 +271,54 @@ func (d *cachedSubtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken,
 		"state", "pending",
 		"retry", newRetry,
 		"callbackToken", "",
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASCancelPending(ctx context.Context, id, output string) (int64, error) {
+	rows, err := d.sql.CASCancelPending(ctx, id, output)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"output", output,
+		"state", "cancelled",
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASCancelActive(ctx context.Context, id, output string) (int64, error) {
+	rows, err := d.sql.CASCancelActive(ctx, id, output)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"output", output,
+		"state", "cancelled",
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASRevertCancelledToPending(ctx context.Context, id, output string) (int64, error) {
+	rows, err := d.sql.CASRevertCancelledToPending(ctx, id, output)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"output", output,
+		"state", "pending",
 		"lastRunTime", redisd.NowTime(),
 	)
 	return rows, nil

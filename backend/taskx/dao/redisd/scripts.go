@@ -36,9 +36,16 @@ const (
 	opTaskPersistBundle    = "task_persist_bundle"
 	opTaskDeleteBundle       = "task_delete_bundle"
 	opUnlockIfOwner          = "unlock_if_owner"
-	opCASSetWaiting          = "cas_set_waiting"
-	opCASCompleteAsync       = "cas_complete_async"
-	opCASRetryAsync          = "cas_retry_async"
+	opCASSetWaiting             = "cas_set_waiting"
+	opCASCompleteAsync          = "cas_complete_async"
+	opCASRetryAsync             = "cas_retry_async"
+	opCASCancelPending          = "cas_cancel_pending"
+	opCASCancelActive           = "cas_cancel_active"
+	opCASRevertCancelledPending = "cas_revert_cancelled_pending"
+	opCASSetCallbackToken       = "cas_set_callback_token"
+	opCASCancelTask             = "cas_cancel_task"
+	opSetOutputStateNotCancel   = "set_output_state_not_cancelled"
+	opSetRetryNotCancel         = "set_retry_not_cancelled"
 )
 
 const (
@@ -52,7 +59,7 @@ return #cmds
 `
 
 	scriptCASWorkerAndState = `
-if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] then
+if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] and redis.call('HGET', KEYS[1], 'state') ~= 'cancelled' then
 	redis.call('HSET', KEYS[1], 'worker', ARGV[2], 'state', ARGV[3])
 	return 1
 end
@@ -60,7 +67,7 @@ return 0
 `
 
 	scriptCASWorkerStateAndInput = `
-if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] then
+if redis.call('HGET', KEYS[1], 'worker') == ARGV[1] and redis.call('HGET', KEYS[1], 'state') ~= 'cancelled' then
 	redis.call('HSET', KEYS[1], 'worker', ARGV[2], 'state', ARGV[3], 'input', ARGV[4])
 	return 1
 end
@@ -90,10 +97,23 @@ return 0
 if ARGV[2] == '1' and redis.call('EXISTS', KEYS[1]) == 0 then
 	return {0, '', ''}
 end
+if redis.call('HGET', KEYS[1], 'state') == 'cancelled' then
+	return {0, '', ''}
+end
 redis.call('HSET', KEYS[1], 'state', ARGV[1])
 local shardID = redis.call('HGET', KEYS[1], 'shardID') or '0'
 local execTime = redis.call('HGET', KEYS[1], 'executeTime') or ''
 return {1, shardID, execTime}
+`
+
+	scriptCASCancelTask = `
+local st = redis.call('HGET', KEYS[1], 'state')
+if st == 'pending' or st == 'running' then
+	redis.call('HSET', KEYS[1], 'state', 'cancelled', 'lastRunTime', ARGV[1])
+	local shardID = redis.call('HGET', KEYS[1], 'shardID') or '0'
+	return {1, shardID}
+end
+return {0, ''}
 `
 
 	scriptHGetAllBatch = `
@@ -319,6 +339,62 @@ if (st == 'waiting' or st == 'running') and tok == ARGV[1] then
 end
 return 0
 `
+
+	scriptCASCancelPending = `
+if redis.call('HGET', KEYS[1], 'state') == 'pending' then
+	redis.call('HSET', KEYS[1], 'output', ARGV[1], 'state', 'cancelled', 'lastRunTime', ARGV[2])
+	return 1
+end
+return 0
+`
+
+	scriptCASCancelActive = `
+local st = redis.call('HGET', KEYS[1], 'state')
+if st == 'pending' or st == 'running' or st == 'waiting' then
+	redis.call('HSET', KEYS[1], 'output', ARGV[1], 'state', 'cancelled', 'lastRunTime', ARGV[2])
+	return 1
+end
+return 0
+`
+
+	scriptCASRevertCancelledPending = `
+if redis.call('HGET', KEYS[1], 'state') == 'cancelled' then
+	redis.call('HSET', KEYS[1], 'output', ARGV[1], 'state', 'pending', 'lastRunTime', ARGV[2])
+	return 1
+end
+return 0
+`
+
+	scriptCASSetCallbackToken = `
+local st = redis.call('HGET', KEYS[1], 'state')
+if st == 'pending' or st == 'running' then
+	redis.call('HSET', KEYS[1], 'state', 'running', 'callbackToken', ARGV[1], 'lastRunTime', ARGV[2])
+	return 1
+end
+return 0
+`
+
+	scriptSetOutputStateNotCancel = `
+if redis.call('EXISTS', KEYS[1]) == 0 then
+	return 0
+end
+if redis.call('HGET', KEYS[1], 'state') == 'cancelled' then
+	return 0
+end
+redis.call('HSET', KEYS[1], 'output', ARGV[1], 'state', ARGV[2], 'lastRunTime', ARGV[3])
+return 1
+`
+
+	scriptSetRetryNotCancel = `
+if redis.call('EXISTS', KEYS[1]) == 0 then
+	return 0
+end
+if redis.call('HGET', KEYS[1], 'state') == 'cancelled' then
+	return 0
+end
+redis.call('HSET', KEYS[1], 'retry', ARGV[1], 'state', 'pending', 'callbackToken', '', 'lastRunTime', ARGV[2])
+return 1
+`
 )
 
 // RedisCmd represents a single Redis command queued for atomic Lua batch execution.
@@ -375,9 +451,16 @@ func GetScriptExecutor(client v2.RedisClient) *ScriptExecutor {
 			opTaskPersistBundle:      scriptTaskPersistBundle,
 			opTaskDeleteBundle:       scriptTaskDeleteBundle,
 			opUnlockIfOwner:          scriptUnlockIfOwner,
-			opCASSetWaiting:          scriptCASSetWaiting,
-			opCASCompleteAsync:       scriptCASCompleteAsync,
-			opCASRetryAsync:          scriptCASRetryAsync,
+			opCASSetWaiting:             scriptCASSetWaiting,
+			opCASCompleteAsync:          scriptCASCompleteAsync,
+			opCASRetryAsync:             scriptCASRetryAsync,
+			opCASCancelPending:          scriptCASCancelPending,
+			opCASCancelActive:           scriptCASCancelActive,
+			opCASRevertCancelledPending: scriptCASRevertCancelledPending,
+			opCASSetCallbackToken:       scriptCASSetCallbackToken,
+			opCASCancelTask:             scriptCASCancelTask,
+			opSetOutputStateNotCancel:   scriptSetOutputStateNotCancel,
+			opSetRetryNotCancel:         scriptSetRetryNotCancel,
 		}
 		for op, src := range allScripts {
 			_ = sm.Register(op, src)
@@ -536,6 +619,43 @@ func (e *ScriptExecutor) CASCompleteAsync(ctx context.Context, key, callbackToke
 
 func (e *ScriptExecutor) CASRetryAsync(ctx context.Context, key, callbackToken, output string, newRetry int8, lastRunTime string) (int64, error) {
 	return e.manager.EvalShaInt(ctx, opCASRetryAsync, []string{key}, callbackToken, output, newRetry, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASCancelPending(ctx context.Context, key, output, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASCancelPending, []string{key}, output, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASCancelActive(ctx context.Context, key, output, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASCancelActive, []string{key}, output, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASRevertCancelledToPending(ctx context.Context, key, output, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASRevertCancelledPending, []string{key}, output, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASSetCallbackToken(ctx context.Context, key, callbackToken, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASSetCallbackToken, []string{key}, callbackToken, lastRunTime)
+}
+
+func (e *ScriptExecutor) SetOutputAndStateNotCancelled(ctx context.Context, key, output, state, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opSetOutputStateNotCancel, []string{key}, output, state, lastRunTime)
+}
+
+func (e *ScriptExecutor) SetRetryNotCancelled(ctx context.Context, key string, retry int8, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opSetRetryNotCancel, []string{key}, retry, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASCancelTask(ctx context.Context, key, lastRunTime string) (bool, int32, error) {
+	res, err := e.manager.EvalSha(ctx, opCASCancelTask, []string{key}, lastRunTime)
+	if err != nil {
+		return false, 0, err
+	}
+	if len(res) < 2 {
+		return false, 0, nil
+	}
+	updated := parseInt32(toString(res[0])) == 1
+	shardID := parseInt32(toString(res[1]))
+	return updated, shardID, nil
 }
 
 // TaskSetStateSingle updates the task state hash field and returns (updated, shardID, executeTime).

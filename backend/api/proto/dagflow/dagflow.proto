@@ -153,6 +153,7 @@ service ExecutionService {
   rpc Get(GetExecutionRequest) returns (ExecutionResponse);
   rpc List(ListExecutionRequest) returns (ListExecutionResponse);
   rpc Retry(RetryExecutionRequest) returns (RetryExecutionResponse);
+  rpc Cancel(CancelExecutionRequest) returns (CancelExecutionResponse);
   rpc ReportProgress(ReportProgressRequest) returns (ReportProgressResponse);
   rpc ReportProgressBatch(ReportProgressBatchRequest) returns (ReportProgressBatchResponse);
   rpc ReportResult(ReportResultRequest) returns (ReportResultResponse);
@@ -226,6 +227,17 @@ message RetryExecutionResponse {
   bool success = 1;
   string message = 2;
   int32 reset_subtasks_count = 3;
+}
+
+message CancelExecutionRequest {
+  // @gotags: path:"id"
+  string id = 1;
+}
+
+message CancelExecutionResponse {
+  bool success = 1;
+  string message = 2;
+  int32 cancelled_subtasks_count = 3;
 }
 
 message ReportProgressRequest {

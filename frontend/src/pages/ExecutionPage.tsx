@@ -103,7 +103,7 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
                 className="h-full rounded-full transition-all duration-300"
                 style={{
                   width: `${progress}%`,
-                  background: node.state === 'failed' ? 'var(--danger)' : node.state === 'succeeded' ? 'var(--success)' : 'var(--purple)',
+                  background: node.state === 'failed' ? 'var(--danger)' : node.state === 'succeeded' ? 'var(--success)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--purple)',
                 }}
               />
             )}
@@ -149,8 +149,8 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
           )}
           {node.output && (
             <div>
-              <div className="text-xs font-medium mb-1" style={{ color: node.state === 'failed' ? 'var(--color-danger)' : 'var(--text-muted)' }}>
-                {node.state === 'failed' ? 'Error' : 'Output'}
+              <div className="text-xs font-medium mb-1" style={{ color: node.state === 'failed' ? 'var(--color-danger)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--text-muted)' }}>
+                {node.state === 'failed' ? 'Error' : node.state === 'cancelled' ? 'Cancelled' : 'Output'}
               </div>
               <pre className="text-xs p-2 rounded-[var(--radius-sm)] overflow-x-auto max-h-48 whitespace-pre-wrap" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                 {formatJson(node.output)}
@@ -208,6 +208,34 @@ export default function ExecutionPage() {
   const [searchId, setSearchId] = useState('');
   const [searchError, setSearchError] = useState('');
   const [retryingExecId, setRetryingExecId] = useState<string | null>(null);
+  const [cancellingExecId, setCancellingExecId] = useState<string | null>(null);
+
+  const handleCancel = async (execId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCancellingExecId(execId);
+    try {
+      const result = await executionApi.cancel(execId);
+      if (result.success) {
+        toast.success(`任务已取消（已取消 ${result.cancelled_subtasks_count} 个子任务）`);
+        stopPolling(execId);
+        await loadExecutions(page, pageSize, filterFlowId || undefined);
+        if (expandedExecId === execId || currentExec?.id === execId) {
+          const exec = await executionApi.get(execId);
+          if (expandedExecId === execId) {
+            setExpandedExec(exec);
+          }
+          setExecDetail(exec);
+        }
+      } else {
+        toast.error(result.message || '取消失败');
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : '取消失败';
+      toast.error(msg);
+    } finally {
+      setCancellingExecId(null);
+    }
+  };
 
   const handleRetry = async (execId: string, e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent expanding the execution detail
@@ -520,6 +548,18 @@ export default function ExecutionPage() {
                 )}
               </div>
               <div className="flex items-center gap-2">
+                {isExecutionActive(exec) && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={(e) => handleCancel(exec.id, e)}
+                    loading={cancellingExecId === exec.id}
+                    disabled={cancellingExecId === exec.id}
+                  >
+                    <X size={12} />
+                    取消
+                  </Button>
+                )}
                 {exec.state === 'failed' && (
                   <Button
                     size="sm"

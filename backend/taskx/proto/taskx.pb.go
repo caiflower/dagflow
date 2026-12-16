@@ -449,6 +449,102 @@ func (*SyncAliveNodesResponse) Descriptor() ([]byte, []int) {
 	return file_taskx_proto_rawDescGZIP(), []int{6}
 }
 
+type CancelSubtasksRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SubtaskIds    []string               `protobuf:"bytes,1,rep,name=subtask_ids,json=subtaskIds,proto3" json:"subtask_ids,omitempty"`
+	TraceId       string                 `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelSubtasksRequest) Reset() {
+	*x = CancelSubtasksRequest{}
+	mi := &file_taskx_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelSubtasksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelSubtasksRequest) ProtoMessage() {}
+
+func (x *CancelSubtasksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_taskx_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelSubtasksRequest.ProtoReflect.Descriptor instead.
+func (*CancelSubtasksRequest) Descriptor() ([]byte, []int) {
+	return file_taskx_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *CancelSubtasksRequest) GetSubtaskIds() []string {
+	if x != nil {
+		return x.SubtaskIds
+	}
+	return nil
+}
+
+func (x *CancelSubtasksRequest) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+type CancelSubtasksResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CancelledCount int32                  `protobuf:"varint,1,opt,name=cancelled_count,json=cancelledCount,proto3" json:"cancelled_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CancelSubtasksResponse) Reset() {
+	*x = CancelSubtasksResponse{}
+	mi := &file_taskx_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelSubtasksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelSubtasksResponse) ProtoMessage() {}
+
+func (x *CancelSubtasksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_taskx_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelSubtasksResponse.ProtoReflect.Descriptor instead.
+func (*CancelSubtasksResponse) Descriptor() ([]byte, []int) {
+	return file_taskx_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CancelSubtasksResponse) GetCancelledCount() int32 {
+	if x != nil {
+		return x.CancelledCount
+	}
+	return 0
+}
+
 var File_taskx_proto protoreflect.FileDescriptor
 
 const file_taskx_proto_rawDesc = "" +
@@ -486,12 +582,19 @@ const file_taskx_proto_rawDesc = "" +
 	"aliveNodes\x12\x1f\n" +
 	"\vleader_name\x18\x02 \x01(\tR\n" +
 	"leaderName\"\x18\n" +
-	"\x16SyncAliveNodesResponse2\xcb\x02\n" +
+	"\x16SyncAliveNodesResponse\"S\n" +
+	"\x15CancelSubtasksRequest\x12\x1f\n" +
+	"\vsubtask_ids\x18\x01 \x03(\tR\n" +
+	"subtaskIds\x12\x19\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\"A\n" +
+	"\x16CancelSubtasksResponse\x12'\n" +
+	"\x0fcancelled_count\x18\x01 \x01(\x05R\x0ecancelledCount2\x9a\x03\n" +
 	"\fTaskXService\x12?\n" +
 	"\x0eDeliverSubtask\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12G\n" +
 	"\x16DeliverSubtaskRollback\x12\x15.taskx.DeliverRequest\x1a\x16.taskx.DeliverResponse\x12b\n" +
 	"\x15HandleTaskImmediately\x12#.taskx.HandleTaskImmediatelyRequest\x1a$.taskx.HandleTaskImmediatelyResponse\x12M\n" +
-	"\x0eSyncAliveNodes\x12\x1c.taskx.SyncAliveNodesRequest\x1a\x1d.taskx.SyncAliveNodesResponseB/Z-github.com/caiflower/common-tools/taskx/protob\x06proto3"
+	"\x0eSyncAliveNodes\x12\x1c.taskx.SyncAliveNodesRequest\x1a\x1d.taskx.SyncAliveNodesResponse\x12M\n" +
+	"\x0eCancelSubtasks\x12\x1c.taskx.CancelSubtasksRequest\x1a\x1d.taskx.CancelSubtasksResponseB/Z-github.com/caiflower/common-tools/taskx/protob\x06proto3"
 
 var (
 	file_taskx_proto_rawDescOnce sync.Once
@@ -505,7 +608,7 @@ func file_taskx_proto_rawDescGZIP() []byte {
 	return file_taskx_proto_rawDescData
 }
 
-var file_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_taskx_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_taskx_proto_goTypes = []any{
 	(*SubtaskPayload)(nil),                // 0: taskx.SubtaskPayload
 	(*DeliverRequest)(nil),                // 1: taskx.DeliverRequest
@@ -514,6 +617,8 @@ var file_taskx_proto_goTypes = []any{
 	(*HandleTaskImmediatelyResponse)(nil), // 4: taskx.HandleTaskImmediatelyResponse
 	(*SyncAliveNodesRequest)(nil),         // 5: taskx.SyncAliveNodesRequest
 	(*SyncAliveNodesResponse)(nil),        // 6: taskx.SyncAliveNodesResponse
+	(*CancelSubtasksRequest)(nil),         // 7: taskx.CancelSubtasksRequest
+	(*CancelSubtasksResponse)(nil),        // 8: taskx.CancelSubtasksResponse
 }
 var file_taskx_proto_depIdxs = []int32{
 	0, // 0: taskx.DeliverRequest.items:type_name -> taskx.SubtaskPayload
@@ -521,12 +626,14 @@ var file_taskx_proto_depIdxs = []int32{
 	1, // 2: taskx.TaskXService.DeliverSubtaskRollback:input_type -> taskx.DeliverRequest
 	3, // 3: taskx.TaskXService.HandleTaskImmediately:input_type -> taskx.HandleTaskImmediatelyRequest
 	5, // 4: taskx.TaskXService.SyncAliveNodes:input_type -> taskx.SyncAliveNodesRequest
-	2, // 5: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
-	2, // 6: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
-	4, // 7: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
-	6, // 8: taskx.TaskXService.SyncAliveNodes:output_type -> taskx.SyncAliveNodesResponse
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
+	7, // 5: taskx.TaskXService.CancelSubtasks:input_type -> taskx.CancelSubtasksRequest
+	2, // 6: taskx.TaskXService.DeliverSubtask:output_type -> taskx.DeliverResponse
+	2, // 7: taskx.TaskXService.DeliverSubtaskRollback:output_type -> taskx.DeliverResponse
+	4, // 8: taskx.TaskXService.HandleTaskImmediately:output_type -> taskx.HandleTaskImmediatelyResponse
+	6, // 9: taskx.TaskXService.SyncAliveNodes:output_type -> taskx.SyncAliveNodesResponse
+	8, // 10: taskx.TaskXService.CancelSubtasks:output_type -> taskx.CancelSubtasksResponse
+	6, // [6:11] is the sub-list for method output_type
+	1, // [1:6] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -543,7 +650,7 @@ func file_taskx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_taskx_proto_rawDesc), len(file_taskx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

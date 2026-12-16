@@ -43,6 +43,7 @@ const (
 	TaskSucceeded TaskState = "succeeded"
 	TaskFailed    TaskState = "failed"
 	TaskSkipped   TaskState = "skipped"
+	TaskCancelled TaskState = "cancelled"
 )
 
 type TaskRollbackState string

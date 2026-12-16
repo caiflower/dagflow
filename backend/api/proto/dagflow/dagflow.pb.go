@@ -1857,6 +1857,111 @@ func (x *RetryExecutionResponse) GetResetSubtasksCount() int32 {
 	return 0
 }
 
+type CancelExecutionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// @gotags: path:"id"
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelExecutionRequest) Reset() {
+	*x = CancelExecutionRequest{}
+	mi := &file_dagflow_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelExecutionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelExecutionRequest) ProtoMessage() {}
+
+func (x *CancelExecutionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelExecutionRequest.ProtoReflect.Descriptor instead.
+func (*CancelExecutionRequest) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *CancelExecutionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type CancelExecutionResponse struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Success                bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message                string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	CancelledSubtasksCount int32                  `protobuf:"varint,3,opt,name=cancelled_subtasks_count,json=cancelledSubtasksCount,proto3" json:"cancelled_subtasks_count,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CancelExecutionResponse) Reset() {
+	*x = CancelExecutionResponse{}
+	mi := &file_dagflow_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelExecutionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelExecutionResponse) ProtoMessage() {}
+
+func (x *CancelExecutionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelExecutionResponse.ProtoReflect.Descriptor instead.
+func (*CancelExecutionResponse) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *CancelExecutionResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *CancelExecutionResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *CancelExecutionResponse) GetCancelledSubtasksCount() int32 {
+	if x != nil {
+		return x.CancelledSubtasksCount
+	}
+	return 0
+}
+
 type ReportProgressRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
@@ -1871,7 +1976,7 @@ type ReportProgressRequest struct {
 
 func (x *ReportProgressRequest) Reset() {
 	*x = ReportProgressRequest{}
-	mi := &file_dagflow_proto_msgTypes[30]
+	mi := &file_dagflow_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1883,7 +1988,7 @@ func (x *ReportProgressRequest) String() string {
 func (*ReportProgressRequest) ProtoMessage() {}
 
 func (x *ReportProgressRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[30]
+	mi := &file_dagflow_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1896,7 +2001,7 @@ func (x *ReportProgressRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportProgressRequest.ProtoReflect.Descriptor instead.
 func (*ReportProgressRequest) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{30}
+	return file_dagflow_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ReportProgressRequest) GetTaskId() string {
@@ -1950,7 +2055,7 @@ type ReportProgressResponse struct {
 
 func (x *ReportProgressResponse) Reset() {
 	*x = ReportProgressResponse{}
-	mi := &file_dagflow_proto_msgTypes[31]
+	mi := &file_dagflow_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1962,7 +2067,7 @@ func (x *ReportProgressResponse) String() string {
 func (*ReportProgressResponse) ProtoMessage() {}
 
 func (x *ReportProgressResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[31]
+	mi := &file_dagflow_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1975,7 +2080,7 @@ func (x *ReportProgressResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportProgressResponse.ProtoReflect.Descriptor instead.
 func (*ReportProgressResponse) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{31}
+	return file_dagflow_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ReportProgressResponse) GetCancelled() bool {
@@ -1994,7 +2099,7 @@ type ReportProgressBatchRequest struct {
 
 func (x *ReportProgressBatchRequest) Reset() {
 	*x = ReportProgressBatchRequest{}
-	mi := &file_dagflow_proto_msgTypes[32]
+	mi := &file_dagflow_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2006,7 +2111,7 @@ func (x *ReportProgressBatchRequest) String() string {
 func (*ReportProgressBatchRequest) ProtoMessage() {}
 
 func (x *ReportProgressBatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[32]
+	mi := &file_dagflow_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2019,7 +2124,7 @@ func (x *ReportProgressBatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportProgressBatchRequest.ProtoReflect.Descriptor instead.
 func (*ReportProgressBatchRequest) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{32}
+	return file_dagflow_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ReportProgressBatchRequest) GetItems() []*ReportProgressRequest {
@@ -2041,7 +2146,7 @@ type ReportProgressBatchItemResult struct {
 
 func (x *ReportProgressBatchItemResult) Reset() {
 	*x = ReportProgressBatchItemResult{}
-	mi := &file_dagflow_proto_msgTypes[33]
+	mi := &file_dagflow_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2053,7 +2158,7 @@ func (x *ReportProgressBatchItemResult) String() string {
 func (*ReportProgressBatchItemResult) ProtoMessage() {}
 
 func (x *ReportProgressBatchItemResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[33]
+	mi := &file_dagflow_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2066,7 +2171,7 @@ func (x *ReportProgressBatchItemResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportProgressBatchItemResult.ProtoReflect.Descriptor instead.
 func (*ReportProgressBatchItemResult) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{33}
+	return file_dagflow_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ReportProgressBatchItemResult) GetSubtaskId() string {
@@ -2106,7 +2211,7 @@ type ReportProgressBatchResponse struct {
 
 func (x *ReportProgressBatchResponse) Reset() {
 	*x = ReportProgressBatchResponse{}
-	mi := &file_dagflow_proto_msgTypes[34]
+	mi := &file_dagflow_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2118,7 +2223,7 @@ func (x *ReportProgressBatchResponse) String() string {
 func (*ReportProgressBatchResponse) ProtoMessage() {}
 
 func (x *ReportProgressBatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[34]
+	mi := &file_dagflow_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2131,7 +2236,7 @@ func (x *ReportProgressBatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportProgressBatchResponse.ProtoReflect.Descriptor instead.
 func (*ReportProgressBatchResponse) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{34}
+	return file_dagflow_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ReportProgressBatchResponse) GetResults() []*ReportProgressBatchItemResult {
@@ -2155,7 +2260,7 @@ type ReportResultRequest struct {
 
 func (x *ReportResultRequest) Reset() {
 	*x = ReportResultRequest{}
-	mi := &file_dagflow_proto_msgTypes[35]
+	mi := &file_dagflow_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2167,7 +2272,7 @@ func (x *ReportResultRequest) String() string {
 func (*ReportResultRequest) ProtoMessage() {}
 
 func (x *ReportResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[35]
+	mi := &file_dagflow_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2180,7 +2285,7 @@ func (x *ReportResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportResultRequest.ProtoReflect.Descriptor instead.
 func (*ReportResultRequest) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{35}
+	return file_dagflow_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ReportResultRequest) GetTaskId() string {
@@ -2234,7 +2339,7 @@ type ReportResultResponse struct {
 
 func (x *ReportResultResponse) Reset() {
 	*x = ReportResultResponse{}
-	mi := &file_dagflow_proto_msgTypes[36]
+	mi := &file_dagflow_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2246,7 +2351,7 @@ func (x *ReportResultResponse) String() string {
 func (*ReportResultResponse) ProtoMessage() {}
 
 func (x *ReportResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dagflow_proto_msgTypes[36]
+	mi := &file_dagflow_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2259,7 +2364,7 @@ func (x *ReportResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportResultResponse.ProtoReflect.Descriptor instead.
 func (*ReportResultResponse) Descriptor() ([]byte, []int) {
-	return file_dagflow_proto_rawDescGZIP(), []int{36}
+	return file_dagflow_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ReportResultResponse) GetOk() bool {
@@ -2409,7 +2514,13 @@ const file_dagflow_proto_rawDesc = "" +
 	"\x16RetryExecutionResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x120\n" +
-	"\x14reset_subtasks_count\x18\x03 \x01(\x05R\x12resetSubtasksCount\"\xcf\x01\n" +
+	"\x14reset_subtasks_count\x18\x03 \x01(\x05R\x12resetSubtasksCount\"(\n" +
+	"\x16CancelExecutionRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x87\x01\n" +
+	"\x17CancelExecutionResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x128\n" +
+	"\x18cancelled_subtasks_count\x18\x03 \x01(\x05R\x16cancelledSubtasksCount\"\xcf\x01\n" +
 	"\x15ReportProgressRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1d\n" +
 	"\n" +
@@ -2449,12 +2560,13 @@ const file_dagflow_proto_rawDesc = "" +
 	"\bValidate\x12\x1c.dagflow.ValidateFlowRequest\x1a\x1d.dagflow.ValidateFlowResponse2\x95\x01\n" +
 	"\x0fProtocolService\x12C\n" +
 	"\x04List\x12\x1c.dagflow.ListProtocolRequest\x1a\x1d.dagflow.ListProtocolResponse\x12=\n" +
-	"\x03Get\x12\x1b.dagflow.GetProtocolRequest\x1a\x19.dagflow.ProtocolResponse2\xa2\x04\n" +
+	"\x03Get\x12\x1b.dagflow.GetProtocolRequest\x1a\x19.dagflow.ProtocolResponse2\xef\x04\n" +
 	"\x10ExecutionService\x12:\n" +
 	"\x03Run\x12\x17.dagflow.RunFlowRequest\x1a\x1a.dagflow.ExecutionResponse\x12?\n" +
 	"\x03Get\x12\x1c.dagflow.GetExecutionRequest\x1a\x1a.dagflow.ExecutionResponse\x12E\n" +
 	"\x04List\x12\x1d.dagflow.ListExecutionRequest\x1a\x1e.dagflow.ListExecutionResponse\x12H\n" +
-	"\x05Retry\x12\x1e.dagflow.RetryExecutionRequest\x1a\x1f.dagflow.RetryExecutionResponse\x12Q\n" +
+	"\x05Retry\x12\x1e.dagflow.RetryExecutionRequest\x1a\x1f.dagflow.RetryExecutionResponse\x12K\n" +
+	"\x06Cancel\x12\x1f.dagflow.CancelExecutionRequest\x1a .dagflow.CancelExecutionResponse\x12Q\n" +
 	"\x0eReportProgress\x12\x1e.dagflow.ReportProgressRequest\x1a\x1f.dagflow.ReportProgressResponse\x12`\n" +
 	"\x13ReportProgressBatch\x12#.dagflow.ReportProgressBatchRequest\x1a$.dagflow.ReportProgressBatchResponse\x12K\n" +
 	"\fReportResult\x12\x1c.dagflow.ReportResultRequest\x1a\x1d.dagflow.ReportResultResponseB0Z.github.com/caiflower/dagflow/api/proto/dagflowb\x06proto3"
@@ -2471,7 +2583,7 @@ func file_dagflow_proto_rawDescGZIP() []byte {
 	return file_dagflow_proto_rawDescData
 }
 
-var file_dagflow_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_dagflow_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_dagflow_proto_goTypes = []any{
 	(*FlowNode)(nil),                      // 0: dagflow.FlowNode
 	(*FlowEdge)(nil),                      // 1: dagflow.FlowEdge
@@ -2503,13 +2615,15 @@ var file_dagflow_proto_goTypes = []any{
 	(*ListExecutionResponse)(nil),         // 27: dagflow.ListExecutionResponse
 	(*RetryExecutionRequest)(nil),         // 28: dagflow.RetryExecutionRequest
 	(*RetryExecutionResponse)(nil),        // 29: dagflow.RetryExecutionResponse
-	(*ReportProgressRequest)(nil),         // 30: dagflow.ReportProgressRequest
-	(*ReportProgressResponse)(nil),        // 31: dagflow.ReportProgressResponse
-	(*ReportProgressBatchRequest)(nil),    // 32: dagflow.ReportProgressBatchRequest
-	(*ReportProgressBatchItemResult)(nil), // 33: dagflow.ReportProgressBatchItemResult
-	(*ReportProgressBatchResponse)(nil),   // 34: dagflow.ReportProgressBatchResponse
-	(*ReportResultRequest)(nil),           // 35: dagflow.ReportResultRequest
-	(*ReportResultResponse)(nil),          // 36: dagflow.ReportResultResponse
+	(*CancelExecutionRequest)(nil),        // 30: dagflow.CancelExecutionRequest
+	(*CancelExecutionResponse)(nil),       // 31: dagflow.CancelExecutionResponse
+	(*ReportProgressRequest)(nil),         // 32: dagflow.ReportProgressRequest
+	(*ReportProgressResponse)(nil),        // 33: dagflow.ReportProgressResponse
+	(*ReportProgressBatchRequest)(nil),    // 34: dagflow.ReportProgressBatchRequest
+	(*ReportProgressBatchItemResult)(nil), // 35: dagflow.ReportProgressBatchItemResult
+	(*ReportProgressBatchResponse)(nil),   // 36: dagflow.ReportProgressBatchResponse
+	(*ReportResultRequest)(nil),           // 37: dagflow.ReportResultRequest
+	(*ReportResultResponse)(nil),          // 38: dagflow.ReportResultResponse
 }
 var file_dagflow_proto_depIdxs = []int32{
 	0,  // 0: dagflow.CreateFlowRequest.nodes:type_name -> dagflow.FlowNode
@@ -2528,8 +2642,8 @@ var file_dagflow_proto_depIdxs = []int32{
 	22, // 13: dagflow.RunFlowRequest.node_inputs:type_name -> dagflow.NodeInput
 	21, // 14: dagflow.ExecutionResponse.execution:type_name -> dagflow.Execution
 	21, // 15: dagflow.ListExecutionResponse.items:type_name -> dagflow.Execution
-	30, // 16: dagflow.ReportProgressBatchRequest.items:type_name -> dagflow.ReportProgressRequest
-	33, // 17: dagflow.ReportProgressBatchResponse.results:type_name -> dagflow.ReportProgressBatchItemResult
+	32, // 16: dagflow.ReportProgressBatchRequest.items:type_name -> dagflow.ReportProgressRequest
+	35, // 17: dagflow.ReportProgressBatchResponse.results:type_name -> dagflow.ReportProgressBatchItemResult
 	3,  // 18: dagflow.FlowService.Create:input_type -> dagflow.CreateFlowRequest
 	4,  // 19: dagflow.FlowService.Get:input_type -> dagflow.GetFlowRequest
 	5,  // 20: dagflow.FlowService.List:input_type -> dagflow.ListFlowRequest
@@ -2542,26 +2656,28 @@ var file_dagflow_proto_depIdxs = []int32{
 	24, // 27: dagflow.ExecutionService.Get:input_type -> dagflow.GetExecutionRequest
 	25, // 28: dagflow.ExecutionService.List:input_type -> dagflow.ListExecutionRequest
 	28, // 29: dagflow.ExecutionService.Retry:input_type -> dagflow.RetryExecutionRequest
-	30, // 30: dagflow.ExecutionService.ReportProgress:input_type -> dagflow.ReportProgressRequest
-	32, // 31: dagflow.ExecutionService.ReportProgressBatch:input_type -> dagflow.ReportProgressBatchRequest
-	35, // 32: dagflow.ExecutionService.ReportResult:input_type -> dagflow.ReportResultRequest
-	10, // 33: dagflow.FlowService.Create:output_type -> dagflow.FlowResponse
-	10, // 34: dagflow.FlowService.Get:output_type -> dagflow.FlowResponse
-	6,  // 35: dagflow.FlowService.List:output_type -> dagflow.ListFlowResponse
-	10, // 36: dagflow.FlowService.Update:output_type -> dagflow.FlowResponse
-	9,  // 37: dagflow.FlowService.Delete:output_type -> dagflow.DeleteFlowResponse
-	12, // 38: dagflow.FlowService.Validate:output_type -> dagflow.ValidateFlowResponse
-	17, // 39: dagflow.ProtocolService.List:output_type -> dagflow.ListProtocolResponse
-	19, // 40: dagflow.ProtocolService.Get:output_type -> dagflow.ProtocolResponse
-	26, // 41: dagflow.ExecutionService.Run:output_type -> dagflow.ExecutionResponse
-	26, // 42: dagflow.ExecutionService.Get:output_type -> dagflow.ExecutionResponse
-	27, // 43: dagflow.ExecutionService.List:output_type -> dagflow.ListExecutionResponse
-	29, // 44: dagflow.ExecutionService.Retry:output_type -> dagflow.RetryExecutionResponse
-	31, // 45: dagflow.ExecutionService.ReportProgress:output_type -> dagflow.ReportProgressResponse
-	34, // 46: dagflow.ExecutionService.ReportProgressBatch:output_type -> dagflow.ReportProgressBatchResponse
-	36, // 47: dagflow.ExecutionService.ReportResult:output_type -> dagflow.ReportResultResponse
-	33, // [33:48] is the sub-list for method output_type
-	18, // [18:33] is the sub-list for method input_type
+	30, // 30: dagflow.ExecutionService.Cancel:input_type -> dagflow.CancelExecutionRequest
+	32, // 31: dagflow.ExecutionService.ReportProgress:input_type -> dagflow.ReportProgressRequest
+	34, // 32: dagflow.ExecutionService.ReportProgressBatch:input_type -> dagflow.ReportProgressBatchRequest
+	37, // 33: dagflow.ExecutionService.ReportResult:input_type -> dagflow.ReportResultRequest
+	10, // 34: dagflow.FlowService.Create:output_type -> dagflow.FlowResponse
+	10, // 35: dagflow.FlowService.Get:output_type -> dagflow.FlowResponse
+	6,  // 36: dagflow.FlowService.List:output_type -> dagflow.ListFlowResponse
+	10, // 37: dagflow.FlowService.Update:output_type -> dagflow.FlowResponse
+	9,  // 38: dagflow.FlowService.Delete:output_type -> dagflow.DeleteFlowResponse
+	12, // 39: dagflow.FlowService.Validate:output_type -> dagflow.ValidateFlowResponse
+	17, // 40: dagflow.ProtocolService.List:output_type -> dagflow.ListProtocolResponse
+	19, // 41: dagflow.ProtocolService.Get:output_type -> dagflow.ProtocolResponse
+	26, // 42: dagflow.ExecutionService.Run:output_type -> dagflow.ExecutionResponse
+	26, // 43: dagflow.ExecutionService.Get:output_type -> dagflow.ExecutionResponse
+	27, // 44: dagflow.ExecutionService.List:output_type -> dagflow.ListExecutionResponse
+	29, // 45: dagflow.ExecutionService.Retry:output_type -> dagflow.RetryExecutionResponse
+	31, // 46: dagflow.ExecutionService.Cancel:output_type -> dagflow.CancelExecutionResponse
+	33, // 47: dagflow.ExecutionService.ReportProgress:output_type -> dagflow.ReportProgressResponse
+	36, // 48: dagflow.ExecutionService.ReportProgressBatch:output_type -> dagflow.ReportProgressBatchResponse
+	38, // 49: dagflow.ExecutionService.ReportResult:output_type -> dagflow.ReportResultResponse
+	34, // [34:50] is the sub-list for method output_type
+	18, // [18:34] is the sub-list for method input_type
 	18, // [18:18] is the sub-list for extension type_name
 	18, // [18:18] is the sub-list for extension extendee
 	0,  // [0:18] is the sub-list for field type_name
@@ -2578,7 +2694,7 @@ func file_dagflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dagflow_proto_rawDesc), len(file_dagflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   37,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

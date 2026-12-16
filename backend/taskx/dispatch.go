@@ -724,6 +724,12 @@ func updateEarliestTime(current *time.Time, candidate time.Time) {
 }
 
 func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask, nextRetryAt time.Time) {
+	if task.task.State == string(types.TaskCancelled) {
+		finished = true
+		t.deleteTaskCache(task.GetID())
+		return
+	}
+
 	// SQL-only fallback total-timeout check for waiting async subtasks (runs on both cache hit and cache miss).
 	if getAsyncLeaseStore() == nil {
 		now := time.Now()
@@ -1086,7 +1092,28 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		return t.SubtaskDao.CASWorkerAndState(ctx, st.ID, nodeName, string(types.TaskRunning), st.Worker)
 	}, func(ctx context.Context, i int) error {
 		st := &runningSubtasks[i]
-		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
+		input, hasPendingInput := pendingInputs[st.ID]
+		if st.State == string(types.TaskPending) {
+			var (
+				cnt int64
+				err error
+			)
+			if hasPendingInput {
+				cnt, err = t.SubtaskDao.CASWorkerStateAndInput(ctx, st.ID, st.Worker, string(types.TaskRunning), input, st.Worker)
+			} else {
+				cnt, err = t.SubtaskDao.CASWorkerAndState(ctx, st.ID, st.Worker, string(types.TaskRunning), st.Worker)
+			}
+			if err != nil {
+				logger.Errorf("[allocateItems] CAS state for same-node subtask %s failed: %v", st.ID, err)
+				return err
+			}
+			if cnt == 0 {
+				logger.Debugf("[allocateItems] same-node subtask %s CAS failed (state/worker changed)", st.ID)
+				return fmt.Errorf("same-node subtask %s CAS failed", st.ID)
+			}
+			return nil
+		}
+		if hasPendingInput {
 			if err := t.SubtaskDao.SetInput(ctx, st.ID, input); err != nil {
 				logger.Errorf("[allocateItems] failed to set input for subtask %s: %v", st.ID, err)
 				return err
@@ -1635,7 +1662,7 @@ func (t *taskDispatcher) backupTask() {
 		cfg.Age = 168 * time.Hour
 	}
 	if len(cfg.FinalStates) == 0 {
-		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded)}
+		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded), string(types.TaskCancelled)}
 	}
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 100

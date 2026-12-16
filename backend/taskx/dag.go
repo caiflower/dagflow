@@ -177,6 +177,7 @@ type SubtaskSettings struct {
 	BranchConfig   *BranchConfig  `json:"branch_config,omitempty"`
 	Protocol       string         `json:"protocol,omitempty"`
 	ProtocolConfig map[string]any `json:"protocolConfig,omitempty"`
+	Uncancellable  bool           `json:"uncancellable,omitempty"`
 }
 
 // BranchConfig 分支配置（持久化到 DB，从全局注册表恢复 ConditionProvider）
@@ -192,6 +193,8 @@ type Branch struct {
 	ConditionProvider executor.ExecutorProvider
 	// EndNodes 分支目标节点集合
 	EndNodes map[string]bool
+	// Uncancellable marks whether starting or finishing this branch node blocks cancelling the DAG.
+	Uncancellable bool
 }
 
 // NewBranch 创建基于 ExecutorProvider 的条件分支（可持久化）

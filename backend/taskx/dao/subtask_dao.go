@@ -21,8 +21,11 @@ type SubtaskDAO interface {
 	SetRollbackAndState(ctx context.Context, id, rollback, output string) error
 	SetInput(ctx context.Context, id, input string) error
 	SetRetry(ctx context.Context, id string, retry int8) error
-	SetCallbackToken(ctx context.Context, id, callbackToken string) error
+	SetCallbackToken(ctx context.Context, id, callbackToken string) (int64, error)
 	SetWaiting(ctx context.Context, id, callbackToken string) (int64, error)
 	CASCompleteAsync(ctx context.Context, id, callbackToken, output, state string) (int64, error)
 	CASRetryAsync(ctx context.Context, id, callbackToken, output string, newRetry int8) (int64, error)
+	CASCancelPending(ctx context.Context, id, output string) (int64, error)
+	CASCancelActive(ctx context.Context, id, output string) (int64, error)
+	CASRevertCancelledToPending(ctx context.Context, id, output string) (int64, error)
 }

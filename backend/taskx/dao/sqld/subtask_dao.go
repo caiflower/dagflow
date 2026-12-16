@@ -122,14 +122,14 @@ func (d *subtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, s
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("worker = ?", worker).Set("state = ?", state).
-			Where("id = ?", id).Where("worker = ?", oldWorker).Exec(ctx))
+			Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
 }
 
 func (d *subtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error) {
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("worker = ?", worker).Set("state = ?", state).Set("input = ?", input).
-			Where("id = ?", id).Where("worker = ?", oldWorker).Exec(ctx))
+			Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
 }
 
 func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker, rollback string, oldWorker string) (int64, error) {
@@ -140,11 +140,14 @@ func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker
 }
 
 func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
-	_, err := d.client.GetRowsAffected(
-		d.db(ctx).NewUpdate().Table(d.tableName).
-			Set("output = ?", output).Set("state = ?", state).
-			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
-			Where("id = ?", id).Exec(ctx))
+	q := d.db(ctx).NewUpdate().Table(d.tableName).
+		Set("output = ?", output).Set("state = ?", state).
+		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+		Where("id = ?", id)
+	if state == "succeeded" || state == "failed" {
+		q = q.Where("state != ?", "cancelled")
+	}
+	_, err := d.client.GetRowsAffected(q.Exec(ctx))
 	return err
 }
 
@@ -169,12 +172,14 @@ func (d *subtaskDAO) SetRetry(ctx context.Context, id string, retry int8) error 
 			Set("retry = ?", retry).Set("state = ?", "pending").
 			Set("callback_token = ?", "").
 			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
-			Where("id = ?", id).Exec(ctx))
+			Where("id = ?", id).
+			Where("state != ?", "cancelled").
+			Exec(ctx))
 	return err
 }
 
-func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
-	_, err := d.client.GetRowsAffected(
+func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) (int64, error) {
+	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("state = ?", "running").
 			Set("callback_token = ?", callbackToken).
@@ -182,7 +187,6 @@ func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken str
 			Where("id = ?", id).
 			Where("state IN (?)", bun.In([]string{"pending", "running"})).
 			Exec(ctx))
-	return err
 }
 
 func (d *subtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
@@ -221,5 +225,38 @@ func (d *subtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, outpu
 			Where("id = ?", id).
 			Where("state IN (?)", bun.In([]string{"running", "waiting"})).
 			Where("callback_token = ?", callbackToken).
+			Exec(ctx))
+}
+
+func (d *subtaskDAO) CASCancelPending(ctx context.Context, id, output string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("output = ?", output).
+			Set("state = ?", "cancelled").
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state = ?", "pending").
+			Exec(ctx))
+}
+
+func (d *subtaskDAO) CASCancelActive(ctx context.Context, id, output string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("output = ?", output).
+			Set("state = ?", "cancelled").
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state IN (?)", bun.In([]string{"pending", "running", "waiting"})).
+			Exec(ctx))
+}
+
+func (d *subtaskDAO) CASRevertCancelledToPending(ctx context.Context, id, output string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("output = ?", output).
+			Set("state = ?", "pending").
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state = ?", "cancelled").
 			Exec(ctx))
 }

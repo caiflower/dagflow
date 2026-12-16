@@ -2,7 +2,9 @@ package grpctransport
 
 import (
 	"context"
+	"errors"
 
+	"github.com/caiflower/common-tools/web/common/e"
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	"github.com/caiflower/dagflow/internal/service"
 	"github.com/caiflower/dagflow/taskx"
@@ -74,6 +76,38 @@ func (s *ExecutionGrpcService) Retry(ctx context.Context, req *pb.RetryExecution
 		Success:            true,
 		Message:            "Execution retry initiated successfully",
 		ResetSubtasksCount: int32(count),
+	}, nil
+}
+
+func (s *ExecutionGrpcService) Cancel(ctx context.Context, req *pb.CancelExecutionRequest) (*pb.CancelExecutionResponse, error) {
+	if req.Id == "" {
+		return &pb.CancelExecutionResponse{
+			Success: false,
+			Message: "execution id is required",
+		}, nil
+	}
+
+	res, err := s.svc.Cancel(ctx, req.Id)
+	if err != nil {
+		msg := "failed to cancel execution"
+		var apiErr e.ApiError
+		if errors.As(err, &apiErr) && !apiErr.IsInternalError() {
+			msg = apiErr.GetMessage()
+		}
+		return &pb.CancelExecutionResponse{
+			Success: false,
+			Message: msg,
+		}, nil
+	}
+
+	msg := "Execution cancelled successfully"
+	if res.AlreadyCancelled {
+		msg = "Execution already cancelled"
+	}
+	return &pb.CancelExecutionResponse{
+		Success:                true,
+		Message:                msg,
+		CancelledSubtasksCount: int32(res.CancelledSubtasksCount),
 	}, nil
 }
 

@@ -20,4 +20,5 @@ type TaskDAO interface {
 	GetOldTasks(ctx context.Context, taskState []string, beforeCreateTime basic.Time) ([]model.Task, error)
 	CASWorkerAndState(ctx context.Context, taskID string, worker, state string, oldWorker string) (int64, error)
 	SetState(ctx context.Context, id string, state string) (int64, error)
+	CASCancel(ctx context.Context, id string) (int64, error)
 }

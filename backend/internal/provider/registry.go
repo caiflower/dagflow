@@ -158,6 +158,7 @@ func commonRetryFields() []ConfigField {
 	return []ConfigField{
 		{Name: "retry", Label: "重试次数", Type: "number", Required: false, Default: "3", Description: "失败后的最大重试次数（0 表示不重试）"},
 		{Name: "retryInterval", Label: "重试间隔(秒)", Type: "number", Required: false, Default: "10", Description: "每次重试之间的等待秒数"},
+		{Name: "uncancellable", Label: "不可取消", Type: "boolean", Required: false, Default: "false", Description: "勾选后，该节点一旦开始执行或已完成，整个任务将不可取消"},
 	}
 }
 

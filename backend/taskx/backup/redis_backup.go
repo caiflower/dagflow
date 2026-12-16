@@ -23,7 +23,7 @@ func (m *RedisBackupManager) BackupTasks(ctx context.Context, cfg types.BackupCo
 		cfg.BatchSize = 100
 	}
 	if len(cfg.FinalStates) == 0 {
-		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded)}
+		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded), string(types.TaskCancelled)}
 	}
 
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))

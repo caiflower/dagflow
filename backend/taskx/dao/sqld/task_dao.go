@@ -140,6 +140,7 @@ func (d *taskDAO) CASWorkerAndState(ctx context.Context, id string, worker, stat
 			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 			Where("id = ?", id).
 			Where("worker = ?", oldWorker).
+			Where("state != ?", "cancelled").
 			Exec(ctx))
 }
 
@@ -149,6 +150,17 @@ func (d *taskDAO) SetState(ctx context.Context, id string, state string) (int64,
 		Set("state = ?", state).
 		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 		Where("id = ?", id).
+		Where("state != ?", "cancelled").
+		Exec(ctx))
+}
+
+func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
+	return d.client.GetRowsAffected(d.db(ctx).NewUpdate().
+		Table(d.tableName).
+		Set("state = ?", "cancelled").
+		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+		Where("id = ?", id).
+		Where("state IN (?)", bun.In([]string{"pending", "running"})).
 		Exec(ctx))
 }
 

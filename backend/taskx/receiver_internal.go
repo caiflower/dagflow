@@ -165,3 +165,61 @@ func (t *taskReceiver) notifyLeader(taskID string) {
 	}
 	t.TaskDispatcher.notifyOwnerHandleTaskImmediately(context.Background(), taskID)
 }
+
+const preCancelTTL = time.Minute
+
+func (t *taskReceiver) registerCancel(subtaskID string, cancel context.CancelFunc) bool {
+	t.cancelMu.Lock()
+	defer t.cancelMu.Unlock()
+
+	if t.preCancelled != nil {
+		if exp, ok := t.preCancelled[subtaskID]; ok {
+			delete(t.preCancelled, subtaskID)
+			if time.Now().Before(exp) {
+				return true
+			}
+		}
+	}
+	if t.inflightCancels == nil {
+		t.inflightCancels = make(map[string]context.CancelFunc)
+	}
+	t.inflightCancels[subtaskID] = cancel
+	return false
+}
+
+func (t *taskReceiver) unregisterCancel(subtaskID string) {
+	t.cancelMu.Lock()
+	delete(t.inflightCancels, subtaskID)
+	t.cancelMu.Unlock()
+}
+
+func (t *taskReceiver) cancelSubtasks(subtaskIDs []string) int {
+	now := time.Now()
+	var toCancel []context.CancelFunc
+
+	t.cancelMu.Lock()
+	for id, exp := range t.preCancelled {
+		if now.After(exp) {
+			delete(t.preCancelled, id)
+		}
+	}
+	for _, id := range subtaskIDs {
+		if id == "" {
+			continue
+		}
+		if fn, ok := t.inflightCancels[id]; ok {
+			toCancel = append(toCancel, fn)
+		} else {
+			if t.preCancelled == nil {
+				t.preCancelled = make(map[string]time.Time)
+			}
+			t.preCancelled[id] = now.Add(preCancelTTL)
+		}
+	}
+	t.cancelMu.Unlock()
+
+	for _, fn := range toCancel {
+		fn()
+	}
+	return len(toCancel)
+}

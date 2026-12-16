@@ -34,8 +34,11 @@ const (
 	opGetTodoByShards        = "get_todo_by_shards"
 	opTaskExpireBundle     = "task_expire_bundle"
 	opTaskPersistBundle    = "task_persist_bundle"
-	opTaskDeleteBundle     = "task_delete_bundle"
-	opUnlockIfOwner        = "unlock_if_owner"
+	opTaskDeleteBundle       = "task_delete_bundle"
+	opUnlockIfOwner          = "unlock_if_owner"
+	opCASSetWaiting          = "cas_set_waiting"
+	opCASCompleteAsync       = "cas_complete_async"
+	opCASRetryAsync          = "cas_retry_async"
 )
 
 const (
@@ -188,18 +191,13 @@ for pos = 1, maxLen do
 			local id = part[pos]
 			if not seen[id] then
 				seen[id] = true
-				local h = redis.call('HGETALL', taskPrefix .. id .. taskSuffix)
-				if #h > 0 then
-					local st = ''
-					local status = 0
-					for k = 1, #h, 2 do
-						if h[k] == 'state' then
-							st = h[k + 1]
-						elseif h[k] == 'status' then
-							status = tonumber(h[k + 1]) or 0
-						end
-					end
-					if status > 0 and stateSet[st] then
+				local taskKey = taskPrefix .. id .. taskSuffix
+				local meta = redis.call('HMGET', taskKey, 'state', 'status')
+				local st = meta[1] or ''
+				local status = tonumber(meta[2]) or 0
+				if status > 0 and stateSet[st] then
+					local h = redis.call('HGETALL', taskKey)
+					if #h > 0 then
 						matched[#matched + 1] = h
 						if totalLimit > 0 and #matched >= totalLimit then
 							return {'OK', matched}
@@ -317,6 +315,36 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0
 `
+
+	scriptCASSetWaiting = `
+local st = redis.call('HGET', KEYS[1], 'state')
+local tok = redis.call('HGET', KEYS[1], 'callbackToken')
+if st == 'running' and tok == ARGV[1] then
+	redis.call('HSET', KEYS[1], 'state', 'waiting', 'callbackToken', ARGV[1], 'lastRunTime', ARGV[2])
+	return 1
+end
+return 0
+`
+
+	scriptCASCompleteAsync = `
+local st = redis.call('HGET', KEYS[1], 'state')
+local tok = redis.call('HGET', KEYS[1], 'callbackToken')
+if (st == 'waiting' or st == 'running') and tok == ARGV[1] then
+	redis.call('HSET', KEYS[1], 'output', ARGV[2], 'state', ARGV[3], 'callbackToken', '', 'lastRunTime', ARGV[4])
+	return 1
+end
+return 0
+`
+
+	scriptCASRetryAsync = `
+local st = redis.call('HGET', KEYS[1], 'state')
+local tok = redis.call('HGET', KEYS[1], 'callbackToken')
+if (st == 'waiting' or st == 'running') and tok == ARGV[1] then
+	redis.call('HSET', KEYS[1], 'output', ARGV[2], 'state', 'pending', 'retry', ARGV[3], 'callbackToken', '', 'lastRunTime', ARGV[4])
+	return 1
+end
+return 0
+`
 )
 
 // RedisCmd represents a single Redis command queued for atomic Lua batch execution.
@@ -373,6 +401,9 @@ func GetScriptExecutor(client v2.RedisClient) *ScriptExecutor {
 			opTaskPersistBundle:      scriptTaskPersistBundle,
 			opTaskDeleteBundle:       scriptTaskDeleteBundle,
 			opUnlockIfOwner:          scriptUnlockIfOwner,
+			opCASSetWaiting:          scriptCASSetWaiting,
+			opCASCompleteAsync:       scriptCASCompleteAsync,
+			opCASRetryAsync:          scriptCASRetryAsync,
 		}
 		for op, src := range allScripts {
 			_ = sm.Register(op, src)
@@ -519,6 +550,18 @@ func (e *ScriptExecutor) HSetIfExists(ctx context.Context, key string, kvPairs .
 // UnlockIfOwner atomically deletes lockKey only when its value matches owner.
 func (e *ScriptExecutor) UnlockIfOwner(ctx context.Context, lockKey, owner string) (int64, error) {
 	return e.manager.EvalShaInt(ctx, opUnlockIfOwner, []string{lockKey}, owner)
+}
+
+func (e *ScriptExecutor) CASSetWaiting(ctx context.Context, key, callbackToken, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASSetWaiting, []string{key}, callbackToken, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASCompleteAsync(ctx context.Context, key, callbackToken, output, state, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASCompleteAsync, []string{key}, callbackToken, output, state, lastRunTime)
+}
+
+func (e *ScriptExecutor) CASRetryAsync(ctx context.Context, key, callbackToken, output string, newRetry int8, lastRunTime string) (int64, error) {
+	return e.manager.EvalShaInt(ctx, opCASRetryAsync, []string{key}, callbackToken, output, newRetry, lastRunTime)
 }
 
 // TaskSetStateSingle updates the task state hash field and returns (updated, shardID, executeTime).

@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"reflect"
+	"time"
 
 	"github.com/caiflower/common-tools/pkg/json"
 )
@@ -37,11 +38,21 @@ const (
 // TaskData 任务执行时的数据传递结构
 // 与 taskx.TaskData 对应，用于 executor 包的独立定义
 type TaskData struct {
-	RequestId string         `json:"requestId"`
-	TaskId    string         `json:"taskId"`
-	SubTaskId string         `json:"subTaskId"`
-	Input     string         `json:"input"`
-	Subtasks  map[string]any `json:"subtasks"`
+	RequestId     string         `json:"requestId"`
+	TaskId        string         `json:"taskId"`
+	SubTaskId     string         `json:"subTaskId"`
+	Input         string         `json:"input"`
+	Subtasks      map[string]any `json:"subtasks"`
+	CallbackToken string         `json:"callbackToken,omitempty"`
+}
+
+// AsyncReceipt is returned by an ExecutorProvider when a long-running subtask has been
+// accepted asynchronously and will converge later via ReportProgress / ReportResult.
+type AsyncReceipt struct {
+	CallbackToken    string
+	HeartbeatTimeout time.Duration
+	Timeout          time.Duration
+	ExternalID       string
 }
 
 // UnmarshalInput 将 Input 反序列化到目标类型
@@ -65,4 +76,11 @@ type TypedProvider interface {
 type ConfigurableProvider interface {
 	ExecutorProvider
 	ProviderConfig() map[string]any
+}
+
+// AsyncCapableProvider is an optional interface implemented by providers that may return *AsyncReceipt.
+// When IsAsync returns true, taskx pre-persists the callback token before invoking Execute to prevent submit/callback races.
+type AsyncCapableProvider interface {
+	ExecutorProvider
+	IsAsync() bool
 }

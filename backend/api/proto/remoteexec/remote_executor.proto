@@ -4,6 +4,7 @@ option go_package = "github.com/caiflower/dagflow/api/proto/remoteexec";
 
 service RemoteExecutor {
   rpc Execute(ExecuteRequest) returns (ExecuteResponse);
+  rpc Submit(SubmitRequest) returns (SubmitResponse);
   rpc HealthCheck(HealthRequest) returns (HealthResponse);
 }
 
@@ -16,6 +17,21 @@ message ExecuteRequest {
 message ExecuteResponse {
   bytes output = 1;
   string error = 2;
+}
+
+message SubmitRequest {
+  string func_name = 1;
+  bytes input = 2;
+  string task_id = 3;
+  string subtask_id = 4;
+  string callback_token = 5;
+  int32 heartbeat_timeout_sec = 6;
+}
+
+message SubmitResponse {
+  bool accepted = 1;
+  string external_id = 2;
+  string error = 3;
 }
 
 message HealthRequest {}

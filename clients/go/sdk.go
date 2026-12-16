@@ -17,24 +17,39 @@ import (
 )
 
 type Config struct {
-	NodeID     string
-	EngineAddr string
-	ListenAddr string
+	NodeID              string
+	EngineAddr          string
+	ListenAddr          string
+	MaxAsyncConcurrency int // optional cap on concurrent async Submit handlers (0 = unlimited)
 }
 
 type SDK struct {
-	config   Config
-	handlers map[string]HandlerFunc
-	mu       sync.RWMutex
-	server   *grpc.Server
+	config         Config
+	handlers       map[string]HandlerFunc
+	mu             sync.RWMutex
+	server         *grpc.Server
+	engineConn     *grpc.ClientConn
+	execClient     dagflowpb.ExecutionServiceClient
+	asyncWG        sync.WaitGroup
+	asyncSem       chan struct{}
+	shutdownCtx    context.Context
+	shutdownCancel context.CancelFunc
 }
 
 type HandlerFunc func(ctx context.Context, raw []byte) ([]byte, error)
 
 func New(cfg Config) *SDK {
+	sCtx, sCancel := context.WithCancel(context.Background())
+	var sem chan struct{}
+	if cfg.MaxAsyncConcurrency > 0 {
+		sem = make(chan struct{}, cfg.MaxAsyncConcurrency)
+	}
 	return &SDK{
-		config:   cfg,
-		handlers: make(map[string]HandlerFunc),
+		config:         cfg,
+		handlers:       make(map[string]HandlerFunc),
+		asyncSem:       sem,
+		shutdownCtx:    sCtx,
+		shutdownCancel: sCancel,
 	}
 }
 
@@ -84,6 +99,16 @@ func (s *SDK) Start(ctx context.Context) error {
 
 	<-ctx.Done()
 	s.server.GracefulStop()
+	// Cancel in-flight async handlers so graceful shutdown does not hang indefinitely.
+	s.shutdownCancel()
+	s.asyncWG.Wait()
+	s.mu.Lock()
+	if s.engineConn != nil {
+		_ = s.engineConn.Close()
+		s.engineConn = nil
+		s.execClient = nil
+	}
+	s.mu.Unlock()
 	return nil
 }
 

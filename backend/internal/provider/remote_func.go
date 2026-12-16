@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/caiflower/dagflow/internal/noderegistry"
@@ -31,21 +32,32 @@ func (f *RemoteFuncFactory) DisplayName() string { return "Remote Function" }
 func (f *RemoteFuncFactory) Description() string { return "调度远程三方节点执行函数" }
 
 func (f *RemoteFuncFactory) ConfigSchema() ConfigSchema {
-	return ConfigSchema{
-		Fields: append([]ConfigField{
-			{Name: "funcName", Label: "函数名", Type: "string", Required: true, Description: "远程函数名称"},
-			{Name: "timeout", Label: "超时时间(秒)", Type: "number", Required: false, Default: "30"},
-		}, commonRetryFields()...),
+	fields := []ConfigField{
+		{Name: "funcName", Label: "函数名", Type: "string", Required: true, Description: "远程函数名称"},
+		{Name: "timeout", Label: "超时时间(秒)", Type: "number", Required: false, Default: "30"},
 	}
+	fields = append(fields, commonAsyncFields()...)
+	fields = append(fields, commonRetryFields()...)
+	return ConfigSchema{Fields: fields}
 }
 
 func (f *RemoteFuncFactory) Create(config map[string]any) (executor.ExecutorProvider, error) {
 	funcName, _ := config["funcName"].(string)
 	timeout := parseTimeoutSeconds(config, 30*time.Second)
+	execMode, _ := config["execMode"].(string)
+	if execMode == "" {
+		execMode = "sync"
+	}
+	if execMode != "sync" && execMode != "async" {
+		return nil, fmt.Errorf("remoteFunc provider invalid execMode %q: must be 'sync' or 'async'", execMode)
+	}
 	return &remoteexec.RemoteFuncProvider{
-		FuncName: funcName,
-		Timeout:  timeout,
-		Registry: nodeRegistry,
-		Pool:     remoteExecPool,
+		FuncName:         funcName,
+		Timeout:          timeout,
+		ExecMode:         execMode,
+		TaskTimeout:      parseDurationFieldSeconds(config, "taskTimeout", 30*time.Minute),
+		HeartbeatTimeout: parseDurationFieldSeconds(config, "heartbeatTimeout", 120*time.Second),
+		Registry:         nodeRegistry,
+		Pool:             remoteExecPool,
 	}, nil
 }

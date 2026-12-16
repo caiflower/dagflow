@@ -1215,7 +1215,7 @@ func (t *Task) initByBean(taskBean *model.Task, subtaskBeans []model.Subtask, ed
 			_ = t.dag.UpdateNodeState(subtask.GetID(), NodeFailed)
 		case string(types.TaskSkipped):
 			_ = t.dag.UpdateNodeState(subtask.GetID(), NodeSkipped)
-		case string(types.TaskRunning):
+		case string(types.TaskRunning), string(types.TaskWaiting):
 			_ = t.dag.UpdateNodeState(subtask.GetID(), NodeRunning)
 		}
 	}

@@ -74,8 +74,10 @@ type NodeStatus struct {
 	StartTime  string `json:"startTime"`
 	EndTime    string `json:"endTime"`
 	DurationMs int64  `json:"durationMs"`
-	NodeType   string `json:"nodeType"` // task, branch, start, end
-	Protocol   string `json:"protocol"` // http, grpc, local, mcp
+	NodeType        string `json:"nodeType"` // task, branch, start, end
+	Protocol        string `json:"protocol"` // http, grpc, remoteFunc
+	Progress        int32  `json:"progress,omitempty"`
+	ProgressMessage string `json:"progressMessage,omitempty"`
 }
 
 // ExecutionService 执行管理服务
@@ -463,10 +465,20 @@ func buildNodeStatuses(flowNodes []converter.FlowNode, flowEdges []converter.Flo
 }
 
 func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
-	// 构建 subtask name → state 映射
+	// 构建 subtask name → state 映射，并收集 waiting 节点 ID 以便单次 Pipeline 批量查进度
 	subtaskMap := make(map[string]*taskxModel.Subtask, len(subtasks))
+	var waitingIDs []string
 	for i := range subtasks {
 		subtaskMap[subtasks[i].TaskName] = &subtasks[i]
+		if subtasks[i].State == string(t.TaskWaiting) {
+			waitingIDs = append(waitingIDs, subtasks[i].ID)
+		}
+	}
+	var progressBySubtask map[string]*taskx.SubtaskProgress
+	if len(waitingIDs) > 0 {
+		if progMap, err := taskx.GetSubtaskProgressBatch(context.Background(), waitingIDs); err == nil {
+			progressBySubtask = progMap
+		}
 	}
 
 	nodes := make([]NodeStatus, 0, len(sorted))
@@ -493,6 +505,13 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 		if ok {
 			ns.State = mapTaskxState(st.State)
 			ns.Input = st.Input
+
+			if st.State == string(t.TaskWaiting) {
+				if prog := progressBySubtask[st.ID]; prog != nil {
+					ns.Progress = prog.Progress
+					ns.ProgressMessage = prog.Message
+				}
+			}
 
 			// 解析 Output JSON（taskx 存储格式: {"output":"...","err":"..."}）
 			if st.Output != "" {
@@ -587,6 +606,8 @@ func mapTaskxState(state string) string {
 		return "pending"
 	case string(t.TaskRunning):
 		return "running"
+	case string(t.TaskWaiting):
+		return "waiting"
 	case string(t.TaskSucceeded):
 		return "succeeded"
 	case string(t.TaskFailed):
@@ -618,6 +639,45 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 
 	logger.Infof("execution %s retry initiated, taskID=%s, reset %d subtasks", execID, record.TaskID, count)
 	return count, nil
+}
+
+// ReportProgress renews an async subtask's lease and records its progress.
+func (s *ExecutionService) ReportProgress(ctx context.Context, req taskx.ProgressReport) (*taskx.ProgressResult, error) {
+	res, err := taskx.ReportProgress(ctx, req)
+	if err != nil {
+		return nil, mapAsyncErr(err)
+	}
+	return res, nil
+}
+
+// ReportProgressBatch processes a batch of async subtask progress reports.
+func (s *ExecutionService) ReportProgressBatch(ctx context.Context, reports []taskx.ProgressReport) ([]*taskx.ProgressResult, []error, error) {
+	if len(reports) > taskx.MaxProgressBatchSize {
+		return nil, nil, e.NewApiError(e.InvalidArgument, fmt.Sprintf("batch size %d exceeds maximum %d", len(reports), taskx.MaxProgressBatchSize), taskx.ErrBatchTooLarge)
+	}
+	results, errs := taskx.ReportProgressBatch(ctx, reports)
+	return results, errs, nil
+}
+
+// ReportResult converges an async waiting subtask to succeeded or failed.
+func (s *ExecutionService) ReportResult(ctx context.Context, req taskx.AsyncResultReport) error {
+	if err := taskx.ReportResult(ctx, req); err != nil {
+		return mapAsyncErr(err)
+	}
+	return nil
+}
+
+func mapAsyncErr(err error) error {
+	switch {
+	case errors.Is(err, taskx.ErrSubtaskNotFound):
+		return e.NewApiError(e.NotFound, err.Error(), err)
+	case errors.Is(err, taskx.ErrInvalidCallbackToken):
+		return e.NewApiError(e.InvalidArgument, err.Error(), err)
+	case errors.Is(err, taskx.ErrInvalidResultState):
+		return e.NewApiError(e.InvalidArgument, err.Error(), err)
+	default:
+		return e.NewApiError(e.Internal, err.Error(), err)
+	}
 }
 
 // InitExec 注册 ExecutionService bean

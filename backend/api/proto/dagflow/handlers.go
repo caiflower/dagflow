@@ -81,3 +81,15 @@ func Execution_List_Handler(srv interface{}, ctx context.Context, dec func(inter
 func ExecutionService_Retry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	return _ExecutionService_Retry_Handler(srv, ctx, dec, interceptor)
 }
+
+func Execution_ReportProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	return _ExecutionService_ReportProgress_Handler(srv, ctx, dec, interceptor)
+}
+
+func Execution_ReportProgressBatch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	return _ExecutionService_ReportProgressBatch_Handler(srv, ctx, dec, interceptor)
+}
+
+func Execution_ReportResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	return _ExecutionService_ReportResult_Handler(srv, ctx, dec, interceptor)
+}

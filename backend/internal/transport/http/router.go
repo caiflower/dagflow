@@ -62,6 +62,9 @@ func RegisterRoutes(engine *web.Engine, h Handlers) {
 	v1.GRPC("GET", "/executions/:id", pb.Execution_Get_Handler, h.Execution)
 	v1.GRPC("GET", "/executions", pb.Execution_List_Handler, h.Execution)
 	v1.GRPC("POST", "/executions/:id/retry", pb.ExecutionService_Retry_Handler, h.Execution)
+	v1.GRPC("POST", "/subtasks/progress", pb.Execution_ReportProgress_Handler, h.Execution)
+	v1.GRPC("POST", "/subtasks/progress/batch", pb.Execution_ReportProgressBatch_Handler, h.Execution)
+	v1.GRPC("POST", "/subtasks/result", pb.Execution_ReportResult_Handler, h.Execution)
 
 	// ===== Node Registry Service =====
 	v1.GRPC("GET", "/nodes", remote_executor.NodeRegistry_ListNodes_Handler, h.NodeRegistry)

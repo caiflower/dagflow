@@ -27,6 +27,7 @@ type Subtask struct {
 	LastRunTime   basic.Time `bun:"last_run_time" json:"lastRunTime"`        // 最后执行时间
 	Status        int8       `bun:"status" json:"status"`                    // 子任务状态(0:禁用, 1:启用)
 	Settings      string     `bun:"settings" json:"settings"`                // extensible JSON config (branch_config, etc.)
+	CallbackToken string     `bun:"callback_token" json:"callbackToken"`     // async callback fencing token
 }
 
 type SubtaskFilter struct {

@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS subtask (
     rollback VARCHAR(20) /* 回滚策略 */,
     last_run_time TIMESTAMP(3) /* 更新时间，保留3位毫秒 */,
     status TINYINT /* 子任务状态(0:禁用, 1:启用) */,
-    settings VARCHAR(4096) NOT NULL DEFAULT '' /* extensible JSON config (branch_config, etc.) */
+    settings VARCHAR(4096) NOT NULL DEFAULT '' /* extensible JSON config (branch_config, etc.) */,
+    callback_token VARCHAR(64) NOT NULL DEFAULT '' /* async callback fencing token */
     );
 
 -- 为subtask表创建索引
@@ -118,7 +119,8 @@ CREATE TABLE IF NOT EXISTS subtask_archive (
     rollback VARCHAR(20) /* 回滚策略 */,
     last_run_time TIMESTAMP(3) /* 更新时间，保留3位毫秒 */,
     status TINYINT /* 子任务状态(0:禁用, 1:启用) */,
-    settings VARCHAR(4096) NOT NULL DEFAULT '' /* extensible JSON config (branch_config, etc.) */
+    settings VARCHAR(4096) NOT NULL DEFAULT '' /* extensible JSON config (branch_config, etc.) */,
+    callback_token VARCHAR(64) NOT NULL DEFAULT '' /* async callback fencing token */
     );
 
 -- 为subtask_archive表创建索引

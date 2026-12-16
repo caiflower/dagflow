@@ -25,6 +25,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/executor"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 // Sentinel errors returned by the receiver helpers. These are stable and
@@ -92,8 +93,8 @@ func (t *taskReceiver) shouldSkipSubtask(s *model.Subtask, rollback bool) (skip 
 		if isRollbackFinished(s.Rollback) {
 			return true, "rollback_finished"
 		}
-	} else if isFinished(s.State) {
-		return true, "finished"
+	} else if isFinished(s.State) || s.State == string(types.TaskWaiting) {
+		return true, "finished_or_waiting"
 	}
 	// Retry interval gate uses the dispatcher's recorded lastRunTime so a
 	// task that just ran on this node cannot be picked up again until the
@@ -132,7 +133,7 @@ func withSubtaskTimeout(ctx context.Context, subtask *model.Subtask) (context.Co
 func (t *taskReceiver) runExecutor(
 	ctx context.Context,
 	provider executor.ExecutorProvider,
-	taskName, subTaskName, taskID, subtaskID, requestID, input string,
+	taskName, subTaskName, taskID, subtaskID, requestID, input, callbackToken string,
 ) (result any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -142,10 +143,11 @@ func (t *taskReceiver) runExecutor(
 	}()
 
 	taskData := &executor.TaskData{
-		RequestId: requestID,
-		TaskId:    taskID,
-		SubTaskId: subtaskID,
-		Input:     input,
+		RequestId:     requestID,
+		TaskId:        taskID,
+		SubTaskId:     subtaskID,
+		Input:         input,
+		CallbackToken: callbackToken,
 	}
 	// Pre/post processors are looked up on every call. The registry is
 	// already RLock'd inside getPreProcessor/getPostProcessor, so there

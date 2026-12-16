@@ -130,6 +130,7 @@ func setupIntegrationEnv() (res *integrationEnv, err error) {
 
 	e.nodeReg = noderegistry.NewNodeRegistry(e.redisClient)
 	provider.SetNodeRegistry(e.nodeReg)
+	taskx.SetAsyncRedisClient(e.redisClient, "")
 	bean.AddBean(e.nodeReg)
 
 	port, err := allocFreePort()

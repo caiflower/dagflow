@@ -246,5 +246,33 @@ func (d *subtaskDAO) SetInput(ctx context.Context, id, input string) error {
 }
 
 func (d *subtaskDAO) SetRetry(ctx context.Context, id string, retry int8) error {
-	return d.setFields(ctx, id, "SetRetry", "retry", retry, "state", "pending", "lastRunTime", NowTime())
+	return d.setFields(ctx, id, "SetRetry", "retry", retry, "state", "pending", "callbackToken", "", "lastRunTime", NowTime())
+}
+
+func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
+	return d.setFields(ctx, id, "SetCallbackToken", "state", "running", "callbackToken", callbackToken, "lastRunTime", NowTime())
+}
+
+func (d *subtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
+	result, err := d.scripts.CASSetWaiting(ctx, d.keys.subtaskKey(id), callbackToken, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask SetWaiting: %w", err)
+	}
+	return result, nil
+}
+
+func (d *subtaskDAO) CASCompleteAsync(ctx context.Context, id, callbackToken, output, state string) (int64, error) {
+	result, err := d.scripts.CASCompleteAsync(ctx, d.keys.subtaskKey(id), callbackToken, output, state, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASCompleteAsync: %w", err)
+	}
+	return result, nil
+}
+
+func (d *subtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, output string, newRetry int8) (int64, error) {
+	result, err := d.scripts.CASRetryAsync(ctx, d.keys.subtaskKey(id), callbackToken, output, newRetry, NowTime())
+	if err != nil {
+		return 0, fmt.Errorf("subtask CASRetryAsync: %w", err)
+	}
+	return result, nil
 }

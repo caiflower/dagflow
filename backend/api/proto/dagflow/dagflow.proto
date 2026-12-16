@@ -153,6 +153,9 @@ service ExecutionService {
   rpc Get(GetExecutionRequest) returns (ExecutionResponse);
   rpc List(ListExecutionRequest) returns (ListExecutionResponse);
   rpc Retry(RetryExecutionRequest) returns (RetryExecutionResponse);
+  rpc ReportProgress(ReportProgressRequest) returns (ReportProgressResponse);
+  rpc ReportProgressBatch(ReportProgressBatchRequest) returns (ReportProgressBatchResponse);
+  rpc ReportResult(ReportResultRequest) returns (ReportResultResponse);
 }
 
 message NodeStatus {
@@ -165,7 +168,9 @@ message NodeStatus {
   string end_time = 7;
   int64 duration_ms = 8;
   string node_type = 9;   // task, branch, start, end
-  string protocol = 10;   // http, grpc, local, mcp
+  string protocol = 10;   // http, grpc, remoteFunc
+  int32 progress = 11;    // 0-100 for async waiting subtasks
+  string progress_message = 12;
 }
 
 message Execution {
@@ -221,4 +226,45 @@ message RetryExecutionResponse {
   bool success = 1;
   string message = 2;
   int32 reset_subtasks_count = 3;
+}
+
+message ReportProgressRequest {
+  string task_id = 1;
+  string subtask_id = 2;
+  string callback_token = 3;
+  int32 progress = 4;
+  bool has_progress = 5;
+  string message = 6;
+}
+
+message ReportProgressResponse {
+  bool cancelled = 1;
+}
+
+message ReportProgressBatchRequest {
+  repeated ReportProgressRequest items = 1;
+}
+
+message ReportProgressBatchItemResult {
+  string subtask_id = 1;
+  bool ok = 2;
+  bool cancelled = 3;
+  string error = 4;
+}
+
+message ReportProgressBatchResponse {
+  repeated ReportProgressBatchItemResult results = 1;
+}
+
+message ReportResultRequest {
+  string task_id = 1;
+  string subtask_id = 2;
+  string callback_token = 3;
+  string state = 4;  // succeeded or failed
+  string output = 5; // JSON encoded output
+  string error = 6;
+}
+
+message ReportResultResponse {
+  bool ok = 1;
 }

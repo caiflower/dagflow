@@ -39,6 +39,7 @@ type TaskState string
 const (
 	TaskPending   TaskState = "pending"
 	TaskRunning   TaskState = "running"
+	TaskWaiting   TaskState = "waiting"
 	TaskSucceeded TaskState = "succeeded"
 	TaskFailed    TaskState = "failed"
 	TaskSkipped   TaskState = "skipped"

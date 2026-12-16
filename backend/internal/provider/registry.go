@@ -160,3 +160,11 @@ func commonRetryFields() []ConfigField {
 		{Name: "retryInterval", Label: "重试间隔(秒)", Type: "number", Required: false, Default: "10", Description: "每次重试之间的等待秒数"},
 	}
 }
+
+func commonAsyncFields() []ConfigField {
+	return []ConfigField{
+		{Name: "execMode", Label: "执行模式", Type: "select", Required: false, Default: "sync", Options: []string{"sync", "async"}, Description: "sync 同步等待结果，async 异步提交后由客户端上报进度与结果"},
+		{Name: "taskTimeout", Label: "异步总超时(秒)", Type: "number", Required: false, Default: "1800", Description: "execMode=async 时任务最大允许执行时长"},
+		{Name: "heartbeatTimeout", Label: "进度保活超时(秒)", Type: "number", Required: false, Default: "120", Description: "execMode=async 时超过该时间未收到 ReportProgress 则判超时"},
+	}
+}

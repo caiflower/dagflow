@@ -197,8 +197,70 @@ func (d *cachedSubtaskDAO) SetRetry(ctx context.Context, id string, retry int8) 
 	if isExternalTx(ctx) {
 		return nil
 	}
-	d.syncFieldsIfExists(ctx, id, "retry", retry, "state", "pending", "lastRunTime", redisd.NowTime())
+	d.syncFieldsIfExists(ctx, id, "retry", retry, "state", "pending", "callbackToken", "", "lastRunTime", redisd.NowTime())
 	return nil
+}
+
+func (d *cachedSubtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
+	if err := d.sql.SetCallbackToken(ctx, id, callbackToken); err != nil {
+		return err
+	}
+	if isExternalTx(ctx) {
+		return nil
+	}
+	d.syncFieldsIfExists(ctx, id, "state", "running", "callbackToken", callbackToken, "lastRunTime", redisd.NowTime())
+	return nil
+}
+
+func (d *cachedSubtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
+	rows, err := d.sql.SetWaiting(ctx, id, callbackToken)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"state", "waiting",
+		"callbackToken", callbackToken,
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASCompleteAsync(ctx context.Context, id, callbackToken, output, state string) (int64, error) {
+	rows, err := d.sql.CASCompleteAsync(ctx, id, callbackToken, output, state)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"output", output,
+		"state", state,
+		"callbackToken", "",
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
+}
+
+func (d *cachedSubtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, output string, newRetry int8) (int64, error) {
+	rows, err := d.sql.CASRetryAsync(ctx, id, callbackToken, output, newRetry)
+	if err != nil || rows == 0 {
+		return rows, err
+	}
+	if isExternalTx(ctx) {
+		return rows, nil
+	}
+	d.syncFieldsIfExists(ctx, id,
+		"output", output,
+		"state", "pending",
+		"retry", newRetry,
+		"callbackToken", "",
+		"lastRunTime", redisd.NowTime(),
+	)
+	return rows, nil
 }
 
 func (d *cachedSubtaskDAO) syncFieldsIfExists(ctx context.Context, id string, kvPairs ...interface{}) {

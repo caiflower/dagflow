@@ -167,7 +167,59 @@ func (d *subtaskDAO) SetRetry(ctx context.Context, id string, retry int8) error 
 	_, err := d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("retry = ?", retry).Set("state = ?", "pending").
+			Set("callback_token = ?", "").
 			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 			Where("id = ?", id).Exec(ctx))
 	return err
+}
+
+func (d *subtaskDAO) SetCallbackToken(ctx context.Context, id, callbackToken string) error {
+	_, err := d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("state = ?", "running").
+			Set("callback_token = ?", callbackToken).
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state IN (?)", bun.In([]string{"pending", "running"})).
+			Exec(ctx))
+	return err
+}
+
+func (d *subtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("state = ?", "waiting").
+			Set("callback_token = ?", callbackToken).
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state = ?", "running").
+			Where("callback_token = ?", callbackToken).
+			Exec(ctx))
+}
+
+func (d *subtaskDAO) CASCompleteAsync(ctx context.Context, id, callbackToken, output, state string) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("output = ?", output).
+			Set("state = ?", state).
+			Set("callback_token = ?", "").
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state IN (?)", bun.In([]string{"running", "waiting"})).
+			Where("callback_token = ?", callbackToken).
+			Exec(ctx))
+}
+
+func (d *subtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, output string, newRetry int8) (int64, error) {
+	return d.client.GetRowsAffected(
+		d.db(ctx).NewUpdate().Table(d.tableName).
+			Set("output = ?", output).
+			Set("state = ?", "pending").
+			Set("retry = ?", newRetry).
+			Set("callback_token = ?", "").
+			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Where("id = ?", id).
+			Where("state IN (?)", bun.In([]string{"running", "waiting"})).
+			Where("callback_token = ?", callbackToken).
+			Exec(ctx))
 }

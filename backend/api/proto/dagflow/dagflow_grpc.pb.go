@@ -451,10 +451,13 @@ var ProtocolService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	ExecutionService_Run_FullMethodName   = "/dagflow.ExecutionService/Run"
-	ExecutionService_Get_FullMethodName   = "/dagflow.ExecutionService/Get"
-	ExecutionService_List_FullMethodName  = "/dagflow.ExecutionService/List"
-	ExecutionService_Retry_FullMethodName = "/dagflow.ExecutionService/Retry"
+	ExecutionService_Run_FullMethodName                 = "/dagflow.ExecutionService/Run"
+	ExecutionService_Get_FullMethodName                 = "/dagflow.ExecutionService/Get"
+	ExecutionService_List_FullMethodName                = "/dagflow.ExecutionService/List"
+	ExecutionService_Retry_FullMethodName               = "/dagflow.ExecutionService/Retry"
+	ExecutionService_ReportProgress_FullMethodName      = "/dagflow.ExecutionService/ReportProgress"
+	ExecutionService_ReportProgressBatch_FullMethodName = "/dagflow.ExecutionService/ReportProgressBatch"
+	ExecutionService_ReportResult_FullMethodName        = "/dagflow.ExecutionService/ReportResult"
 )
 
 // ExecutionServiceClient is the client API for ExecutionService service.
@@ -465,6 +468,9 @@ type ExecutionServiceClient interface {
 	Get(ctx context.Context, in *GetExecutionRequest, opts ...grpc.CallOption) (*ExecutionResponse, error)
 	List(ctx context.Context, in *ListExecutionRequest, opts ...grpc.CallOption) (*ListExecutionResponse, error)
 	Retry(ctx context.Context, in *RetryExecutionRequest, opts ...grpc.CallOption) (*RetryExecutionResponse, error)
+	ReportProgress(ctx context.Context, in *ReportProgressRequest, opts ...grpc.CallOption) (*ReportProgressResponse, error)
+	ReportProgressBatch(ctx context.Context, in *ReportProgressBatchRequest, opts ...grpc.CallOption) (*ReportProgressBatchResponse, error)
+	ReportResult(ctx context.Context, in *ReportResultRequest, opts ...grpc.CallOption) (*ReportResultResponse, error)
 }
 
 type executionServiceClient struct {
@@ -515,6 +521,36 @@ func (c *executionServiceClient) Retry(ctx context.Context, in *RetryExecutionRe
 	return out, nil
 }
 
+func (c *executionServiceClient) ReportProgress(ctx context.Context, in *ReportProgressRequest, opts ...grpc.CallOption) (*ReportProgressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportProgressResponse)
+	err := c.cc.Invoke(ctx, ExecutionService_ReportProgress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *executionServiceClient) ReportProgressBatch(ctx context.Context, in *ReportProgressBatchRequest, opts ...grpc.CallOption) (*ReportProgressBatchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportProgressBatchResponse)
+	err := c.cc.Invoke(ctx, ExecutionService_ReportProgressBatch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *executionServiceClient) ReportResult(ctx context.Context, in *ReportResultRequest, opts ...grpc.CallOption) (*ReportResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportResultResponse)
+	err := c.cc.Invoke(ctx, ExecutionService_ReportResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ExecutionServiceServer is the server API for ExecutionService service.
 // All implementations must embed UnimplementedExecutionServiceServer
 // for forward compatibility.
@@ -523,6 +559,9 @@ type ExecutionServiceServer interface {
 	Get(context.Context, *GetExecutionRequest) (*ExecutionResponse, error)
 	List(context.Context, *ListExecutionRequest) (*ListExecutionResponse, error)
 	Retry(context.Context, *RetryExecutionRequest) (*RetryExecutionResponse, error)
+	ReportProgress(context.Context, *ReportProgressRequest) (*ReportProgressResponse, error)
+	ReportProgressBatch(context.Context, *ReportProgressBatchRequest) (*ReportProgressBatchResponse, error)
+	ReportResult(context.Context, *ReportResultRequest) (*ReportResultResponse, error)
 	mustEmbedUnimplementedExecutionServiceServer()
 }
 
@@ -544,6 +583,15 @@ func (UnimplementedExecutionServiceServer) List(context.Context, *ListExecutionR
 }
 func (UnimplementedExecutionServiceServer) Retry(context.Context, *RetryExecutionRequest) (*RetryExecutionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Retry not implemented")
+}
+func (UnimplementedExecutionServiceServer) ReportProgress(context.Context, *ReportProgressRequest) (*ReportProgressResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportProgress not implemented")
+}
+func (UnimplementedExecutionServiceServer) ReportProgressBatch(context.Context, *ReportProgressBatchRequest) (*ReportProgressBatchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportProgressBatch not implemented")
+}
+func (UnimplementedExecutionServiceServer) ReportResult(context.Context, *ReportResultRequest) (*ReportResultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportResult not implemented")
 }
 func (UnimplementedExecutionServiceServer) mustEmbedUnimplementedExecutionServiceServer() {}
 func (UnimplementedExecutionServiceServer) testEmbeddedByValue()                          {}
@@ -638,6 +686,60 @@ func _ExecutionService_Retry_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ExecutionService_ReportProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportProgressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecutionServiceServer).ReportProgress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecutionService_ReportProgress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecutionServiceServer).ReportProgress(ctx, req.(*ReportProgressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ExecutionService_ReportProgressBatch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportProgressBatchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecutionServiceServer).ReportProgressBatch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecutionService_ReportProgressBatch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecutionServiceServer).ReportProgressBatch(ctx, req.(*ReportProgressBatchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ExecutionService_ReportResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecutionServiceServer).ReportResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecutionService_ReportResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecutionServiceServer).ReportResult(ctx, req.(*ReportResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ExecutionService_ServiceDesc is the grpc.ServiceDesc for ExecutionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -660,6 +762,18 @@ var ExecutionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Retry",
 			Handler:    _ExecutionService_Retry_Handler,
+		},
+		{
+			MethodName: "ReportProgress",
+			Handler:    _ExecutionService_ReportProgress_Handler,
+		},
+		{
+			MethodName: "ReportProgressBatch",
+			Handler:    _ExecutionService_ReportProgressBatch_Handler,
+		},
+		{
+			MethodName: "ReportResult",
+			Handler:    _ExecutionService_ReportResult_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -235,6 +235,10 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 			return keyCfg
 		}
 
+		if cfg.RedisClient != nil {
+			SetAsyncRedisClient(cfg.RedisClient, normalizeRedisKeys().Prefix)
+		}
+
 		normalizeTables := func() *sqld.TableConfig {
 			tables := cfg.Tables.Normalize()
 			if cfg.Tables != nil {
@@ -664,6 +668,9 @@ func (t *taskDispatcher) handleTask(ctx context.Context) {
 	}
 	if includeRunning {
 		t.markRunningScanDone(now, topoEpoch)
+		if _, sweepErr := t.SweepExpiredLeases(ctx); sweepErr != nil {
+			logger.Warnf("[handleTask] SweepExpiredLeases failed: %v", sweepErr)
+		}
 	}
 	if len(tasks) == 0 {
 		return
@@ -717,11 +724,35 @@ func updateEarliestTime(current *time.Time, candidate time.Time) {
 }
 
 func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMap map[string]*Subtask) (finished bool, runningSubtasks []*model.Subtask, rollbackSubtasks []*model.Subtask, nextRetryAt time.Time) {
+	// SQL-only fallback total-timeout check for waiting async subtasks (runs on both cache hit and cache miss).
+	if getAsyncLeaseStore() == nil {
+		now := time.Now()
+		for _, subtask := range subtaskMap {
+			if subtask.GetState() == string(types.TaskWaiting) && !subtask.subtask.LastRunTime.Time().IsZero() {
+				_, totalTimeout := resolveAsyncTimeouts(&subtask.subtask)
+				if now.After(subtask.subtask.LastRunTime.Time().Add(totalTimeout)) {
+					_ = t.expireWaitingSubtask(ctx, &subtask.subtask)
+				}
+			}
+		}
+	}
+
 	hasFailed := false
 	for _, subtask := range subtaskMap {
 		if subtask.GetState() == string(types.TaskFailed) {
 			hasFailed = true
 			break
+		}
+	}
+
+	// Notify any sibling waiting async subtasks that the task has failed so remote workers can stop early.
+	if hasFailed {
+		if store := getAsyncLeaseStore(); store != nil {
+			for _, subtask := range subtaskMap {
+				if subtask.GetState() == string(types.TaskWaiting) {
+					store.MarkCancelled(ctx, subtask.GetID())
+				}
+			}
 		}
 	}
 
@@ -1556,6 +1587,7 @@ func (t *taskDispatcher) refreshSubtaskStates(task *Task, subtasks []model.Subta
 		cached.subtask.Rollback = dbSubtask.Rollback
 		cached.subtask.Retry = dbSubtask.Retry
 		cached.subtask.LastRunTime = dbSubtask.LastRunTime
+		cached.subtask.CallbackToken = dbSubtask.CallbackToken
 
 		// State unchanged, no need to update DAG
 		if oldState == dbSubtask.State {
@@ -1591,7 +1623,7 @@ func (t *taskDispatcher) refreshSubtaskStates(task *Task, subtasks []model.Subta
 			}
 		case string(types.TaskSkipped):
 			_ = task.dag.UpdateNodeState(dbSubtask.ID, NodeSkipped)
-		case string(types.TaskRunning):
+		case string(types.TaskRunning), string(types.TaskWaiting):
 			_ = task.dag.UpdateNodeState(dbSubtask.ID, NodeRunning)
 		}
 	}

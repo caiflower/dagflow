@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/caiflower/common-tools/cluster"
 	golocalv1 "github.com/caiflower/common-tools/pkg/golocal/v1"
@@ -30,6 +31,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/tools"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
+	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/proto"
 	"github.com/caiflower/dagflow/taskx/types"
 )
@@ -225,14 +227,83 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 		return
 	}
 
+	callbackToken := ""
+	if ap, ok := provider.(executor.AsyncCapableProvider); ok && ap.IsAsync() {
+		callbackToken = generateCallbackToken()
+		// Pre-persist callback token before Submit so an immediate callback never races ahead of SetWaiting.
+		if err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, callbackToken); err != nil {
+			logger.Errorf("[execSubtask] subtask %s SetCallbackToken failed: %v", subtaskID, err)
+			t.persistSubtaskOutcome(ctx, bag, nil, fmt.Errorf("set callback token failed: %w", err))
+			t.notifyLeader(taskID)
+			return
+		}
+	}
+
 	execCtx, cancel := withSubtaskTimeout(ctx, bag.subtask)
 	output, err := t.runExecutor(execCtx, provider,
 		bag.task.TaskName, bag.subtask.TaskName,
-		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input)
+		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input, callbackToken)
 	cancel()
+
+	if err == nil {
+		if receipt, ok := output.(*executor.AsyncReceipt); ok && receipt != nil {
+			t.enterAsyncWaiting(ctx, bag, receipt, callbackToken)
+			return
+		}
+	}
 
 	t.persistSubtaskOutcome(ctx, bag, output, err)
 	t.notifyLeader(taskID)
+}
+
+func (t *taskReceiver) enterAsyncWaiting(ctx context.Context, bag *SubtaskBag, receipt *executor.AsyncReceipt, prePersistedToken string) {
+	subtaskID := bag.subtask.ID
+	taskID := bag.task.ID
+
+	token := receipt.CallbackToken
+	if token == "" {
+		token = prePersistedToken
+	}
+	if token == "" {
+		token = generateCallbackToken()
+	}
+	// If the provider did not implement AsyncCapableProvider, persist token now before CAS SetWaiting.
+	if prePersistedToken == "" || token != prePersistedToken {
+		if err := t.SubtaskDao.SetCallbackToken(ctx, subtaskID, token); err != nil {
+			logger.Errorf("[execSubtask] subtask %s SetCallbackToken failed: %v", subtaskID, err)
+			t.persistSubtaskOutcome(ctx, bag, nil, fmt.Errorf("set callback token failed: %w", err))
+			t.notifyLeader(taskID)
+			return
+		}
+	}
+
+	hbTimeout := receipt.HeartbeatTimeout
+	totalTimeout := receipt.Timeout
+	if totalTimeout <= 0 && bag.subtask.Timeout > 0 {
+		totalTimeout = time.Duration(bag.subtask.Timeout) * time.Second
+	}
+	now := time.Now()
+	deadline, leaseExpireAt := computeAsyncDeadlines(now, hbTimeout, totalTimeout)
+
+	rows, err := t.SubtaskDao.SetWaiting(ctx, subtaskID, token)
+	if err != nil {
+		logger.Errorf("[execSubtask] subtask %s SetWaiting failed: %v", subtaskID, err)
+		t.persistSubtaskOutcome(ctx, bag, nil, fmt.Errorf("set waiting state failed: %w", err))
+		t.notifyLeader(taskID)
+		return
+	}
+	if rows == 0 {
+		// An immediate ReportResult already converged this subtask to terminal state; skip registering a zombie lease.
+		logger.Debugf("[execSubtask] subtask %s already converged before SetWaiting", subtaskID)
+		return
+	}
+
+	if store := getAsyncLeaseStore(); store != nil {
+		if err := store.Register(ctx, taskID, subtaskID, token, hbTimeout, deadline, leaseExpireAt); err != nil {
+			logger.Warnf("[execSubtask] subtask %s register Redis async lease failed: %v", subtaskID, err)
+		}
+	}
+	logger.Debugf("[execSubtask] subtask %s entered async waiting (leaseExpireAt=%s)", subtaskID, leaseExpireAt.Format(time.RFC3339))
 }
 
 // execSubtaskRollback mirrors execSubtask for the rollback path. The
@@ -261,7 +332,7 @@ func (t *taskReceiver) execSubtaskRollback(bag *SubtaskBag) {
 	execCtx, cancel := withSubtaskTimeout(ctx, bag.subtask)
 	output, err := t.runExecutor(execCtx, provider,
 		bag.task.TaskName, bag.subtask.TaskName,
-		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input)
+		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input, "")
 	cancel()
 
 	t.persistRollbackOutcome(ctx, bag, output, err)

@@ -133,6 +133,150 @@ func (x *ExecuteResponse) GetError() string {
 	return ""
 }
 
+type SubmitRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	FuncName            string                 `protobuf:"bytes,1,opt,name=func_name,json=funcName,proto3" json:"func_name,omitempty"`
+	Input               []byte                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
+	TaskId              string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	SubtaskId           string                 `protobuf:"bytes,4,opt,name=subtask_id,json=subtaskId,proto3" json:"subtask_id,omitempty"`
+	CallbackToken       string                 `protobuf:"bytes,5,opt,name=callback_token,json=callbackToken,proto3" json:"callback_token,omitempty"`
+	HeartbeatTimeoutSec int32                  `protobuf:"varint,6,opt,name=heartbeat_timeout_sec,json=heartbeatTimeoutSec,proto3" json:"heartbeat_timeout_sec,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *SubmitRequest) Reset() {
+	*x = SubmitRequest{}
+	mi := &file_remote_executor_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitRequest) ProtoMessage() {}
+
+func (x *SubmitRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_remote_executor_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitRequest.ProtoReflect.Descriptor instead.
+func (*SubmitRequest) Descriptor() ([]byte, []int) {
+	return file_remote_executor_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SubmitRequest) GetFuncName() string {
+	if x != nil {
+		return x.FuncName
+	}
+	return ""
+}
+
+func (x *SubmitRequest) GetInput() []byte {
+	if x != nil {
+		return x.Input
+	}
+	return nil
+}
+
+func (x *SubmitRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *SubmitRequest) GetSubtaskId() string {
+	if x != nil {
+		return x.SubtaskId
+	}
+	return ""
+}
+
+func (x *SubmitRequest) GetCallbackToken() string {
+	if x != nil {
+		return x.CallbackToken
+	}
+	return ""
+}
+
+func (x *SubmitRequest) GetHeartbeatTimeoutSec() int32 {
+	if x != nil {
+		return x.HeartbeatTimeoutSec
+	}
+	return 0
+}
+
+type SubmitResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	ExternalId    string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitResponse) Reset() {
+	*x = SubmitResponse{}
+	mi := &file_remote_executor_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitResponse) ProtoMessage() {}
+
+func (x *SubmitResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_remote_executor_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitResponse.ProtoReflect.Descriptor instead.
+func (*SubmitResponse) Descriptor() ([]byte, []int) {
+	return file_remote_executor_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SubmitResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+func (x *SubmitResponse) GetExternalId() string {
+	if x != nil {
+		return x.ExternalId
+	}
+	return ""
+}
+
+func (x *SubmitResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type HealthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -141,7 +285,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_remote_executor_proto_msgTypes[2]
+	mi := &file_remote_executor_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -153,7 +297,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[2]
+	mi := &file_remote_executor_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -166,7 +310,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{2}
+	return file_remote_executor_proto_rawDescGZIP(), []int{4}
 }
 
 type HealthResponse struct {
@@ -178,7 +322,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_remote_executor_proto_msgTypes[3]
+	mi := &file_remote_executor_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +334,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[3]
+	mi := &file_remote_executor_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -203,7 +347,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{3}
+	return file_remote_executor_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *HealthResponse) GetOk() bool {
@@ -224,7 +368,7 @@ type RegisterRequest struct {
 
 func (x *RegisterRequest) Reset() {
 	*x = RegisterRequest{}
-	mi := &file_remote_executor_proto_msgTypes[4]
+	mi := &file_remote_executor_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -236,7 +380,7 @@ func (x *RegisterRequest) String() string {
 func (*RegisterRequest) ProtoMessage() {}
 
 func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[4]
+	mi := &file_remote_executor_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -249,7 +393,7 @@ func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRequest) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{4}
+	return file_remote_executor_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RegisterRequest) GetNodeId() string {
@@ -282,7 +426,7 @@ type RegisterResponse struct {
 
 func (x *RegisterResponse) Reset() {
 	*x = RegisterResponse{}
-	mi := &file_remote_executor_proto_msgTypes[5]
+	mi := &file_remote_executor_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -294,7 +438,7 @@ func (x *RegisterResponse) String() string {
 func (*RegisterResponse) ProtoMessage() {}
 
 func (x *RegisterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[5]
+	mi := &file_remote_executor_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,7 +451,7 @@ func (x *RegisterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterResponse.ProtoReflect.Descriptor instead.
 func (*RegisterResponse) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{5}
+	return file_remote_executor_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RegisterResponse) GetOk() bool {
@@ -326,7 +470,7 @@ type HeartbeatRequest struct {
 
 func (x *HeartbeatRequest) Reset() {
 	*x = HeartbeatRequest{}
-	mi := &file_remote_executor_proto_msgTypes[6]
+	mi := &file_remote_executor_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -338,7 +482,7 @@ func (x *HeartbeatRequest) String() string {
 func (*HeartbeatRequest) ProtoMessage() {}
 
 func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[6]
+	mi := &file_remote_executor_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -351,7 +495,7 @@ func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatRequest.ProtoReflect.Descriptor instead.
 func (*HeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{6}
+	return file_remote_executor_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *HeartbeatRequest) GetNodeId() string {
@@ -370,7 +514,7 @@ type HeartbeatResponse struct {
 
 func (x *HeartbeatResponse) Reset() {
 	*x = HeartbeatResponse{}
-	mi := &file_remote_executor_proto_msgTypes[7]
+	mi := &file_remote_executor_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +526,7 @@ func (x *HeartbeatResponse) String() string {
 func (*HeartbeatResponse) ProtoMessage() {}
 
 func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[7]
+	mi := &file_remote_executor_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,7 +539,7 @@ func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatResponse.ProtoReflect.Descriptor instead.
 func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{7}
+	return file_remote_executor_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HeartbeatResponse) GetOk() bool {
@@ -418,7 +562,7 @@ type NodeDetail struct {
 
 func (x *NodeDetail) Reset() {
 	*x = NodeDetail{}
-	mi := &file_remote_executor_proto_msgTypes[8]
+	mi := &file_remote_executor_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -430,7 +574,7 @@ func (x *NodeDetail) String() string {
 func (*NodeDetail) ProtoMessage() {}
 
 func (x *NodeDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[8]
+	mi := &file_remote_executor_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -443,7 +587,7 @@ func (x *NodeDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeDetail.ProtoReflect.Descriptor instead.
 func (*NodeDetail) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{8}
+	return file_remote_executor_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NodeDetail) GetNodeId() string {
@@ -489,7 +633,7 @@ type ListNodesRequest struct {
 
 func (x *ListNodesRequest) Reset() {
 	*x = ListNodesRequest{}
-	mi := &file_remote_executor_proto_msgTypes[9]
+	mi := &file_remote_executor_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -501,7 +645,7 @@ func (x *ListNodesRequest) String() string {
 func (*ListNodesRequest) ProtoMessage() {}
 
 func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[9]
+	mi := &file_remote_executor_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -514,7 +658,7 @@ func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodesRequest) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{9}
+	return file_remote_executor_proto_rawDescGZIP(), []int{11}
 }
 
 type ListNodesResponse struct {
@@ -527,7 +671,7 @@ type ListNodesResponse struct {
 
 func (x *ListNodesResponse) Reset() {
 	*x = ListNodesResponse{}
-	mi := &file_remote_executor_proto_msgTypes[10]
+	mi := &file_remote_executor_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -539,7 +683,7 @@ func (x *ListNodesResponse) String() string {
 func (*ListNodesResponse) ProtoMessage() {}
 
 func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[10]
+	mi := &file_remote_executor_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -552,7 +696,7 @@ func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodesResponse) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{10}
+	return file_remote_executor_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListNodesResponse) GetItems() []*NodeDetail {
@@ -578,7 +722,7 @@ type GetNodeRequest struct {
 
 func (x *GetNodeRequest) Reset() {
 	*x = GetNodeRequest{}
-	mi := &file_remote_executor_proto_msgTypes[11]
+	mi := &file_remote_executor_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +734,7 @@ func (x *GetNodeRequest) String() string {
 func (*GetNodeRequest) ProtoMessage() {}
 
 func (x *GetNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[11]
+	mi := &file_remote_executor_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +747,7 @@ func (x *GetNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeRequest) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{11}
+	return file_remote_executor_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetNodeRequest) GetNodeId() string {
@@ -622,7 +766,7 @@ type GetNodeResponse struct {
 
 func (x *GetNodeResponse) Reset() {
 	*x = GetNodeResponse{}
-	mi := &file_remote_executor_proto_msgTypes[12]
+	mi := &file_remote_executor_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -634,7 +778,7 @@ func (x *GetNodeResponse) String() string {
 func (*GetNodeResponse) ProtoMessage() {}
 
 func (x *GetNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_remote_executor_proto_msgTypes[12]
+	mi := &file_remote_executor_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -647,7 +791,7 @@ func (x *GetNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeResponse.ProtoReflect.Descriptor instead.
 func (*GetNodeResponse) Descriptor() ([]byte, []int) {
-	return file_remote_executor_proto_rawDescGZIP(), []int{12}
+	return file_remote_executor_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetNodeResponse) GetNode() *NodeDetail {
@@ -668,7 +812,20 @@ const file_remote_executor_proto_rawDesc = "" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\"?\n" +
 	"\x0fExecuteResponse\x12\x16\n" +
 	"\x06output\x18\x01 \x01(\fR\x06output\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\x0f\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\xd5\x01\n" +
+	"\rSubmitRequest\x12\x1b\n" +
+	"\tfunc_name\x18\x01 \x01(\tR\bfuncName\x12\x14\n" +
+	"\x05input\x18\x02 \x01(\fR\x05input\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"subtask_id\x18\x04 \x01(\tR\tsubtaskId\x12%\n" +
+	"\x0ecallback_token\x18\x05 \x01(\tR\rcallbackToken\x122\n" +
+	"\x15heartbeat_timeout_sec\x18\x06 \x01(\x05R\x13heartbeatTimeoutSec\"c\n" +
+	"\x0eSubmitResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x1f\n" +
+	"\vexternal_id\x18\x02 \x01(\tR\n" +
+	"externalId\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\x0f\n" +
 	"\rHealthRequest\" \n" +
 	"\x0eHealthResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\"b\n" +
@@ -696,9 +853,10 @@ const file_remote_executor_proto_rawDesc = "" +
 	"\x0eGetNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"J\n" +
 	"\x0fGetNodeResponse\x127\n" +
-	"\x04node\x18\x01 \x01(\v2#.dagflow.remote_executor.NodeDetailR\x04node2\xce\x01\n" +
+	"\x04node\x18\x01 \x01(\v2#.dagflow.remote_executor.NodeDetailR\x04node2\xa9\x02\n" +
 	"\x0eRemoteExecutor\x12\\\n" +
-	"\aExecute\x12'.dagflow.remote_executor.ExecuteRequest\x1a(.dagflow.remote_executor.ExecuteResponse\x12^\n" +
+	"\aExecute\x12'.dagflow.remote_executor.ExecuteRequest\x1a(.dagflow.remote_executor.ExecuteResponse\x12Y\n" +
+	"\x06Submit\x12&.dagflow.remote_executor.SubmitRequest\x1a'.dagflow.remote_executor.SubmitResponse\x12^\n" +
 	"\vHealthCheck\x12&.dagflow.remote_executor.HealthRequest\x1a'.dagflow.remote_executor.HealthResponse2\x95\x03\n" +
 	"\fNodeRegistry\x12_\n" +
 	"\bRegister\x12(.dagflow.remote_executor.RegisterRequest\x1a).dagflow.remote_executor.RegisterResponse\x12b\n" +
@@ -718,39 +876,43 @@ func file_remote_executor_proto_rawDescGZIP() []byte {
 	return file_remote_executor_proto_rawDescData
 }
 
-var file_remote_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_remote_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_remote_executor_proto_goTypes = []any{
 	(*ExecuteRequest)(nil),    // 0: dagflow.remote_executor.ExecuteRequest
 	(*ExecuteResponse)(nil),   // 1: dagflow.remote_executor.ExecuteResponse
-	(*HealthRequest)(nil),     // 2: dagflow.remote_executor.HealthRequest
-	(*HealthResponse)(nil),    // 3: dagflow.remote_executor.HealthResponse
-	(*RegisterRequest)(nil),   // 4: dagflow.remote_executor.RegisterRequest
-	(*RegisterResponse)(nil),  // 5: dagflow.remote_executor.RegisterResponse
-	(*HeartbeatRequest)(nil),  // 6: dagflow.remote_executor.HeartbeatRequest
-	(*HeartbeatResponse)(nil), // 7: dagflow.remote_executor.HeartbeatResponse
-	(*NodeDetail)(nil),        // 8: dagflow.remote_executor.NodeDetail
-	(*ListNodesRequest)(nil),  // 9: dagflow.remote_executor.ListNodesRequest
-	(*ListNodesResponse)(nil), // 10: dagflow.remote_executor.ListNodesResponse
-	(*GetNodeRequest)(nil),    // 11: dagflow.remote_executor.GetNodeRequest
-	(*GetNodeResponse)(nil),   // 12: dagflow.remote_executor.GetNodeResponse
+	(*SubmitRequest)(nil),     // 2: dagflow.remote_executor.SubmitRequest
+	(*SubmitResponse)(nil),    // 3: dagflow.remote_executor.SubmitResponse
+	(*HealthRequest)(nil),     // 4: dagflow.remote_executor.HealthRequest
+	(*HealthResponse)(nil),    // 5: dagflow.remote_executor.HealthResponse
+	(*RegisterRequest)(nil),   // 6: dagflow.remote_executor.RegisterRequest
+	(*RegisterResponse)(nil),  // 7: dagflow.remote_executor.RegisterResponse
+	(*HeartbeatRequest)(nil),  // 8: dagflow.remote_executor.HeartbeatRequest
+	(*HeartbeatResponse)(nil), // 9: dagflow.remote_executor.HeartbeatResponse
+	(*NodeDetail)(nil),        // 10: dagflow.remote_executor.NodeDetail
+	(*ListNodesRequest)(nil),  // 11: dagflow.remote_executor.ListNodesRequest
+	(*ListNodesResponse)(nil), // 12: dagflow.remote_executor.ListNodesResponse
+	(*GetNodeRequest)(nil),    // 13: dagflow.remote_executor.GetNodeRequest
+	(*GetNodeResponse)(nil),   // 14: dagflow.remote_executor.GetNodeResponse
 }
 var file_remote_executor_proto_depIdxs = []int32{
-	8,  // 0: dagflow.remote_executor.ListNodesResponse.items:type_name -> dagflow.remote_executor.NodeDetail
-	8,  // 1: dagflow.remote_executor.GetNodeResponse.node:type_name -> dagflow.remote_executor.NodeDetail
+	10, // 0: dagflow.remote_executor.ListNodesResponse.items:type_name -> dagflow.remote_executor.NodeDetail
+	10, // 1: dagflow.remote_executor.GetNodeResponse.node:type_name -> dagflow.remote_executor.NodeDetail
 	0,  // 2: dagflow.remote_executor.RemoteExecutor.Execute:input_type -> dagflow.remote_executor.ExecuteRequest
-	2,  // 3: dagflow.remote_executor.RemoteExecutor.HealthCheck:input_type -> dagflow.remote_executor.HealthRequest
-	4,  // 4: dagflow.remote_executor.NodeRegistry.Register:input_type -> dagflow.remote_executor.RegisterRequest
-	6,  // 5: dagflow.remote_executor.NodeRegistry.Heartbeat:input_type -> dagflow.remote_executor.HeartbeatRequest
-	9,  // 6: dagflow.remote_executor.NodeRegistry.ListNodes:input_type -> dagflow.remote_executor.ListNodesRequest
-	11, // 7: dagflow.remote_executor.NodeRegistry.GetNode:input_type -> dagflow.remote_executor.GetNodeRequest
-	1,  // 8: dagflow.remote_executor.RemoteExecutor.Execute:output_type -> dagflow.remote_executor.ExecuteResponse
-	3,  // 9: dagflow.remote_executor.RemoteExecutor.HealthCheck:output_type -> dagflow.remote_executor.HealthResponse
-	5,  // 10: dagflow.remote_executor.NodeRegistry.Register:output_type -> dagflow.remote_executor.RegisterResponse
-	7,  // 11: dagflow.remote_executor.NodeRegistry.Heartbeat:output_type -> dagflow.remote_executor.HeartbeatResponse
-	10, // 12: dagflow.remote_executor.NodeRegistry.ListNodes:output_type -> dagflow.remote_executor.ListNodesResponse
-	12, // 13: dagflow.remote_executor.NodeRegistry.GetNode:output_type -> dagflow.remote_executor.GetNodeResponse
-	8,  // [8:14] is the sub-list for method output_type
-	2,  // [2:8] is the sub-list for method input_type
+	2,  // 3: dagflow.remote_executor.RemoteExecutor.Submit:input_type -> dagflow.remote_executor.SubmitRequest
+	4,  // 4: dagflow.remote_executor.RemoteExecutor.HealthCheck:input_type -> dagflow.remote_executor.HealthRequest
+	6,  // 5: dagflow.remote_executor.NodeRegistry.Register:input_type -> dagflow.remote_executor.RegisterRequest
+	8,  // 6: dagflow.remote_executor.NodeRegistry.Heartbeat:input_type -> dagflow.remote_executor.HeartbeatRequest
+	11, // 7: dagflow.remote_executor.NodeRegistry.ListNodes:input_type -> dagflow.remote_executor.ListNodesRequest
+	13, // 8: dagflow.remote_executor.NodeRegistry.GetNode:input_type -> dagflow.remote_executor.GetNodeRequest
+	1,  // 9: dagflow.remote_executor.RemoteExecutor.Execute:output_type -> dagflow.remote_executor.ExecuteResponse
+	3,  // 10: dagflow.remote_executor.RemoteExecutor.Submit:output_type -> dagflow.remote_executor.SubmitResponse
+	5,  // 11: dagflow.remote_executor.RemoteExecutor.HealthCheck:output_type -> dagflow.remote_executor.HealthResponse
+	7,  // 12: dagflow.remote_executor.NodeRegistry.Register:output_type -> dagflow.remote_executor.RegisterResponse
+	9,  // 13: dagflow.remote_executor.NodeRegistry.Heartbeat:output_type -> dagflow.remote_executor.HeartbeatResponse
+	12, // 14: dagflow.remote_executor.NodeRegistry.ListNodes:output_type -> dagflow.remote_executor.ListNodesResponse
+	14, // 15: dagflow.remote_executor.NodeRegistry.GetNode:output_type -> dagflow.remote_executor.GetNodeResponse
+	9,  // [9:16] is the sub-list for method output_type
+	2,  // [2:9] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name
@@ -767,7 +929,7 @@ func file_remote_executor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_remote_executor_proto_rawDesc), len(file_remote_executor_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -49,7 +49,11 @@ func (f *GRPCFactory) Create(config map[string]any) (executor.ExecutorProvider, 
 }
 
 func parseTimeoutSeconds(config map[string]any, fallback time.Duration) time.Duration {
-	switch t := config["timeout"].(type) {
+	return parseDurationFieldSeconds(config, "timeout", fallback)
+}
+
+func parseDurationFieldSeconds(config map[string]any, key string, fallback time.Duration) time.Duration {
+	switch t := config[key].(type) {
 	case float64:
 		if t > 0 {
 			return time.Duration(t) * time.Second

@@ -5,6 +5,7 @@ import (
 
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	"github.com/caiflower/dagflow/internal/service"
+	"github.com/caiflower/dagflow/taskx"
 )
 
 // ExecutionGrpcService Execution gRPC 服务实现
@@ -76,6 +77,71 @@ func (s *ExecutionGrpcService) Retry(ctx context.Context, req *pb.RetryExecution
 	}, nil
 }
 
+func (s *ExecutionGrpcService) ReportProgress(ctx context.Context, req *pb.ReportProgressRequest) (*pb.ReportProgressResponse, error) {
+	res, err := s.svc.ReportProgress(ctx, taskx.ProgressReport{
+		TaskID:        req.GetTaskId(),
+		SubtaskID:     req.GetSubtaskId(),
+		CallbackToken: req.GetCallbackToken(),
+		Progress:      req.GetProgress(),
+		HasProgress:   req.GetHasProgress() || req.GetProgress() > 0,
+		Message:       req.GetMessage(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.ReportProgressResponse{Cancelled: res.Cancelled}, nil
+}
+
+func (s *ExecutionGrpcService) ReportProgressBatch(ctx context.Context, req *pb.ReportProgressBatchRequest) (*pb.ReportProgressBatchResponse, error) {
+	reports := make([]taskx.ProgressReport, len(req.GetItems()))
+	for i, item := range req.GetItems() {
+		reports[i] = taskx.ProgressReport{
+			TaskID:        item.GetTaskId(),
+			SubtaskID:     item.GetSubtaskId(),
+			CallbackToken: item.GetCallbackToken(),
+			Progress:      item.GetProgress(),
+			HasProgress:   item.GetHasProgress() || item.GetProgress() > 0,
+			Message:       item.GetMessage(),
+		}
+	}
+	results, errs, err := s.svc.ReportProgressBatch(ctx, reports)
+	if err != nil {
+		return nil, err
+	}
+	resp := &pb.ReportProgressBatchResponse{
+		Results: make([]*pb.ReportProgressBatchItemResult, len(reports)),
+	}
+	for i, r := range reports {
+		item := &pb.ReportProgressBatchItemResult{SubtaskId: r.SubtaskID}
+		if errs[i] != nil {
+			item.Ok = false
+			item.Error = errs[i].Error()
+		} else {
+			item.Ok = true
+			if results[i] != nil {
+				item.Cancelled = results[i].Cancelled
+			}
+		}
+		resp.Results[i] = item
+	}
+	return resp, nil
+}
+
+func (s *ExecutionGrpcService) ReportResult(ctx context.Context, req *pb.ReportResultRequest) (*pb.ReportResultResponse, error) {
+	err := s.svc.ReportResult(ctx, taskx.AsyncResultReport{
+		TaskID:        req.GetTaskId(),
+		SubtaskID:     req.GetSubtaskId(),
+		CallbackToken: req.GetCallbackToken(),
+		State:         req.GetState(),
+		Output:        req.GetOutput(),
+		Error:         req.GetError(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.ReportResultResponse{Ok: true}, nil
+}
+
 func execToProto(e *service.Execution) *pb.Execution {
 	if e == nil {
 		return nil
@@ -91,8 +157,10 @@ func execToProto(e *service.Execution) *pb.Execution {
 			StartTime:  n.StartTime,
 			EndTime:    n.EndTime,
 			DurationMs: n.DurationMs,
-			NodeType:   n.NodeType,
-			Protocol:   n.Protocol,
+			NodeType:        n.NodeType,
+			Protocol:        n.Protocol,
+			Progress:        n.Progress,
+			ProgressMessage: n.ProgressMessage,
 		}
 	}
 	return &pb.Execution{

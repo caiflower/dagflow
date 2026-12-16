@@ -35,6 +35,7 @@ import (
 	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 	httptransport "github.com/caiflower/dagflow/internal/transport/http"
 	kafkatransport "github.com/caiflower/dagflow/internal/transport/kafka"
+	"github.com/caiflower/dagflow/taskx"
 )
 
 // App owns the assembled DAGFlow server components and their startup wiring.
@@ -104,6 +105,7 @@ func (a *App) initServices() {
 	execGrpcSvc := grpctransport.NewExecutionGrpcService(execSvc)
 
 	a.redisClient = initRedis()
+	taskx.SetAsyncRedisClient(a.redisClient, config.Prop.Storage.RedisKeyPrefix)
 
 	a.nodeReg = noderegistry.NewNodeRegistry(a.redisClient)
 	provider.SetNodeRegistry(a.nodeReg)

@@ -2,21 +2,37 @@ package tests
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/caiflower/common-tools/web/common/e"
-	"github.com/caiflower/dagflow/internal/converter"
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
+	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func sampleLinearNodes() ([]converter.FlowNode, []converter.FlowEdge) {
+func sampleLinearNodes(t *testing.T) ([]converter.FlowNode, []converter.FlowEdge) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/step1":
+			_, _ = w.Write([]byte(`{"output":"step1"}`))
+		case "/step2":
+			_, _ = w.Write([]byte(`{"output":"step2"}`))
+		default:
+			_, _ = w.Write([]byte(`{"output":"ok"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
 	nodes := []converter.FlowNode{
 		{ID: "start", Name: "Start", Type: "start"},
-		{ID: "n1", Name: "Step 1", Type: "task", Protocol: "local", Config: map[string]any{"command": "echo step1"}},
-		{ID: "n2", Name: "Step 2", Type: "task", Protocol: "local", Config: map[string]any{"command": "echo step2"}},
+		{ID: "n1", Name: "Step 1", Type: "task", Protocol: "http", Config: map[string]any{"url": srv.URL + "/step1", "method": "POST"}},
+		{ID: "n2", Name: "Step 2", Type: "task", Protocol: "http", Config: map[string]any{"url": srv.URL + "/step2", "method": "POST"}},
 		{ID: "end", Name: "End", Type: "end"},
 	}
 	edges := []converter.FlowEdge{
@@ -32,7 +48,7 @@ func TestFlowCRUDAndPagination(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 
 	f1, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:        "alpha-flow",
@@ -90,7 +106,7 @@ func TestFlowPartialUpdateValidation(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 	created, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:  "partial-update-flow",
 		Nodes: nodes,
@@ -115,7 +131,7 @@ func TestFlowPartialUpdateValidation(t *testing.T) {
 		ID: created.ID,
 		Nodes: []converter.FlowNode{
 			{ID: "start", Name: "Start", Type: "start"},
-			{ID: "n1", Name: "Step 1", Type: "task", Protocol: "local"},
+			{ID: "n1", Name: "Step 1", Type: "task", Protocol: "http", Config: map[string]any{"url": "http://example.com/step1"}},
 			{ID: "end", Name: "End", Type: "end"},
 		},
 	})
@@ -139,7 +155,7 @@ func TestFlowGrpcServiceEndToEnd(t *testing.T) {
 		Description: "created via grpc service",
 		Nodes: []*pb.FlowNode{
 			{Id: "start", Name: "Start", Type: "start"},
-			{Id: "step1", Name: "Step 1", Type: "task", Protocol: "local"},
+			{Id: "step1", Name: "Step 1", Type: "task", Protocol: "http", ConfigJson: `{"url":"http://example.com/step1"}`},
 			{Id: "end", Name: "End", Type: "end"},
 		},
 		Edges: []*pb.FlowEdge{

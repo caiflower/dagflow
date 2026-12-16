@@ -2,13 +2,13 @@ package tests
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 
 	ctotel "github.com/caiflower/common-tools/otel"
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/common-tools/web"
 	webconfig "github.com/caiflower/common-tools/web/app/server/config"
 	httptransport "github.com/caiflower/dagflow/internal/transport/http"
@@ -89,7 +89,7 @@ func TestHTTPRouterWithOTelEnabled(t *testing.T) {
 		"description": "created via http router",
 		"nodes": [
 			{"id": "start", "name": "Start", "type": "start"},
-			{"id": "n1", "name": "Step 1", "type": "task", "protocol": "local"},
+			{"id": "n1", "name": "Step 1", "type": "task", "protocol": "http", "config": {"url": "http://example.com/step1"}},
 			{"id": "end", "name": "End", "type": "end"}
 		],
 		"edges": [

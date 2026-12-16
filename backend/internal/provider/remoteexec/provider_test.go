@@ -2,12 +2,12 @@ package remoteexec
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/caiflower/common-tools/pkg/json"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"

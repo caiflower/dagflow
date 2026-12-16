@@ -2,11 +2,9 @@ package tests
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +20,7 @@ func TestExecutionEndToEndLocalDAG(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:  "local-dag-flow",
 		Nodes: nodes,
@@ -113,7 +111,17 @@ func TestExecutionRetryFailedFlow(t *testing.T) {
 	resetTestState(t)
 	ctx := context.Background()
 
-	markerFile := filepath.Join(t.TempDir(), "allow_pass")
+	var allowPass atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !allowPass.Load() {
+			http.Error(w, "not ready", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	}))
+	defer srv.Close()
+
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name: "retryable-flow",
 		Nodes: []converter.FlowNode{
@@ -122,9 +130,10 @@ func TestExecutionRetryFailedFlow(t *testing.T) {
 				ID:       "flaky",
 				Name:     "Flaky Step",
 				Type:     "task",
-				Protocol: "local",
+				Protocol: "http",
 				Config: map[string]any{
-					"command": fmt.Sprintf("test -f %s", markerFile),
+					"url":    srv.URL,
+					"method": "POST",
 				},
 			},
 			{ID: "end", Name: "End", Type: "end"},
@@ -142,7 +151,7 @@ func TestExecutionRetryFailedFlow(t *testing.T) {
 	failedExec := waitForExecutionTerminal(t, submitted.ID, 15*time.Second)
 	assert.Equal(t, "failed", failedExec.State)
 
-	require.NoError(t, os.WriteFile(markerFile, []byte("ok"), 0o600))
+	allowPass.Store(true)
 
 	resetCount, err := env.execSvc.Retry(ctx, submitted.ID)
 	require.NoError(t, err)

@@ -4,13 +4,13 @@ import (
 	"context"
 
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
-	"github.com/caiflower/dagflow/internal/protocol"
+	"github.com/caiflower/dagflow/internal/provider"
 )
 
 // ProtocolGrpcService Protocol gRPC 服务实现
 type ProtocolGrpcService struct {
 	pb.UnimplementedProtocolServiceServer
-	Registry *protocol.Registry `autowired:""`
+	Registry *provider.Registry `autowired:""`
 }
 
 func NewProtocolGrpcService() *ProtocolGrpcService {
@@ -31,7 +31,7 @@ func (s *ProtocolGrpcService) Get(_ context.Context, req *pb.GetProtocolRequest)
 	if err != nil {
 		return nil, err
 	}
-	info := protocol.ProtocolInfo{
+	info := provider.Info{
 		Name:         factory.Name(),
 		DisplayName:  factory.DisplayName(),
 		Description:  factory.Description(),
@@ -40,7 +40,7 @@ func (s *ProtocolGrpcService) Get(_ context.Context, req *pb.GetProtocolRequest)
 	return &pb.ProtocolResponse{Protocol: protocolInfoToProto(info)}, nil
 }
 
-func protocolInfoToProto(info protocol.ProtocolInfo) *pb.ProtocolInfo {
+func protocolInfoToProto(info provider.Info) *pb.ProtocolInfo {
 	fields := make([]*pb.ConfigField, len(info.ConfigSchema.Fields))
 	for i, f := range info.ConfigSchema.Fields {
 		fields[i] = &pb.ConfigField{

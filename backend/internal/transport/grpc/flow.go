@@ -2,8 +2,8 @@ package grpctransport
 
 import (
 	"context"
-	"encoding/json"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"

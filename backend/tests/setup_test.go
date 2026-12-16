@@ -19,7 +19,6 @@ import (
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/internal/noderegistry"
-	"github.com/caiflower/dagflow/internal/protocol"
 	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/internal/provider/remoteexec"
 	"github.com/caiflower/dagflow/internal/service"
@@ -119,9 +118,7 @@ func setupIntegrationEnv() (res *integrationEnv, err error) {
 
 	bean.SetBeanOverwrite("dagflow", e.dbClient)
 
-	protoReg := protocol.NewRegistry()
-	protocol.RegisterBuiltinProtocols(protoReg)
-	bean.AddBean(protoReg)
+	bean.AddBean(provider.Default())
 
 	dao.Init()
 	dao.InitExecutionRecord()

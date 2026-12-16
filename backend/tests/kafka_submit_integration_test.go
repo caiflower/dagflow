@@ -2,7 +2,6 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/alicebob/miniredis/v2"
 	xkafka "github.com/caiflower/common-tools/kafka"
+	"github.com/caiflower/common-tools/pkg/json"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/internal/config"
 	kafkatransport "github.com/caiflower/dagflow/internal/transport/kafka"
@@ -49,7 +49,7 @@ func TestKafkaSubmitIntegration_EndToEndAndIdempotency(t *testing.T) {
 	ctx := context.Background()
 	service.SetExecutionRedisClient(env.redisClient)
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:  "kafka-submit-itest-flow",
 		Nodes: nodes,
@@ -136,7 +136,7 @@ func TestKafkaSubmitIntegration_ConcurrentRedelivery(t *testing.T) {
 	ctx := context.Background()
 	service.SetExecutionRedisClient(env.redisClient)
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:  "kafka-concurrent-idem-flow",
 		Nodes: nodes,
@@ -235,7 +235,7 @@ func TestKafkaSubmitIntegration_RedisUnavailableDegradesToDB(t *testing.T) {
 	service.SetExecutionRedisClient(brokenRedis)
 	defer service.SetExecutionRedisClient(env.redisClient)
 
-	nodes, edges := sampleLinearNodes()
+	nodes, edges := sampleLinearNodes(t)
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name:  "kafka-redis-down-flow",
 		Nodes: nodes,

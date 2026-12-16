@@ -2,12 +2,12 @@ package redisd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/common-tools/pkg/logger"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/redis/go-redis/v9"

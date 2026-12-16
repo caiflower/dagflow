@@ -2,10 +2,10 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/service"
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"

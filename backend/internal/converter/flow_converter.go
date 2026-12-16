@@ -2,11 +2,11 @@ package converter
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/taskx"
@@ -317,7 +317,7 @@ func parseNonNegativeInt(cfg map[string]any, key string) (int64, bool) {
 		if v >= 0 {
 			return int64(v), true
 		}
-	case json.Number:
+	case interface{ Int64() (int64, error) }:
 		if n, err := v.Int64(); err == nil && n >= 0 {
 			return n, true
 		}

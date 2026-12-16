@@ -29,7 +29,6 @@ import (
 	webconfig "github.com/caiflower/common-tools/web/app/server/config"
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/noderegistry"
-	"github.com/caiflower/dagflow/internal/protocol"
 	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/internal/provider/remoteexec"
 	"github.com/caiflower/dagflow/internal/service"
@@ -43,7 +42,7 @@ type App struct {
 	engine           *web.Engine
 	dbClient         *dbv1.Client
 	redisClient      v2.RedisClient
-	protocolRegistry *protocol.Registry
+	providerRegistry *provider.Registry
 	nodeReg          *noderegistry.NodeRegistry
 	remotePool       *remoteexec.ConnPool
 	grpcServer       *grpctransport.GrpcServer
@@ -80,9 +79,8 @@ func (a *App) Run() {
 }
 
 func (a *App) initBeans() {
-	a.protocolRegistry = protocol.NewRegistry()
-	protocol.RegisterBuiltinProtocols(a.protocolRegistry)
-	bean.AddBean(a.protocolRegistry)
+	a.providerRegistry = provider.Default()
+	bean.AddBean(a.providerRegistry)
 
 	service.Init()
 	service.InitExec()

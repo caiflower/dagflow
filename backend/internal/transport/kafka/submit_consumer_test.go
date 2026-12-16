@@ -2,7 +2,6 @@ package kafkatransport
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/caiflower/common-tools/global"
 	xkafka "github.com/caiflower/common-tools/kafka"
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/common-tools/web/common/e"
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/service"

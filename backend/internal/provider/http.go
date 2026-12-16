@@ -3,15 +3,37 @@ package provider
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/taskx/executor"
 )
+
+// HTTPFactory defines the HTTP protocol schema and creates HTTP ExecutorProviders.
+type HTTPFactory struct{}
+
+func (f *HTTPFactory) Name() string        { return "http" }
+func (f *HTTPFactory) DisplayName() string { return "HTTP" }
+func (f *HTTPFactory) Description() string { return "通过 HTTP REST API 调用远程服务" }
+
+func (f *HTTPFactory) ConfigSchema() ConfigSchema {
+	return ConfigSchema{
+		Fields: append([]ConfigField{
+			{Name: "url", Label: "请求地址", Type: "string", Required: true, Description: "HTTP 请求 URL"},
+			{Name: "method", Label: "请求方法", Type: "select", Required: true, Default: "POST", Options: []string{"GET", "POST", "PUT", "DELETE"}},
+			{Name: "headers", Label: "请求头", Type: "textarea", Required: false, Description: "JSON 格式的请求头"},
+			{Name: "timeout", Label: "超时时间(秒)", Type: "number", Required: false, Default: "30"},
+		}, commonRetryFields()...),
+	}
+}
+
+func (f *HTTPFactory) Create(config map[string]any) (executor.ExecutorProvider, error) {
+	return newHTTPProvider(config)
+}
 
 type httpProvider struct {
 	url     string
@@ -39,10 +61,7 @@ func newHTTPProvider(config map[string]any) (*httpProvider, error) {
 		}
 	}
 
-	timeout := 30 * time.Second
-	if t, ok := config["timeout"].(float64); ok && t > 0 {
-		timeout = time.Duration(t) * time.Second
-	}
+	timeout := parseTimeoutSeconds(config, 30*time.Second)
 
 	return &httpProvider{
 		url:     url,

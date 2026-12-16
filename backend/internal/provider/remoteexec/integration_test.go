@@ -2,11 +2,11 @@ package remoteexec
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"testing"
 	"time"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"

@@ -2,12 +2,14 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/service"
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
@@ -46,14 +48,29 @@ func TestBranchDAGExecutionEndToEnd(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	stepSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/prep":
+			_, _ = w.Write([]byte(`{"output":"prepared"}`))
+		case "/branchA":
+			_, _ = w.Write([]byte(`{"output":"took-branch-A"}`))
+		case "/branchB":
+			_, _ = w.Write([]byte(`{"output":"took-branch-B"}`))
+		default:
+			_, _ = w.Write([]byte(`{"output":"ok"}`))
+		}
+	}))
+	defer stepSrv.Close()
+
 	flow, err := env.flowSvc.Create(ctx, &service.CreateFlowReq{
 		Name: "branch-dag-flow",
 		Nodes: []converter.FlowNode{
 			{ID: "start", Name: "Start", Type: "start"},
-			{ID: "prep", Name: "Prepare", Type: "task", Protocol: "local", Config: map[string]any{"command": "echo prepared"}},
+			{ID: "prep", Name: "Prepare", Type: "task", Protocol: "http", Config: map[string]any{"url": stepSrv.URL + "/prep", "method": "POST"}},
 			{ID: "router", Name: "Router", Type: "branch", Protocol: "remoteFunc", Config: map[string]any{"funcName": "route.choose", "timeout": float64(5)}},
-			{ID: "branchA", Name: "Branch A", Type: "task", Protocol: "local", Config: map[string]any{"command": "echo took-branch-A"}},
-			{ID: "branchB", Name: "Branch B", Type: "task", Protocol: "local", Config: map[string]any{"command": "echo took-branch-B"}},
+			{ID: "branchA", Name: "Branch A", Type: "task", Protocol: "http", Config: map[string]any{"url": stepSrv.URL + "/branchA", "method": "POST"}},
+			{ID: "branchB", Name: "Branch B", Type: "task", Protocol: "http", Config: map[string]any{"url": stepSrv.URL + "/branchB", "method": "POST"}},
 			{ID: "end", Name: "End", Type: "end"},
 		},
 		Edges: []converter.FlowEdge{

@@ -18,7 +18,6 @@ package kafkatransport
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,6 +31,7 @@ import (
 	kafkav2 "github.com/caiflower/common-tools/kafka/v2"
 	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/bean"
+	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/web/common/e"
 	"github.com/caiflower/dagflow/internal/config"

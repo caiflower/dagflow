@@ -9,7 +9,7 @@ import {
   type Edge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowLeft, Save, Play, Settings, GitBranch, Circle, Square, Plus } from 'lucide-react';
+import { ArrowLeft, Save, Play, Download, Settings, GitBranch, Circle, Square, Plus } from 'lucide-react';
 import { DAGViewer } from '../components/dag';
 import { useFlowStore, useExecutionStore } from '../store';
 import { flowApi, protocolApi, ApiError } from '../api/client';
@@ -21,6 +21,7 @@ import {
   reactFlowToFlowEdges,
   parseNodesJSON,
   parseEdgesJSON,
+  exportFlowToJSON,
 } from '../utils/flowSerializer';
 import { autoLayout } from '../utils/dagLayout';
 import Button from '../components/ui/Button';
@@ -176,6 +177,24 @@ export default function FlowEditorPage() {
     });
   }, [nodes]);
 
+  const handleExportJSON = useCallback(() => {
+    if (!currentFlow) return;
+    const content = exportFlowToJSON(
+      currentFlow.name,
+      currentFlow.description || '',
+      reactFlowToFlowNodes(nodes),
+      reactFlowToFlowEdges(edges),
+    );
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${currentFlow.name.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') || currentFlow.id}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('已导出 Flow JSON');
+  }, [currentFlow, nodes, edges]);
+
   const handleSave = useCallback(async () => {
     if (!currentFlow) return;
     setSaving(true);
@@ -249,6 +268,13 @@ export default function FlowEditorPage() {
           <Badge variant="default">v{currentFlow.version}</Badge>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleExportJSON}
+          >
+            <Download size={14} /> 导出 JSON
+          </Button>
           <Button
             variant="secondary"
             size="sm"

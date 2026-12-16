@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../store/toastStore';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Trash2, GitBranch } from 'lucide-react';
+import { Plus, Search, Trash2, GitBranch, Upload, FileJson } from 'lucide-react';
 import { useFlowStore } from '../store';
 import { ApiError } from '../api/client';
+import { parseImportedFlowJSON } from '../utils/flowSerializer';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
-import Input from '../components/ui/Input';
+import Input, { TextArea } from '../components/ui/Input';
 import Badge from '../components/ui/Badge';
 import { statusBadgeVariant } from '../utils/stateColor';
 
@@ -17,6 +18,49 @@ export default function FlowListPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [showImport, setShowImport] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const importPreview = useMemo(() => {
+    if (!importText.trim()) return { payload: null, error: '' };
+    try {
+      return { payload: parseImportedFlowJSON(importText), error: '' };
+    } catch (e) {
+      return { payload: null, error: e instanceof Error ? e.message : 'JSON 解析失败' };
+    }
+  }, [importText]);
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImportText(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importPreview.payload) return;
+    setImporting(true);
+    try {
+      const flow = await createFlow(importPreview.payload);
+      toast.success(`已导入 Flow「${flow.name}」`);
+      setShowImport(false);
+      setImportText('');
+      navigate(`/flows/${flow.id}`);
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : '导入 Flow 失败';
+      toast.error(msg);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => { loadFlows(1, searchName); }, [loadFlows, searchName]);
 
@@ -49,9 +93,14 @@ export default function FlowListPage() {
             管理和编排你的工作流
           </p>
         </div>
-        <Button onClick={() => setShowCreate(true)} size="md">
-          <Plus size={16} /> 新建 Flow
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setShowImport(true)} size="md">
+            <Upload size={15} /> 导入 JSON
+          </Button>
+          <Button onClick={() => setShowCreate(true)} size="md">
+            <Plus size={16} /> 新建 Flow
+          </Button>
+        </div>
       </div>
 
       {/* Search */}
@@ -197,6 +246,70 @@ export default function FlowListPage() {
               onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
             />
           </div>
+        </div>
+      </Modal>
+      {/* Import JSON Modal */}
+      <Modal
+        open={showImport}
+        onClose={() => { setShowImport(false); setImportText(''); }}
+        title="导入 Flow JSON"
+        width={600}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => { setShowImport(false); setImportText(''); }}>取消</Button>
+            <Button
+              onClick={handleImportSubmit}
+              disabled={!importPreview.payload}
+              loading={importing}
+            >
+              <Upload size={14} /> {importing ? '导入中...' : '确认导入'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              支持选择 <code>.json</code> 文件或直接粘贴（兼容 <code>examples/flows/*.json</code> 与画布导出格式）
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <FileJson size={14} /> 选择 JSON 文件
+            </Button>
+          </div>
+
+          <TextArea
+            label="Flow JSON 内容"
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            rows={12}
+            placeholder={`{\n  "name": "示例流水线",\n  "description": "...",\n  "nodes": [...],\n  "edges": [...]\n}`}
+            error={importPreview.error || undefined}
+          />
+
+          {importPreview.payload && (
+            <div
+              className="flex items-center justify-between px-3 py-2 rounded-[var(--radius-md)] text-xs"
+              style={{ background: 'var(--success-subtle)', color: 'var(--success)' }}
+            >
+              <span className="font-medium truncate">
+                校验通过：{importPreview.payload.name}
+              </span>
+              <span className="shrink-0 ml-3 font-mono">
+                {importPreview.payload.nodes.length} 节点 · {importPreview.payload.edges.length} 边
+              </span>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

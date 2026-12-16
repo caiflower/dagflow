@@ -316,9 +316,25 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 	dao := NewTaskEdgeDAOWithClient(rc)
 	ctx := context.Background()
 
+	now := basic.NewFromTime(time.Now().Truncate(time.Second))
 	edges := []model.TaskEdge{
-		{ID: "e1", TaskID: "t1", FromSubtaskID: "s1", ToSubtaskID: "s2", EdgeType: "control"},
-		{ID: "e2", TaskID: "t1", FromSubtaskID: "s2", ToSubtaskID: "s3", EdgeType: "data"},
+		{
+			ID:            "e1",
+			TaskID:        "t1",
+			FromSubtaskID: "s1",
+			ToSubtaskID:   "s2",
+			EdgeType:      "control",
+			CreateTime:    now,
+		},
+		{
+			ID:            "e2",
+			TaskID:        "t1",
+			FromSubtaskID: "s2",
+			ToSubtaskID:   "s3",
+			EdgeType:      "data",
+			FieldMappings: `[{"source":"out.url","target":"in.fileUrl"}]`,
+			CreateTime:    now,
+		},
 	}
 
 	n, err := dao.BatchInsert(ctx, edges)
@@ -327,7 +343,13 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 
 	got, err := dao.GetByTaskID(ctx, "t1")
 	require.NoError(t, err)
-	assert.Len(t, got, 2)
+	require.Len(t, got, 2)
+	assert.Equal(t, "e1", got[0].ID)
+	assert.Equal(t, "control", got[0].EdgeType)
+	assert.Equal(t, now.String(), got[0].CreateTime.String())
+	assert.Equal(t, "e2", got[1].ID)
+	assert.Equal(t, `[{"source":"out.url","target":"in.fileUrl"}]`, got[1].FieldMappings)
+	assert.Equal(t, now.String(), got[1].CreateTime.String())
 }
 
 func TestTaskEdgeDAO_GetByTaskID_Empty(t *testing.T) {
@@ -432,15 +454,13 @@ func TestKeyBuilder_HashTagConsistency(t *testing.T) {
 func TestKeyBuilder_HashTagExtractedCorrectly(t *testing.T) {
 	kb := newKeyBuilder(nil)
 
-	// Subtask and edge keys should use their own ID but still be in the
-	// same slot when accessed via the task index (which uses {taskID})
-	// The subtask key uses {subtaskID}, not {taskID}, because subtasks
-	// are accessed individually. The index set uses {taskID} for co-location.
+	// Subtask keys use {subtaskID} for independent per-subtask CAS updates, while
+	// the task's edges key uses {taskID} to co-locate with the parent task hash.
 	subKey := kb.subtaskKey("sub-1")
 	assert.Contains(t, subKey, "{sub-1}")
 
-	edgeKey := kb.edgeKey("edge-1")
-	assert.Contains(t, edgeKey, "{edge-1}")
+	edgeKey := kb.edgeIndexKey("task-1")
+	assert.Contains(t, edgeKey, "{task-1}")
 }
 
 // --- Lua Script Tests (2.5.2) ---

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// EmptySentinel is stored inside an index set when a task has zero edges so cache hits can be distinguished from misses.
+	// EmptySentinel is a legacy sentinel value skipped defensively when reading index sets.
 	EmptySentinel = "__empty__"
 
 	// maxBatchCmds caps commands per batch_exec Lua call to avoid lua-time-limit stalls or oversized payloads.
@@ -215,8 +215,6 @@ return {'OK', matched}
 local ttl = tonumber(ARGV[1])
 local subPrefix = ARGV[2]
 local subSuffix = ARGV[3]
-local edgePrefix = ARGV[4]
-local edgeSuffix = ARGV[5]
 
 local count = 0
 if redis.call('EXISTS', KEYS[1]) == 1 then
@@ -235,13 +233,6 @@ if redis.call('EXISTS', KEYS[2]) == 1 then
 	count = count + 1
 end
 if redis.call('EXISTS', KEYS[3]) == 1 then
-	local eids = redis.call('SMEMBERS', KEYS[3])
-	for i = 1, #eids do
-		if eids[i] ~= '__empty__' then
-			redis.call('EXPIRE', edgePrefix .. eids[i] .. edgeSuffix, ttl)
-			count = count + 1
-		end
-	end
 	redis.call('EXPIRE', KEYS[3], ttl)
 	count = count + 1
 end
@@ -251,8 +242,6 @@ return count
 	scriptTaskPersistBundle = `
 local subPrefix = ARGV[1]
 local subSuffix = ARGV[2]
-local edgePrefix = ARGV[3]
-local edgeSuffix = ARGV[4]
 
 local count = 0
 if redis.call('EXISTS', KEYS[1]) == 1 then
@@ -271,13 +260,6 @@ if redis.call('EXISTS', KEYS[2]) == 1 then
 	count = count + 1
 end
 if redis.call('EXISTS', KEYS[3]) == 1 then
-	local eids = redis.call('SMEMBERS', KEYS[3])
-	for i = 1, #eids do
-		if eids[i] ~= '__empty__' then
-			redis.call('PERSIST', edgePrefix .. eids[i] .. edgeSuffix)
-			count = count + 1
-		end
-	end
 	redis.call('PERSIST', KEYS[3])
 	count = count + 1
 end
@@ -288,20 +270,12 @@ return count
 local taskID = ARGV[1]
 local subPrefix = ARGV[2]
 local subSuffix = ARGV[3]
-local edgePrefix = ARGV[4]
-local edgeSuffix = ARGV[5]
 
 local count = 0
 local sids = redis.call('SMEMBERS', KEYS[2])
 for i = 1, #sids do
 	if sids[i] ~= '__empty__' then
 		count = count + redis.call('DEL', subPrefix .. sids[i] .. subSuffix)
-	end
-end
-local eids = redis.call('SMEMBERS', KEYS[3])
-for i = 1, #eids do
-	if eids[i] ~= '__empty__' then
-		count = count + redis.call('DEL', edgePrefix .. eids[i] .. edgeSuffix)
 	end
 end
 count = count + redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
@@ -888,8 +862,6 @@ type taskBundleKeys struct {
 	edgeIdxKey string
 	subPrefix  string
 	subSuffix  string
-	edgePrefix string
-	edgeSuffix string
 }
 
 func newTaskBundleKeys(prefix, taskID string) taskBundleKeys {
@@ -903,8 +875,6 @@ func newTaskBundleKeys(prefix, taskID string) taskBundleKeys {
 		edgeIdxKey: EdgeIndexKey(prefix, taskID),
 		subPrefix:  prefix + ":subtask:{",
 		subSuffix:  "}",
-		edgePrefix: prefix + ":edge:{",
-		edgeSuffix: "}",
 	}
 }
 
@@ -914,25 +884,16 @@ func (e *ScriptExecutor) loadBundleMemberKeys(ctx context.Context, opName string
 	if err != nil && err != redis.Nil {
 		return nil, fmt.Errorf("%s SMembers subtasks: %w", opName, err)
 	}
-	eids, err := c.SMembers(ctx, bk.edgeIdxKey).Result()
-	if err != nil && err != redis.Nil {
-		return nil, fmt.Errorf("%s SMembers edges: %w", opName, err)
-	}
-	keys := make([]string, 0, len(sids)+len(eids))
+	keys := make([]string, 0, len(sids))
 	for _, sid := range sids {
 		if sid != EmptySentinel {
 			keys = append(keys, SubtaskKey(bk.prefix, sid))
 		}
 	}
-	for _, eid := range eids {
-		if eid != EmptySentinel {
-			keys = append(keys, EdgeKey(bk.prefix, eid))
-		}
-	}
 	return keys, nil
 }
 
-// ExpireTaskBundle sets ttlSeconds on the task, its index sets, and all associated subtask and edge keys.
+// ExpireTaskBundle sets ttlSeconds on the task, its subtask index and edges key, and all associated subtask keys.
 func (e *ScriptExecutor) ExpireTaskBundle(ctx context.Context, prefix, taskID string, ttlSeconds int64) error {
 	if ttlSeconds <= 0 {
 		return nil
@@ -941,7 +902,7 @@ func (e *ScriptExecutor) ExpireTaskBundle(ctx context.Context, prefix, taskID st
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskExpireBundle,
 			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey},
-			ttlSeconds, bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
+			ttlSeconds, bk.subPrefix, bk.subSuffix,
 		)
 		return err
 	}
@@ -960,13 +921,13 @@ func (e *ScriptExecutor) ExpireTaskBundle(ctx context.Context, prefix, taskID st
 	return e.ExecBatch(ctx, cmds)
 }
 
-// PersistTaskBundle removes expiration from the task, its index sets, and all associated subtask and edge keys.
+// PersistTaskBundle removes expiration from the task, its subtask index and edges key, and all associated subtask keys.
 func (e *ScriptExecutor) PersistTaskBundle(ctx context.Context, prefix, taskID string) error {
 	bk := newTaskBundleKeys(prefix, taskID)
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskPersistBundle,
 			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey},
-			bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
+			bk.subPrefix, bk.subSuffix,
 		)
 		return err
 	}
@@ -985,14 +946,14 @@ func (e *ScriptExecutor) PersistTaskBundle(ctx context.Context, prefix, taskID s
 	return e.ExecBatch(ctx, cmds)
 }
 
-// DeleteTaskBundle removes the task, its subtasks, edges, index sets, and todo ZSET entries.
+// DeleteTaskBundle removes the task, its subtasks, edges key, index set, and todo ZSET entry.
 func (e *ScriptExecutor) DeleteTaskBundle(ctx context.Context, prefix, taskID string, shardID int32) error {
 	bk := newTaskBundleKeys(prefix, taskID)
 	shardKey := TodoShardSetKey(bk.prefix, shardID)
 	if !e.isCluster {
 		_, err := e.manager.EvalShaInt(ctx, opTaskDeleteBundle,
 			[]string{bk.taskKey, bk.subIdxKey, bk.edgeIdxKey, shardKey},
-			taskID, bk.subPrefix, bk.subSuffix, bk.edgePrefix, bk.edgeSuffix,
+			taskID, bk.subPrefix, bk.subSuffix,
 		)
 		return err
 	}

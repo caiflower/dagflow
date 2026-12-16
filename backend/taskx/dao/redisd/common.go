@@ -60,10 +60,6 @@ func (k *keyBuilder) subtaskKey(id string) string {
 	return fmt.Sprintf("%s:subtask:{%s}", k.prefix, id)
 }
 
-func (k *keyBuilder) edgeKey(id string) string {
-	return fmt.Sprintf("%s:edge:{%s}", k.prefix, id)
-}
-
 // --- Index keys (Sorted Set / Set) ---
 
 func (k *keyBuilder) todoShardSetKey(shardID int32) string {
@@ -252,13 +248,6 @@ func SubtaskKey(prefix, id string) string {
 		prefix = DefaultKeyPrefix
 	}
 	return fmt.Sprintf("%s:subtask:{%s}", prefix, id)
-}
-
-func EdgeKey(prefix, id string) string {
-	if prefix == "" {
-		prefix = DefaultKeyPrefix
-	}
-	return fmt.Sprintf("%s:edge:{%s}", prefix, id)
 }
 
 func TodoShardSetKey(prefix string, shardID int32) string {

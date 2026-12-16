@@ -85,7 +85,7 @@ func TestCachedDAO_WriteThroughAndReadHit(t *testing.T) {
 
 	assert.True(t, mr.Exists(redisd.TaskKey("taskx_test", "task-wt-1")))
 	assert.True(t, mr.Exists(redisd.SubtaskKey("taskx_test", "sub-wt-1")))
-	assert.True(t, mr.Exists(redisd.EdgeKey("taskx_test", "edge-wt-1")))
+	assert.True(t, mr.Exists(redisd.EdgeIndexKey("taskx_test", "task-wt-1")))
 
 	gotTask, err := bundle.TaskDAO.GetByID(ctx, "task-wt-1")
 	require.NoError(t, err)
@@ -244,7 +244,7 @@ func TestCachedDAO_WarmupAndSentinelScan(t *testing.T) {
 	assert.True(t, mr.Exists(redisd.SubtaskKey("taskx_test", "sub-active-1")))
 	assert.False(t, mr.Exists(redisd.TaskKey("taskx_test", "task-done-1")))
 
-	// Edge index should carry EmptySentinel for the 0-edge task so GetByTaskID hits cache cleanly.
+	// Edges key should store "[]" for the 0-edge task so GetByTaskID hits cache cleanly.
 	hit, edges, err := redisd.GetEdgesByTaskIDWithHit(ctx, bundle.Coordinator.client, bundle.Coordinator.keyCfg, "task-active-1")
 	require.NoError(t, err)
 	assert.True(t, hit)
@@ -473,7 +473,7 @@ func TestCachedDAO_TerminalSubtaskAndEdgeBackfill_SetsTTL(t *testing.T) {
 	mr.FastForward(10 * time.Minute)
 	assert.False(t, mr.Exists(redisd.TaskKey("taskx_test", "task-hist-1")))
 	assert.False(t, mr.Exists(redisd.SubtaskKey("taskx_test", "sub-hist-1")))
-	assert.False(t, mr.Exists(redisd.EdgeKey("taskx_test", "edge-hist-1")))
+	assert.False(t, mr.Exists(redisd.EdgeIndexKey("taskx_test", "task-hist-1")))
 
 	subs, err := bundle.SubtaskDAO.GetByTaskID(ctx, "task-hist-1")
 	require.NoError(t, err)
@@ -484,7 +484,6 @@ func TestCachedDAO_TerminalSubtaskAndEdgeBackfill_SetsTTL(t *testing.T) {
 	edges, err := bundle.TaskEdgeDAO.GetByTaskID(ctx, "task-hist-1")
 	require.NoError(t, err)
 	require.Len(t, edges, 1)
-	assert.True(t, mr.TTL(redisd.EdgeKey("taskx_test", "edge-hist-1")) > 0)
 	assert.True(t, mr.TTL(redisd.EdgeIndexKey("taskx_test", "task-hist-1")) > 0)
 }
 

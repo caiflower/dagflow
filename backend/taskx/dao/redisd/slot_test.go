@@ -102,22 +102,21 @@ func TestScriptExecutor_ExpirePersistDeleteBundle(t *testing.T) {
 	require.NoError(t, exec.ExpireTaskBundle(ctx, keyCfg.Prefix, "t-bundle", 60))
 	assert.True(t, mr.TTL(TaskKey(keyCfg.Prefix, "t-bundle")) > 0)
 	assert.True(t, mr.TTL(SubtaskKey(keyCfg.Prefix, "s-1")) > 0)
-	assert.True(t, mr.TTL(EdgeKey(keyCfg.Prefix, "e-1")) > 0)
+	assert.True(t, mr.TTL(EdgeIndexKey(keyCfg.Prefix, "t-bundle")) > 0)
 
 	require.NoError(t, exec.PersistTaskBundle(ctx, keyCfg.Prefix, "t-bundle"))
 	assert.Equal(t, time.Duration(0), mr.TTL(TaskKey(keyCfg.Prefix, "t-bundle")))
 	assert.Equal(t, time.Duration(0), mr.TTL(SubtaskKey(keyCfg.Prefix, "s-1")))
-	assert.Equal(t, time.Duration(0), mr.TTL(EdgeKey(keyCfg.Prefix, "e-1")))
+	assert.Equal(t, time.Duration(0), mr.TTL(EdgeIndexKey(keyCfg.Prefix, "t-bundle")))
 
 	require.NoError(t, exec.DeleteTaskBundle(ctx, keyCfg.Prefix, "t-bundle", 3))
 	assert.False(t, mr.Exists(TaskKey(keyCfg.Prefix, "t-bundle")))
 	assert.False(t, mr.Exists(SubtaskKey(keyCfg.Prefix, "s-1")))
-	assert.False(t, mr.Exists(EdgeKey(keyCfg.Prefix, "e-1")))
 	assert.False(t, mr.Exists(SubtaskIndexKey(keyCfg.Prefix, "t-bundle")))
 	assert.False(t, mr.Exists(EdgeIndexKey(keyCfg.Prefix, "t-bundle")))
 }
 
-// TestScriptExecutor_EmptySentinelAndTodoSentinel verifies empty edge hit detection and todo warmup sentinel.
+// TestScriptExecutor_EmptyEdgesAndTodoSentinel verifies empty edge JSON array hit detection and todo warmup sentinel.
 func TestScriptExecutor_EmptySentinelAndTodoSentinel(t *testing.T) {
 	mr, client := setupSlotTestRedis(t)
 	ctx := context.Background()
@@ -182,11 +181,16 @@ func TestScriptExecutor_ClusterModePathsAndChunking(t *testing.T) {
 	}
 
 	// GetByIndex, GetTodoByShards, ExpireTaskBundle, PersistTaskBundle, DeleteTaskBundle in cluster mode.
-	require.NoError(t, clusterExec.ExecBatch(ctx, []RedisCmd{
+	edgeCmds, err := BuildEdgeInsertCmds(keyCfg, "c-0", []model.TaskEdge{
+		{ID: "ce-1", TaskID: "c-0", FromSubtaskID: "cs-1", ToSubtaskID: "cs-2", EdgeType: "control"},
+	})
+	require.NoError(t, err)
+	batchCmds := append([]RedisCmd{
 		{Key: SubtaskIndexKey(keyCfg.Prefix, "c-0"), Args: []interface{}{"SADD", SubtaskIndexKey(keyCfg.Prefix, "c-0"), "cs-1"}},
 		HSetCmd(SubtaskKey(keyCfg.Prefix, "cs-1"), map[string]string{"id": "cs-1", "taskID": "c-0", "status": "1"}),
 		{Key: TodoShardSetKey(keyCfg.Prefix, 2), Args: []interface{}{"ZADD", TodoShardSetKey(keyCfg.Prefix, 2), "100", "c-0"}},
-	}))
+	}, edgeCmds...)
+	require.NoError(t, clusterExec.ExecBatch(ctx, batchCmds))
 
 	hit, items, err := clusterExec.GetByIndex(ctx, SubtaskIndexKey(keyCfg.Prefix, "c-0"), keyCfg.Prefix+":subtask:{", "}")
 	require.NoError(t, err)
@@ -204,13 +208,16 @@ func TestScriptExecutor_ClusterModePathsAndChunking(t *testing.T) {
 	require.NoError(t, clusterExec.ExpireTaskBundle(ctx, keyCfg.Prefix, "c-0", 60))
 	assert.True(t, mr.TTL(TaskKey(keyCfg.Prefix, "c-0")) > 0)
 	assert.True(t, mr.TTL(SubtaskKey(keyCfg.Prefix, "cs-1")) > 0)
+	assert.True(t, mr.TTL(EdgeIndexKey(keyCfg.Prefix, "c-0")) > 0)
 
 	require.NoError(t, clusterExec.PersistTaskBundle(ctx, keyCfg.Prefix, "c-0"))
 	assert.Equal(t, time.Duration(0), mr.TTL(TaskKey(keyCfg.Prefix, "c-0")))
+	assert.Equal(t, time.Duration(0), mr.TTL(EdgeIndexKey(keyCfg.Prefix, "c-0")))
 
 	require.NoError(t, clusterExec.DeleteTaskBundle(ctx, keyCfg.Prefix, "c-0", 2))
 	assert.False(t, mr.Exists(TaskKey(keyCfg.Prefix, "c-0")))
 	assert.False(t, mr.Exists(SubtaskKey(keyCfg.Prefix, "cs-1")))
+	assert.False(t, mr.Exists(EdgeIndexKey(keyCfg.Prefix, "c-0")))
 }
 
 // TestTaskDAO_SetStateInsideRunInTx_MaintainsZSet verifies redisd SetState updates todo ZSET inside RunInTx.

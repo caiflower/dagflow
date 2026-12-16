@@ -124,7 +124,7 @@ func TestHybridBackupManager_ArchivesSQLAndCleansRedis(t *testing.T) {
 	require.NotNil(t, bakTask)
 	assert.False(t, mr.Exists(redisd.TaskKey(keyCfg.Prefix, "task-old-1")))
 	assert.False(t, mr.Exists(redisd.SubtaskKey(keyCfg.Prefix, "sub-old-1")))
-	assert.False(t, mr.Exists(redisd.EdgeKey(keyCfg.Prefix, "edge-old-1")))
+	assert.False(t, mr.Exists(redisd.EdgeIndexKey(keyCfg.Prefix, "task-old-1")))
 
 	assert.True(t, mr.Exists(redisd.TaskKey(keyCfg.Prefix, "task-recent-1")))
 	recent, err := bundle.TaskDAO.GetByID(ctx, "task-recent-1")

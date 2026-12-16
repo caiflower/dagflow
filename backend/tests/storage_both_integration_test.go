@@ -199,7 +199,7 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	assert.Equal(t, 1, archivedCount)
 	assert.False(t, mr.Exists(redisd.TaskKey(keyCfg.Prefix, "both-t-1")))
 	assert.False(t, mr.Exists(redisd.SubtaskKey(keyCfg.Prefix, "both-s-1")))
-	assert.False(t, mr.Exists(redisd.EdgeKey(keyCfg.Prefix, "both-e-1")))
+	assert.False(t, mr.Exists(redisd.EdgeIndexKey(keyCfg.Prefix, "both-t-1")))
 
 	archivedDetails, err := querySvc.GetTasks(ctx, []string{"both-t-1"})
 	require.NoError(t, err)

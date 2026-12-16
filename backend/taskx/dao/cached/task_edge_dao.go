@@ -105,9 +105,6 @@ func (d *cachedTaskEdgeDAO) backfillEdges(ctx context.Context, taskID string, ed
 	}
 	if ttlSec := d.coord.BackfillTTLForTask(ctx, taskID); ttlSec > 0 {
 		cmds = append(cmds, expireCmd(redisd.EdgeIndexKey(d.keyCfg.Prefix, taskID), ttlSec))
-		for i := range edges {
-			cmds = append(cmds, expireCmd(redisd.EdgeKey(d.keyCfg.Prefix, edges[i].ID), ttlSec))
-		}
 	}
 	if err := d.scripts.ExecBatch(ctx, cmds); err != nil {
 		d.coord.MarkDegraded(err)

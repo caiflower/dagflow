@@ -11,7 +11,6 @@ func TestKeyBuilder_DefaultPrefix(t *testing.T) {
 	kb := newKeyBuilder(nil)
 	assert.Equal(t, "taskx:task:{t1}", kb.taskKey("t1"))
 	assert.Equal(t, "taskx:subtask:{s1}", kb.subtaskKey("s1"))
-	assert.Equal(t, "taskx:edge:{e1}", kb.edgeKey("e1"))
 	assert.Equal(t, "taskx:todo:shard:3", kb.todoShardSetKey(3))
 	assert.Equal(t, "taskx:task:{t1}:subtasks", kb.subtaskIndexKey("t1"))
 	assert.Equal(t, "taskx:task:{t1}:edges", kb.edgeIndexKey("t1"))

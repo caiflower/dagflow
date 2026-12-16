@@ -21,10 +21,9 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `redis` / `both` | 活跃期无 TTL；`both` 终态设 `terminal_ttl`（默认 `1h`）；归档时删除 |
 | `{prefix}:subtask:{subtaskID}` | Hash | 单个子任务节点详情 | `redis` / `both` | 同所属任务 |
-| `{prefix}:edge:{edgeID}` | Hash | 单条 DAG 边（控制/数据依赖）详情 | `redis` / `both` | 同所属任务 |
 | `{prefix}:todo:shard:{shardID}` | ZSet | 分片待调度队列（按执行时间排序） | `redis` / `both` | 无 TTL；终态 `ZREM`，重试重新 `ZADD` |
 | `{prefix}:task:{taskID}:subtasks` | Set | 任务到子任务 ID 的关联索引 | `redis` / `both` | 同所属任务 |
-| `{prefix}:task:{taskID}:edges` | Set | 任务到边 ID 的关联索引（含空边哨兵） | `redis` / `both` | 同所属任务 |
+| `{prefix}:task:{taskID}:edges` | String | 任务的全部 DAG 边列表（JSON 数组，空边为 `"[]"`） | `redis` / `both` | 同所属任务 |
 | `{prefix}:cache:warmed` | String | 缓存预热完成哨兵与时间戳 | `both` | 无 TTL；Redis 重启/清空后消失并触发自动预热 |
 | `{prefix}:cache:warmup:lock` | String | 集群预热分布式互斥锁 | `both` | `warmup_lock_ttl`（默认 `30s`）；预热结束由 Lua 校验 owner 后释放 |
 | `{prefix}:async:lease` | ZSet | 异步长任务租约过期索引（按过期时间排序） | 全部模式（配置 Redis 时） | 无 TTL；`ReportProgress` 续期 `ZADD`，终态/超时 `ZREM` |
@@ -88,22 +87,9 @@
 | `settings` | string | 扩展配置 JSON（如 `branch_config`、`protocol`、`protocolConfig`） |
 | `callbackToken` | string | 异步长任务回调 Fencing Token（仅异步执行期间有效，终态/重试时清空） |
 
-### 3.3 `{prefix}:edge:{edgeID}`（Hash）
-存储 `model.TaskEdge` 的完整字段：
-
-| Field | 类型说明 | 含义 |
-| :--- | :--- | :--- |
-| `id` | string | 边唯一 ID |
-| `taskID` | string | 所属主任务 ID |
-| `fromSubtaskID` | string | 上游源子任务 ID |
-| `toSubtaskID` | string | 下游目标子任务 ID |
-| `edgeType` | string | 边类型：`control` / `data` / `control+data` |
-| `fieldMappings` | string | 数据映射配置 JSON |
-| `createTime` | string | 创建时间 |
-
 ---
 
-## 4. 调度与关联索引 Key（ZSet / Set）详解
+## 4. 调度与关联索引 Key（ZSet / Set / String）详解
 
 ### 4.1 `{prefix}:todo:shard:{shardID}`（ZSet）
 - **作用**：分片级待调度任务索引，支持 `master` 模式（扫描全部分片）与 `sharded` 模式（节点只扫描自己拥有的分片）的高效到期扫描。
@@ -120,11 +106,11 @@
 - **作用**：按 `taskID` 快速反查其下所有子任务（支撑 `SubtaskDAO.GetByTaskID` 以及终态 TTL / 清理时的整组级联操作）。
 - **内容**：`Member` 为各个 `subtaskID`。
 
-### 4.3 `{prefix}:task:{taskID}:edges`（Set）
-- **作用**：按 `taskID` 快速反查其下所有 DAG 边（支撑 `TaskEdgeDAO.GetByTaskID` 以及终态 TTL / 清理时的整组级联操作）。
+### 4.3 `{prefix}:task:{taskID}:edges`（String）
+- **作用**：将单个 DAG 任务的全部边打包为单个 JSON 数组（`[]model.TaskEdge`）存储，消除每条边独立的 `edge:{edgeID}` Hash Key，典型 DAG 可减少 40%~50% 的总 Key 数量，且读取只需 1 次 `GET`（批量为 1 次 Pipeline `GET`）。
 - **内容**：
-  - 正常情况：`Member` 为各个 `edgeID`；
-  - **空边哨兵 `__empty__`**：当某个单节点 DAG 在 SQL 中确实有 0 条边时，回填或预热会向该 Set 写入特殊成员 `"__empty__"`。读取脚本 `get_by_index` 检测到 Key 存在但仅含 `"__empty__"` 时返回“缓存命中且边列表为空”，从而精准区分“缓存未命中（需回源 SQL）”与“已缓存但确实 0 条边”，避免穿透 SQL。
+  - 正常情况：JSON 数组，元素包含 `id`、`taskID`、`fromSubtaskID`、`toSubtaskID`、`edgeType`、`fieldMappings`、`createTime`；
+  - **0 条边（空数组 `"[]"`）**：单节点 DAG 写入 `"[]"`；读取时 Key 存在且值为 `"[]"` 表示“缓存命中且确实 0 条边”，Key 不存在（`redis.Nil`）表示“缓存未命中（需回源 SQL）”，天然防穿透且无需额外哨兵值。
 
 ### 4.4 `{prefix}:async:lease`（ZSet）
 - **作用**：异步长任务（`execMode=async`，状态为 `waiting`）的租约过期索引，由 `AsyncLeaseStore`（`backend/taskx/async_lease.go`）管理。将「进度保活超时（`heartbeatTimeout`）」与「总超时（`taskTimeout`）」合并为单一截止时间戳，使过期巡检 `ZRANGEBYSCORE -inf now LIMIT 0 100` 只命中真正已过期的任务，避免全量扫描活跃长任务。
@@ -186,7 +172,7 @@
                              ▼
 [任务进入终态 succeeded / failed]
   SQL 更新成功 ──▶ task_set_state_single + ZREM 移出 todo:shard
-                ──▶ task_expire_bundle 对 task + 索引 Set + 全部 subtask/edge 统一设置 EXPIRE = terminal_ttl
+                ──▶ task_expire_bundle 对 task + subtasks 索引 Set + 全部 subtask + edges Key 统一设置 EXPIRE = terminal_ttl
                              │
              ┌───────────────┴───────────────┐
              ▼                               ▼
@@ -203,9 +189,9 @@
 
 ## 7. Redis Cluster 与 Lua 脚本管理说明
 
-- 所有 `redisd` / `cached` 的复合读写与批处理均由 `common-tools/redis/v2` 的 `v2.ScriptManager` 统一管理（`EVALSHA` + `NOSCRIPT` 自动回退 `EVAL` 并异步重载），彻底替代了原 `Pipeline` 实现。
+- `redisd` / `cached` 的原子 CAS 与复合写批处理均由 `common-tools/redis/v2` 的 `v2.ScriptManager` 统一管理（`EVALSHA` + `NOSCRIPT` 自动回退 `EVAL` 并异步重载）；批量多 Key 只读查询（如 `GetByTaskIDs` 边读取与 Cluster 模式批量 `HGETALL`）通过 `Pipeline` 单次 RTT 完成。
 - **单机 / 哨兵模式**：跨 Key 批量操作通过单次 Lua 脚本完成（`ExecBatch` 按单批最多 200 条命令分块，防止阻塞或超包限制）。
-- **Redis Cluster 模式**：由于 `subtask:{subtaskID}`、`edge:{edgeID}`、`todo:shard:{shardID}` 与 `task:{taskID}` 分属不同 Slot，`ScriptExecutor` 会自动检测 `*redis.ClusterClient`，按 CRC16-CCITT Hash Slot（`redisd.HashSlot`）分桶执行同 Slot Lua 脚本，并在初始化时通过 `ForEachMaster` 预加载脚本到所有 Master 节点。
+- **Redis Cluster 模式**：由于 `subtask:{subtaskID}`、`todo:shard:{shardID}` 与 `task:{taskID}` 分属不同 Slot，`ScriptExecutor` 会自动检测 `*redis.ClusterClient`，按 CRC16-CCITT Hash Slot（`redisd.HashSlot`）分桶执行同 Slot Lua 脚本，并在初始化时通过 `ForEachMaster` 预加载脚本到所有 Master 节点。`task:{taskID}:edges` 因带有 `{taskID}` Hash Tag，与 `task:{taskID}` 和 `task:{taskID}:subtasks` 天然落在同一 Slot。
 
 ---
 

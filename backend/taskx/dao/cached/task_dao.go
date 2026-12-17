@@ -9,6 +9,7 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 type cachedTaskDAO struct {
@@ -174,7 +175,7 @@ func (d *cachedTaskDAO) syncSetState(ctx context.Context, id, state string) erro
 	if err != nil {
 		return err
 	}
-	if isTerminalState(state) {
+	if types.IsTerminalState(state) {
 		if updated && d.cfg.TerminalTTL > 0 {
 			if err := d.scripts.ExpireTaskBundle(ctx, d.keyCfg.Prefix, id, int64(d.cfg.TerminalTTL.Seconds())); err != nil {
 				return err
@@ -201,7 +202,7 @@ func (d *cachedTaskDAO) backfillTask(ctx context.Context, task *model.Task) {
 		logger.Warnf("[cachedTaskDAO] backfillTask build cmds failed: %v", err)
 		return
 	}
-	if isTerminalState(task.State) && d.cfg.TerminalTTL > 0 {
+	if types.IsTerminalState(task.State) && d.cfg.TerminalTTL > 0 {
 		if ttlSec := int64(d.cfg.TerminalTTL.Seconds()); ttlSec > 0 {
 			cmds = append(cmds, expireCmd(redisd.TaskKey(d.keyCfg.Prefix, task.ID), ttlSec))
 		}

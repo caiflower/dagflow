@@ -46,6 +46,11 @@ const (
 	TaskCancelled TaskState = "cancelled"
 )
 
+// IsTerminalState reports whether state is succeeded, failed, or cancelled.
+func IsTerminalState(state string) bool {
+	return state == string(TaskSucceeded) || state == string(TaskFailed) || state == string(TaskCancelled)
+}
+
 type TaskRollbackState string
 
 const (

@@ -11,6 +11,7 @@ import (
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 type taskDAO struct {
@@ -47,7 +48,7 @@ func BuildTaskInsertCmds(keyCfg *KeyConfig, data *model.Task) ([]RedisCmd, error
 	key := kb.taskKey(data.ID)
 	cmds := make([]RedisCmd, 0, 2)
 	cmds = append(cmds, HSetCmd(key, fields))
-	if data.State != "succeeded" && data.State != "failed" && data.State != "cancelled" {
+	if !types.IsTerminalState(data.State) {
 		shardKey := kb.todoShardSetKey(data.ShardID)
 		cmds = append(cmds, RedisCmd{
 			Key:  shardKey,

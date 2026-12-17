@@ -15,6 +15,7 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
+	"github.com/caiflower/dagflow/taskx/types"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -245,6 +246,27 @@ func (c *Coordinator) scanAndWarmActiveTasks(ctx context.Context, activeStates [
 }
 
 func (c *Coordinator) warmTaskBatch(ctx context.Context, tasks []model.Task) error {
+	taskIDs := make([]string, len(tasks))
+	for i := range tasks {
+		taskIDs[i] = tasks[i].ID
+	}
+	allSubtasks, err := c.sqlSubtask.GetByTaskIDs(ctx, taskIDs)
+	if err != nil {
+		return err
+	}
+	allEdges, err := c.sqlEdge.GetByTaskIDs(ctx, taskIDs)
+	if err != nil {
+		return err
+	}
+	subtasksByTask := make(map[string][]model.Subtask, len(tasks))
+	for _, s := range allSubtasks {
+		subtasksByTask[s.TaskID] = append(subtasksByTask[s.TaskID], s)
+	}
+	edgesByTask := make(map[string][]model.TaskEdge, len(tasks))
+	for _, e := range allEdges {
+		edgesByTask[e.TaskID] = append(edgesByTask[e.TaskID], e)
+	}
+
 	cmds := make([]redisd.RedisCmd, 0, len(tasks)*4)
 	for i := range tasks {
 		t := &tasks[i]
@@ -254,11 +276,7 @@ func (c *Coordinator) warmTaskBatch(ctx context.Context, tasks []model.Task) err
 		}
 		cmds = append(cmds, taskCmds...)
 
-		subtasks, err := c.sqlSubtask.GetByTaskID(ctx, t.ID)
-		if err != nil {
-			return err
-		}
-		if len(subtasks) > 0 {
+		if subtasks := subtasksByTask[t.ID]; len(subtasks) > 0 {
 			subCmds, err := redisd.BuildSubtaskInsertCmds(c.keyCfg, subtasks)
 			if err != nil {
 				return err
@@ -266,11 +284,7 @@ func (c *Coordinator) warmTaskBatch(ctx context.Context, tasks []model.Task) err
 			cmds = append(cmds, subCmds...)
 		}
 
-		edges, err := c.sqlEdge.GetByTaskID(ctx, t.ID)
-		if err != nil {
-			return err
-		}
-		edgeCmds, err := redisd.BuildEdgeInsertCmds(c.keyCfg, t.ID, edges)
+		edgeCmds, err := redisd.BuildEdgeInsertCmds(c.keyCfg, t.ID, edgesByTask[t.ID])
 		if err != nil {
 			return err
 		}
@@ -296,7 +310,7 @@ func (c *Coordinator) SyncTask(ctx context.Context, taskID string) error {
 		c.MarkDegraded(err)
 		return err
 	}
-	if isTerminalState(task.State) {
+	if types.IsTerminalState(task.State) {
 		ttlSec := int64(c.cfg.TerminalTTL.Seconds())
 		if ttlSec > 0 {
 			if err := c.scripts.ExpireTaskBundle(ctx, c.keyCfg.Prefix, task.ID, ttlSec); err != nil {
@@ -321,7 +335,7 @@ func (c *Coordinator) BackfillTTLForTask(ctx context.Context, taskID string) int
 	}
 	state, err := c.client.Cmd().HGet(ctx, redisd.TaskKey(c.keyCfg.Prefix, taskID), "state").Result()
 	if err == nil {
-		if isTerminalState(state) {
+		if types.IsTerminalState(state) {
 			return ttlSec
 		}
 		return 0
@@ -330,14 +344,10 @@ func (c *Coordinator) BackfillTTLForTask(ctx context.Context, taskID string) int
 		return ttlSec
 	}
 	task, sqlErr := c.sqlTask.GetByID(ctx, taskID)
-	if sqlErr != nil || task == nil || isTerminalState(task.State) {
+	if sqlErr != nil || task == nil || types.IsTerminalState(task.State) {
 		return ttlSec
 	}
 	return 0
-}
-
-func isTerminalState(state string) bool {
-	return state == "succeeded" || state == "failed" || state == "cancelled"
 }
 
 func newLockOwner() string {

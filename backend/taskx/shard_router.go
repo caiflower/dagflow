@@ -79,6 +79,9 @@ func (r *shardRouter) setCluster(c cluster.ICluster) {
 	if c == nil {
 		return
 	}
+	if r.getCluster() != nil {
+		return
+	}
 	r.mu.Lock()
 	if r.cluster == nil {
 		r.cluster = c

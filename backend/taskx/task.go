@@ -269,9 +269,7 @@ func (s *Subtask) IsFinished() bool {
 }
 
 func isFinished(state string) bool {
-	return state == string(types.TaskFailed) ||
-		state == string(types.TaskSucceeded) ||
-		state == string(types.TaskCancelled)
+	return types.IsTerminalState(state)
 }
 
 func isRollbackFinished(state string) bool {
@@ -285,10 +283,7 @@ func (s *Subtask) IsSkipped() bool {
 
 // isRollbackFinished checks whether the rollback is complete (internal use)
 func (s *Subtask) isRollbackFinished() bool {
-	rollback := s.getRollback()
-	return types.TaskRollbackState(rollback) == types.RollbackFailed ||
-		types.TaskRollbackState(rollback) == types.RollbackSucceeded ||
-		types.TaskRollbackState(rollback) == types.NoneRollback
+	return isRollbackFinished(s.getRollback())
 }
 
 // getRollback returns the rollback state (internal use)
@@ -699,9 +694,7 @@ func (t *Task) SkipSubtask(subtaskID string) error {
 
 // IsFinished checks whether the task is finished
 func (t *Task) IsFinished() bool {
-	if t.task.State == string(types.TaskFailed) ||
-		t.task.State == string(types.TaskSucceeded) ||
-		t.task.State == string(types.TaskCancelled) {
+	if isFinished(t.task.State) {
 		return true
 	}
 	if t.compiled != nil {

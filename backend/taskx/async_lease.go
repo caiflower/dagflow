@@ -341,24 +341,12 @@ func (s *AsyncLeaseStore) GetProgressBatch(ctx context.Context, subtaskIDs []str
 	out := make(map[string]*SubtaskProgress, len(subtaskIDs))
 	for i, id := range subtaskIDs {
 		vals, cmdErr := cmds[i].Result()
-		if cmdErr != nil || len(vals) < 3 || (vals[0] == nil && vals[1] == nil && vals[2] == nil) {
+		if cmdErr != nil {
 			continue
 		}
-		p := &SubtaskProgress{}
-		if vals[0] != nil {
-			if v, err := strconv.ParseInt(fmt.Sprint(vals[0]), 10, 32); err == nil {
-				p.Progress = int32(v)
-			}
+		if p := decodeProgress(vals); p != nil {
+			out[id] = p
 		}
-		if vals[1] != nil {
-			p.Message = fmt.Sprint(vals[1])
-		}
-		if vals[2] != nil {
-			if ts, err := strconv.ParseInt(fmt.Sprint(vals[2]), 10, 64); err == nil && ts > 0 {
-				p.HeartbeatAt = time.Unix(ts, 0)
-			}
-		}
-		out[id] = p
 	}
 	return out, nil
 }
@@ -394,8 +382,13 @@ func (s *AsyncLeaseStore) GetProgress(ctx context.Context, subtaskID string) (*S
 	if err != nil {
 		return nil, err
 	}
+	return decodeProgress(vals), nil
+}
+
+// decodeProgress parses an HMGET [progress, message, heartbeatAt] reply, returning nil when all fields are absent.
+func decodeProgress(vals []interface{}) *SubtaskProgress {
 	if len(vals) < 3 || (vals[0] == nil && vals[1] == nil && vals[2] == nil) {
-		return nil, nil
+		return nil
 	}
 	res := &SubtaskProgress{}
 	if vals[0] != nil {
@@ -411,7 +404,7 @@ func (s *AsyncLeaseStore) GetProgress(ctx context.Context, subtaskID string) (*S
 			res.HeartbeatAt = time.Unix(ts, 0)
 		}
 	}
-	return res, nil
+	return res
 }
 
 // ListExpired returns up to limit lease members whose expiration timestamp is <= now.

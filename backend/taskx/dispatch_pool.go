@@ -96,7 +96,6 @@ func (t *taskDispatcher) startDispatchLoop() {
 	t.dispatchStopChan = stopChan
 	t.dispatchBuckets = buckets
 	t.dispatchRunning = true
-	t.running.Store(true)
 
 	// Start per-bucket workers: tasks with the same ID always hash to the same bucket.
 	t.dispatchWG.Add(workerCount + 1)
@@ -130,7 +129,6 @@ func (t *taskDispatcher) stopDispatchLoop(flushCache bool) {
 		return
 	}
 	t.dispatchRunning = false
-	t.running.Store(false)
 	close(t.dispatchStopChan)
 	t.dispatchMu.Unlock()
 

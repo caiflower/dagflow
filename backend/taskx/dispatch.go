@@ -67,7 +67,6 @@ type taskDispatcher struct {
 	TaskReceiver  *taskReceiver       `autowired:""`
 
 	cfg                    *Config
-	running                atomic.Value
 	runningTick            atomic.Bool
 	allocateWorkerInflight *inflight.InFlight
 	inQueueTasks           sync.Map

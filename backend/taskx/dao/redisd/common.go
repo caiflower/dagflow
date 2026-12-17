@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/caiflower/common-tools/pkg/json"
 	v2 "github.com/caiflower/common-tools/redis/v2"
@@ -64,25 +65,25 @@ func newKeyBuilder(cfg *KeyConfig) *keyBuilder {
 // --- Entity keys (Hash) ---
 
 func (k *keyBuilder) taskKey(id string) string {
-	return fmt.Sprintf("%s:task:{%s}", k.prefix, id)
+	return TaskKey(k.prefix, id)
 }
 
 func (k *keyBuilder) subtaskKey(id string) string {
-	return fmt.Sprintf("%s:subtask:{%s}", k.prefix, id)
+	return SubtaskKey(k.prefix, id)
 }
 
 // --- Index keys (Sorted Set / Set) ---
 
 func (k *keyBuilder) todoShardSetKey(shardID int32) string {
-	return fmt.Sprintf("%s:todo:shard:%d", k.prefix, shardID)
+	return TodoShardSetKey(k.prefix, shardID)
 }
 
 func (k *keyBuilder) subtaskIndexKey(taskID string) string {
-	return fmt.Sprintf("%s:task:{%s}:subtasks", k.prefix, taskID)
+	return SubtaskIndexKey(k.prefix, taskID)
 }
 
 func (k *keyBuilder) edgeIndexKey(taskID string) string {
-	return fmt.Sprintf("%s:task:{%s}:edges", k.prefix, taskID)
+	return EdgeIndexKey(k.prefix, taskID)
 }
 
 // --- Serialization helpers ---
@@ -189,13 +190,18 @@ func fromHash(m map[string]string, v interface{}) error {
 	return json.Unmarshal(data, v)
 }
 
-// buildTagMap returns a map of json tag name → reflect.Kind for the struct type.
+var tagMapCache sync.Map
+
+// buildTagMap returns a cached map of json tag name → reflect.Kind for the struct type.
 func buildTagMap(v interface{}) map[string]reflect.Kind {
-	result := make(map[string]reflect.Kind)
 	t := reflect.TypeOf(v)
 	if t.Kind() == reflect.Ptr {
 		t = t.Elem()
 	}
+	if cached, ok := tagMapCache.Load(t); ok {
+		return cached.(map[string]reflect.Kind)
+	}
+	result := make(map[string]reflect.Kind)
 	if t.Kind() != reflect.Struct {
 		return result
 	}
@@ -215,6 +221,7 @@ func buildTagMap(v interface{}) map[string]reflect.Kind {
 		}
 		result[name] = f.Type.Kind()
 	}
+	tagMapCache.Store(t, result)
 	return result
 }
 

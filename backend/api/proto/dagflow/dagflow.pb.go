@@ -368,7 +368,7 @@ func (x *CreateFlowRequest) GetEdges() []*FlowEdge {
 type GetFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,11 +413,11 @@ func (x *GetFlowRequest) GetId() string {
 type ListFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: query:"page"
-	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty" query:"page"`
 	// @gotags: query:"page_size"
-	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty" query:"page_size"`
 	// @gotags: query:"name"
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty" query:"name"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -528,7 +528,7 @@ func (x *ListFlowResponse) GetTotal() int32 {
 type UpdateFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	Name          string      `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Description   string      `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	Nodes         []*FlowNode `protobuf:"bytes,4,rep,name=nodes,proto3" json:"nodes,omitempty"`
@@ -605,7 +605,7 @@ func (x *UpdateFlowRequest) GetEdges() []*FlowEdge {
 type DeleteFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1126,7 +1126,7 @@ func (x *ListProtocolResponse) GetItems() []*ProtocolInfo {
 type GetProtocolRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"name"
-	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty" path:"name"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1567,7 +1567,7 @@ func (x *RunFlowRequest) GetNodeInputs() []*NodeInput {
 type GetExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1612,11 +1612,11 @@ func (x *GetExecutionRequest) GetId() string {
 type ListExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: query:"page"
-	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty" query:"page"`
 	// @gotags: query:"page_size"
-	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty" query:"page_size"`
 	// @gotags: query:"flow_id"
-	FlowId        string `protobuf:"bytes,3,opt,name=flow_id,json=flowId,proto3" json:"flow_id,omitempty"`
+	FlowId        string `protobuf:"bytes,3,opt,name=flow_id,json=flowId,proto3" json:"flow_id,omitempty" query:"flow_id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1771,7 +1771,7 @@ func (x *ListExecutionResponse) GetTotal() int32 {
 type RetryExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1876,7 +1876,7 @@ func (x *RetryExecutionResponse) GetResetSubtasksCount() int32 {
 type CancelExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

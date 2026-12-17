@@ -1034,7 +1034,6 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 	// NOTE: inflight cleanup is not done in allocateWorker, but in handleTaskImmediately
 	// based on DB state, to avoid premature cleanup during dispatch causing duplicate allocation
 
-	taskWorkerMap := make(map[string][]string)
 	subtaskBagsByNode := make(map[string][]*SubtaskBag)
 	rollbackBagsByNode := make(map[string][]*SubtaskBag)
 
@@ -1049,28 +1048,23 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		return affinityConf
 	}
 
+	// taskID -> task worker, used as the affinity hint for subtasks without a worker.
+	// Seed with DB workers so tasks whose allocation fails still provide a hint; fresh allocations overwrite them.
+	taskAllocatedWorker := make(map[string]string, len(runningTasks))
+	for i := range runningTasks {
+		if runningTasks[i].Worker != "" {
+			taskAllocatedWorker[runningTasks[i].ID] = runningTasks[i].Worker
+		}
+	}
+
 	// Allocate task execution nodes first (subtasks may need to reference the task's worker for affinity)
 	t.allocateItems(ctx, len(runningTasks), func(i int) (taskID, itemID, currentWorker, affinityNode string) {
 		return runningTasks[i].ID, runningTasks[i].ID, runningTasks[i].Worker, runningTasks[i].Worker
 	}, func(ctx context.Context, i int, nodeName string) (int64, error) {
 		return t.TaskDao.CASWorkerAndState(ctx, runningTasks[i].ID, nodeName, string(types.TaskRunning), runningTasks[i].Worker)
 	}, nil, func(i int, nodeName string) {
-		taskWorkerMap[nodeName] = append(taskWorkerMap[nodeName], runningTasks[i].ID)
+		taskAllocatedWorker[runningTasks[i].ID] = nodeName
 	}, getAffinity)
-
-	// Build taskWorker lookup table (after task is allocated a worker, subtasks can reference it)
-	taskAllocatedWorker := make(map[string]string) // taskID -> allocated worker
-	for nodeName, taskIDs := range taskWorkerMap {
-		for _, tid := range taskIDs {
-			taskAllocatedWorker[tid] = nodeName
-		}
-	}
-	// Also get tasks that already have a worker in DB
-	for i := range runningTasks {
-		if runningTasks[i].Worker != "" {
-			taskAllocatedWorker[runningTasks[i].ID] = runningTasks[i].Worker
-		}
-	}
 
 	// Allocate subtask execution nodes
 	// NOTE: currentWorker is the actual worker in DB (for CAS conditions), affinityNode is the affinity hint (for node selection)

@@ -2,7 +2,9 @@ package redisd
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/caiflower/dagflow/taskx/dao/model"
@@ -112,6 +114,45 @@ func TestEdgeStringCompressionRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, emptyCmds, 1)
 	assert.Equal(t, "[]", emptyCmds[0].Args[2])
+}
+
+func TestFromHash_ConcurrentTimeFields(t *testing.T) {
+	m := map[string]string{
+		"affinityType": "", "createTime": "2026-12-17 12:43:32", "description": "",
+		"executeTime": "2026-12-17 12:43:32", "id": "000-race-4", "input": "",
+		"lastRunTime": "", "output": "", "primaryWorker": "", "requestID": "",
+		"retry": "0", "retryInterval": "0", "rollbackStrategy": "", "shardID": "0",
+		"state": "pending", "status": "1", "taskName": "race", "urgent": "false", "worker": "",
+	}
+	const workers = 16
+	errCh := make(chan error, workers)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 1000; i++ {
+				if isValidJSONLiteral("2026-12-17 12:43:32") {
+					errCh <- fmt.Errorf("timestamp string misclassified as JSON literal")
+					return
+				}
+				task := new(model.Task)
+				if err := fromHash(m, task); err != nil {
+					errCh <- err
+					return
+				}
+				if task.ID != "000-race-4" || task.ExecuteTime.IsZero() {
+					errCh <- fmt.Errorf("unexpected decoded task: %+v", task)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
 }
 
 func TestSubtaskDAO_LargeFieldCompressionRoundTrip(t *testing.T) {

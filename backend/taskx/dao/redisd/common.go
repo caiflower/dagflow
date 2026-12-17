@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/base64"
+	stdjson "encoding/json"
 	"fmt"
 	"io"
 	"reflect"
@@ -277,9 +278,9 @@ func isValidJSONLiteral(s string) bool {
 	}
 	switch s[0] {
 	case '"', '{', '[', 't', 'f', 'n':
-		return json.Valid([]byte(s))
+		return stdjson.Valid([]byte(s))
 	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		return json.Valid([]byte(s))
+		return stdjson.Valid([]byte(s))
 	}
 	return false
 }

@@ -172,6 +172,7 @@ message NodeStatus {
   string protocol = 10;   // http, grpc, remoteFunc
   int32 progress = 11;    // 0-100 for async waiting subtasks
   string progress_message = 12;
+  double progress_weight = 13; // percent of overall execution progress
 }
 
 message Execution {
@@ -183,6 +184,7 @@ message Execution {
   string end_time = 6;
   repeated NodeStatus nodes = 7;
   string task_id = 8;
+  int32 progress = 9; // overall progress 0-100
 }
 
 message NodeInput {

@@ -19,6 +19,7 @@ export interface FlowNode {
   protocol: string;
   config: Record<string, unknown>;
   position?: { x: number; y: number };
+  progressWeight?: number;
 }
 
 export interface FlowEdge {
@@ -63,6 +64,7 @@ export interface Execution {
   end_time: string;
   nodes: NodeStatus[];
   task_id: string;
+  progress?: number;
 }
 
 export interface NodeStatus {
@@ -78,6 +80,7 @@ export interface NodeStatus {
   protocol: string;
   progress?: number;
   progress_message?: string;
+  progress_weight?: number;
 }
 
 export interface PageResult<T> {

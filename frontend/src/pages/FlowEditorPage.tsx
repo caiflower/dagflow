@@ -138,6 +138,13 @@ export default function FlowEditorPage() {
           const data = { ...n.data } as Record<string, unknown>;
           if (field === 'label') {
             data.label = value;
+          } else if (field === 'progressWeight') {
+            const num = Number(value);
+            if (value === '' || value === undefined || value === null || !Number.isFinite(num) || num <= 0) {
+              delete data.progressWeight;
+            } else {
+              data.progressWeight = Math.min(100, num);
+            }
           } else if (field === 'protocol') {
             data.protocol = value;
             data.config = {};
@@ -472,6 +479,18 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
           <label className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>类型</label>
           <Badge variant="default">{nodeType}</Badge>
         </div>
+
+        {(nodeType === 'task' || nodeType === 'branch') && (
+          <Input
+            label="进度占比 (%)"
+            type="number"
+            min={0}
+            max={100}
+            placeholder="留空则按节点数平均分配"
+            value={data.progressWeight === undefined ? '' : String(data.progressWeight)}
+            onChange={(e) => onUpdate('progressWeight', e.target.value)}
+          />
+        )}
 
         {/* Protocol select */}
         {isEditable && (

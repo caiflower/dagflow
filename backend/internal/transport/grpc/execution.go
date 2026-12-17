@@ -188,18 +188,19 @@ func execToProto(e *service.Execution) *pb.Execution {
 	nodes := make([]*pb.NodeStatus, len(e.Nodes))
 	for i, n := range e.Nodes {
 		nodes[i] = &pb.NodeStatus{
-			Id:         n.ID,
-			Name:       n.Name,
-			State:      n.State,
-			Input:      n.Input,
-			Output:     n.Output,
-			StartTime:  n.StartTime,
-			EndTime:    n.EndTime,
-			DurationMs: n.DurationMs,
+			Id:              n.ID,
+			Name:            n.Name,
+			State:           n.State,
+			Input:           n.Input,
+			Output:          n.Output,
+			StartTime:       n.StartTime,
+			EndTime:         n.EndTime,
+			DurationMs:      n.DurationMs,
 			NodeType:        n.NodeType,
 			Protocol:        n.Protocol,
 			Progress:        n.Progress,
 			ProgressMessage: n.ProgressMessage,
+			ProgressWeight:  n.ProgressWeight,
 		}
 	}
 	return &pb.Execution{
@@ -211,5 +212,6 @@ func execToProto(e *service.Execution) *pb.Execution {
 		EndTime:   e.EndTime.String(),
 		Nodes:     nodes,
 		TaskId:    e.TaskID,
+		Progress:  e.Progress,
 	}
 }

@@ -20,6 +20,7 @@ export function flowNodesToReactFlow(nodes: FlowNode[], nodeStates?: Record<stri
         nodeType: fn.type,
         protocol: fn.protocol,
         config: fn.config,
+        progressWeight: fn.progressWeight,
         state: state || 'pending',
         icon: getProtocolIcon(fn.protocol),
       },
@@ -55,6 +56,9 @@ export function reactFlowToFlowNodes(nodes: Node[]): FlowNode[] {
     protocol: (n.data as { protocol?: string })?.protocol || '',
     config: (n.data as { config?: Record<string, unknown> })?.config || {},
     position: { x: n.position.x, y: n.position.y },
+    ...(typeof (n.data as { progressWeight?: unknown })?.progressWeight === 'number'
+      ? { progressWeight: (n.data as { progressWeight: number }).progressWeight }
+      : {}),
   }));
 }
 
@@ -154,6 +158,9 @@ export function parseImportedFlowJSON(rawText: string): ImportedFlowPayload {
       }
     }
 
+    const rawWeight = Number(n.progressWeight ?? n.progress_weight);
+    const progressWeight = Number.isFinite(rawWeight) && rawWeight > 0 ? rawWeight : undefined;
+
     let position: { x: number; y: number } | undefined;
     if (n.position && typeof n.position === 'object' && !Array.isArray(n.position)) {
       const p = n.position as Record<string, unknown>;
@@ -169,6 +176,7 @@ export function parseImportedFlowJSON(rawText: string): ImportedFlowPayload {
       protocol,
       config,
       ...(position ? { position } : {}),
+      ...(progressWeight !== undefined ? { progressWeight } : {}),
     };
   });
 
@@ -218,6 +226,7 @@ export function exportFlowToJSON(name: string, description: string, nodes: FlowN
         type: n.type,
         protocol: n.protocol,
         config_json: JSON.stringify(n.config || {}),
+        ...(n.progressWeight ? { progressWeight: n.progressWeight } : {}),
         position_x: Math.round(n.position?.x ?? 0),
         position_y: Math.round(n.position?.y ?? 0),
       })),

@@ -32,6 +32,7 @@ type topoNodeMeta struct {
 	Name     string
 	Type     string
 	Protocol string
+	Weight   *float64
 }
 
 type executionCache struct {
@@ -140,6 +141,7 @@ func toTopoNodeMeta(nodes []converter.FlowNode) []topoNodeMeta {
 			Name:     n.Name,
 			Type:     n.Type,
 			Protocol: n.Protocol,
+			Weight:   n.ProgressWeight,
 		}
 	}
 	return meta

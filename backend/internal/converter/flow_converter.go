@@ -21,6 +21,8 @@ type FlowNode struct {
 	Protocol string         `json:"protocol"` // http, grpc, local, mcp
 	Config   map[string]any `json:"config"`   // 协议配置
 	Position *Position      `json:"position,omitempty"`
+	// ProgressWeight is the percentage (0-100] of overall flow progress this node occupies; nil means auto-split.
+	ProgressWeight *float64 `json:"progressWeight,omitempty"`
 }
 
 // Position 节点位置（前端编辑器用）

@@ -61,23 +61,25 @@ type Execution struct {
 	StartTime basic.Time   `json:"startTime"`
 	EndTime   basic.Time   `json:"endTime"`
 	Nodes     []NodeStatus `json:"nodes"`
-	TaskID    string       `json:"taskID"` // taskx Task ID
+	TaskID    string       `json:"taskID"`   // taskx Task ID
+	Progress  int32        `json:"progress"` // overall progress 0-100
 }
 
 // NodeStatus 节点执行状态
 type NodeStatus struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	State      string `json:"state"`
-	Input      string `json:"input"`
-	Output     string `json:"output"`
-	StartTime  string `json:"startTime"`
-	EndTime    string `json:"endTime"`
-	DurationMs int64  `json:"durationMs"`
-	NodeType        string `json:"nodeType"` // task, branch, start, end
-	Protocol        string `json:"protocol"` // http, grpc, remoteFunc
-	Progress        int32  `json:"progress,omitempty"`
-	ProgressMessage string `json:"progressMessage,omitempty"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	State           string  `json:"state"`
+	Input           string  `json:"input"`
+	Output          string  `json:"output"`
+	StartTime       string  `json:"startTime"`
+	EndTime         string  `json:"endTime"`
+	DurationMs      int64   `json:"durationMs"`
+	NodeType        string  `json:"nodeType"` // task, branch, start, end
+	Protocol        string  `json:"protocol"` // http, grpc, remoteFunc
+	Progress        int32   `json:"progress,omitempty"`
+	ProgressMessage string  `json:"progressMessage,omitempty"`
+	ProgressWeight  float64 `json:"progressWeight,omitempty"` // percent of overall progress this node occupies
 }
 
 // ExecutionService 执行管理服务
@@ -387,6 +389,11 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 	}
 
 	exec.Nodes = buildNodeStatusesFromSorted(sortedNodes, subtasks, taskModel)
+	if exec.State == "succeeded" {
+		exec.Progress = 100
+	} else {
+		exec.Progress = computeOverallProgress(exec.Nodes)
+	}
 
 	// Cache immutable terminal executions; failed executions may be reset via Retry.
 	if exec.State == "succeeded" || exec.State == "cancelled" {
@@ -490,6 +497,7 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 		}
 	}
 
+	weights := resolveProgressWeights(sorted)
 	nodes := make([]NodeStatus, 0, len(sorted))
 	for _, fn := range sorted {
 		ns := NodeStatus{
@@ -499,6 +507,7 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 			NodeType: fn.Type,
 			Protocol: fn.Protocol,
 		}
+		ns.ProgressWeight = weights[fn.ID]
 
 		// start 节点视为立即成功
 		if fn.Type == "start" {
@@ -562,6 +571,74 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 		nodes = append(nodes, ns)
 	}
 	return nodes
+}
+
+// resolveProgressWeights returns each weighted node's percent of overall progress; unset nodes split the remainder equally.
+func resolveProgressWeights(sorted []topoNodeMeta) map[string]float64 {
+	weights := make(map[string]float64, len(sorted))
+	var setSum float64
+	var unset []string
+	var set []string
+	for _, n := range sorted {
+		if n.Type == "start" || n.Type == "end" {
+			continue
+		}
+		if n.Weight != nil && *n.Weight > 0 {
+			weights[n.ID] = *n.Weight
+			setSum += *n.Weight
+			set = append(set, n.ID)
+		} else {
+			unset = append(unset, n.ID)
+		}
+	}
+	if len(unset) > 0 {
+		remain := 100 - setSum
+		if remain < 0 {
+			remain = 0
+		}
+		each := remain / float64(len(unset))
+		if remain == 0 {
+			each = 100.0 / float64(len(unset)+len(set))
+		}
+		for _, id := range unset {
+			weights[id] = each
+		}
+	}
+	var total float64
+	for _, w := range weights {
+		total += w
+	}
+	if total > 0 && (total > 100.0001 || total < 99.9999) {
+		for id, w := range weights {
+			weights[id] = w * 100 / total
+		}
+	}
+	return weights
+}
+
+// computeOverallProgress aggregates node progress by node weight into 0-100.
+func computeOverallProgress(nodes []NodeStatus) int32 {
+	var sum float64
+	for _, n := range nodes {
+		if n.ProgressWeight <= 0 {
+			continue
+		}
+		var p float64
+		switch n.State {
+		case "succeeded", "skipped":
+			p = 100
+		case "waiting", "running":
+			p = float64(n.Progress)
+		}
+		if p > 100 {
+			p = 100
+		}
+		sum += n.ProgressWeight * p / 100
+	}
+	if sum > 100 {
+		sum = 100
+	}
+	return int32(sum + 0.5)
 }
 
 // topoSort 对 flowNodes 按 DAG 边做拓扑排序（Kahn 算法），无法排序时回退原序

@@ -182,6 +182,18 @@ function ExecutionDetail({ exec }: { exec: Execution }) {
           </Badge>
         </div>
       </div>
+      <div className="mb-4">
+        <div className="flex justify-between text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
+          <span>整体进度</span>
+          <span>{Math.max(0, Math.min(100, exec.progress ?? 0))}%</span>
+        </div>
+        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-input)' }}>
+          <div
+            className="h-full rounded-full transition-all"
+            style={{ width: `${Math.max(0, Math.min(100, exec.progress ?? 0))}%`, background: exec.state === 'failed' ? 'var(--danger)' : 'var(--success)' }}
+          />
+        </div>
+      </div>
       <div className="space-y-1.5">
         {exec.nodes?.map((n) => (
           <NodeDetailPanel key={n.id} node={n} />

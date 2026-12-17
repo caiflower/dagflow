@@ -368,7 +368,7 @@ func (x *CreateFlowRequest) GetEdges() []*FlowEdge {
 type GetFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,11 +413,11 @@ func (x *GetFlowRequest) GetId() string {
 type ListFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: query:"page"
-	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty" query:"page"`
+	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
 	// @gotags: query:"page_size"
-	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty" query:"page_size"`
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// @gotags: query:"name"
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty" query:"name"`
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -528,7 +528,7 @@ func (x *ListFlowResponse) GetTotal() int32 {
 type UpdateFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string      `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Description   string      `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	Nodes         []*FlowNode `protobuf:"bytes,4,rep,name=nodes,proto3" json:"nodes,omitempty"`
@@ -605,7 +605,7 @@ func (x *UpdateFlowRequest) GetEdges() []*FlowEdge {
 type DeleteFlowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1126,7 +1126,7 @@ func (x *ListProtocolResponse) GetItems() []*ProtocolInfo {
 type GetProtocolRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"name"
-	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty" path:"name"`
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1226,6 +1226,7 @@ type NodeStatus struct {
 	Protocol        string                 `protobuf:"bytes,10,opt,name=protocol,proto3" json:"protocol,omitempty"`                // http, grpc, remoteFunc
 	Progress        int32                  `protobuf:"varint,11,opt,name=progress,proto3" json:"progress,omitempty"`               // 0-100 for async waiting subtasks
 	ProgressMessage string                 `protobuf:"bytes,12,opt,name=progress_message,json=progressMessage,proto3" json:"progress_message,omitempty"`
+	ProgressWeight  float64                `protobuf:"fixed64,13,opt,name=progress_weight,json=progressWeight,proto3" json:"progress_weight,omitempty"` // percent of overall execution progress
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1344,6 +1345,13 @@ func (x *NodeStatus) GetProgressMessage() string {
 	return ""
 }
 
+func (x *NodeStatus) GetProgressWeight() float64 {
+	if x != nil {
+		return x.ProgressWeight
+	}
+	return 0
+}
+
 type Execution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1354,6 +1362,7 @@ type Execution struct {
 	EndTime       string                 `protobuf:"bytes,6,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	Nodes         []*NodeStatus          `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	TaskId        string                 `protobuf:"bytes,8,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Progress      int32                  `protobuf:"varint,9,opt,name=progress,proto3" json:"progress,omitempty"` // overall progress 0-100
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1442,6 +1451,13 @@ func (x *Execution) GetTaskId() string {
 		return x.TaskId
 	}
 	return ""
+}
+
+func (x *Execution) GetProgress() int32 {
+	if x != nil {
+		return x.Progress
+	}
+	return 0
 }
 
 type NodeInput struct {
@@ -1551,7 +1567,7 @@ func (x *RunFlowRequest) GetNodeInputs() []*NodeInput {
 type GetExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1596,11 +1612,11 @@ func (x *GetExecutionRequest) GetId() string {
 type ListExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: query:"page"
-	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty" query:"page"`
+	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
 	// @gotags: query:"page_size"
-	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty" query:"page_size"`
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// @gotags: query:"flow_id"
-	FlowId        string `protobuf:"bytes,3,opt,name=flow_id,json=flowId,proto3" json:"flow_id,omitempty" query:"flow_id"`
+	FlowId        string `protobuf:"bytes,3,opt,name=flow_id,json=flowId,proto3" json:"flow_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1755,7 +1771,7 @@ func (x *ListExecutionResponse) GetTotal() int32 {
 type RetryExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1860,7 +1876,7 @@ func (x *RetryExecutionResponse) GetResetSubtasksCount() int32 {
 type CancelExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// @gotags: path:"id"
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2463,7 +2479,7 @@ const file_dagflow_proto_rawDesc = "" +
 	"\x12GetProtocolRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"E\n" +
 	"\x10ProtocolResponse\x121\n" +
-	"\bprotocol\x18\x01 \x01(\v2\x15.dagflow.ProtocolInfoR\bprotocol\"\xcf\x02\n" +
+	"\bprotocol\x18\x01 \x01(\v2\x15.dagflow.ProtocolInfoR\bprotocol\"\xf8\x02\n" +
 	"\n" +
 	"NodeStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2480,7 +2496,8 @@ const file_dagflow_proto_rawDesc = "" +
 	"\bprotocol\x18\n" +
 	" \x01(\tR\bprotocol\x12\x1a\n" +
 	"\bprogress\x18\v \x01(\x05R\bprogress\x12)\n" +
-	"\x10progress_message\x18\f \x01(\tR\x0fprogressMessage\"\xe5\x01\n" +
+	"\x10progress_message\x18\f \x01(\tR\x0fprogressMessage\x12'\n" +
+	"\x0fprogress_weight\x18\r \x01(\x01R\x0eprogressWeight\"\x81\x02\n" +
 	"\tExecution\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\aflow_id\x18\x02 \x01(\tR\x06flowId\x12\x1b\n" +
@@ -2490,7 +2507,8 @@ const file_dagflow_proto_rawDesc = "" +
 	"start_time\x18\x05 \x01(\tR\tstartTime\x12\x19\n" +
 	"\bend_time\x18\x06 \x01(\tR\aendTime\x12)\n" +
 	"\x05nodes\x18\a \x03(\v2\x13.dagflow.NodeStatusR\x05nodes\x12\x17\n" +
-	"\atask_id\x18\b \x01(\tR\x06taskId\">\n" +
+	"\atask_id\x18\b \x01(\tR\x06taskId\x12\x1a\n" +
+	"\bprogress\x18\t \x01(\x05R\bprogress\">\n" +
 	"\tNodeInput\x12\x1b\n" +
 	"\tnode_name\x18\x01 \x01(\tR\bnodeName\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\tR\x05input\"^\n" +

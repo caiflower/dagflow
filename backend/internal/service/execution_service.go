@@ -672,11 +672,13 @@ func (s *ExecutionService) Cancel(ctx context.Context, execID string) (*taskx.Ca
 	if err != nil {
 		switch {
 		case errors.Is(err, taskx.ErrTaskNotFound):
-			return nil, e.NewApiError(e.NotFound, err.Error(), err)
-		case errors.Is(err, taskx.ErrTaskAlreadyFinished), errors.Is(err, taskx.ErrTaskNotCancellable):
-			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
+			return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found", execID), err)
+		case errors.Is(err, taskx.ErrTaskAlreadyFinished):
+			return nil, e.NewApiError(e.InvalidArgument, "execution is already finished", err)
+		case errors.Is(err, taskx.ErrTaskNotCancellable):
+			return nil, e.NewApiError(e.InvalidArgument, "execution cannot be cancelled due to an uncancellable subtask or rollback in progress", err)
 		default:
-			return nil, e.NewApiError(e.Internal, err.Error(), err)
+			return nil, e.NewApiError(e.Internal, "failed to cancel execution", err)
 		}
 	}
 	defaultExecCache.invalidateTerminalExecution(execID)

@@ -3,6 +3,8 @@ package grpctransport
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/caiflower/common-tools/web/common/e"
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
@@ -103,6 +105,9 @@ func (s *ExecutionGrpcService) Cancel(ctx context.Context, req *pb.CancelExecuti
 	msg := "Execution cancelled successfully"
 	if res.AlreadyCancelled {
 		msg = "Execution already cancelled"
+	}
+	if len(res.UnconfirmedNodes) > 0 {
+		msg = fmt.Sprintf("Execution cancelled, but cancel signal was not confirmed by nodes: %s", strings.Join(res.UnconfirmedNodes, ", "))
 	}
 	return &pb.CancelExecutionResponse{
 		Success:                true,

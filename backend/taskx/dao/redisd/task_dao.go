@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/basic"
+	"github.com/caiflower/common-tools/pkg/logger"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
@@ -211,7 +212,8 @@ func (d *taskDAO) SetState(ctx context.Context, id string, state string) (int64,
 
 func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
 	key := d.keys.taskKey(id)
-	updated, shardID, err := d.scripts.CASCancelTask(ctx, key, NowTime())
+	lastRunTime := NowTime()
+	updated, shardID, prevState, prevLastRunTime, err := d.scripts.CASCancelTask(ctx, key, lastRunTime)
 	if err != nil {
 		return 0, fmt.Errorf("task CASCancel lua: %w", err)
 	}
@@ -220,7 +222,11 @@ func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
 	}
 	shardKey := d.keys.todoShardSetKey(shardID)
 	if err := cmd(d.client).ZRem(ctx, shardKey, id).Err(); err != nil {
-		return 1, fmt.Errorf("task CASCancel ZREM: %w", err)
+		// Roll back the state change so the task is not left cancelled while still in the todo ZSET.
+		if _, revertErr := d.scripts.CASRevertTaskCancel(ctx, key, lastRunTime, prevState, prevLastRunTime); revertErr != nil {
+			logger.Errorf("[CASCancel] task %s ZREM failed and state revert failed: zremErr=%v revertErr=%v", id, err, revertErr)
+		}
+		return 0, fmt.Errorf("task CASCancel ZREM: %w", err)
 	}
 	return 1, nil
 }

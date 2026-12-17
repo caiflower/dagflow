@@ -149,7 +149,7 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
           )}
           {node.output && (
             <div>
-              <div className="text-xs font-medium mb-1" style={{ color: node.state === 'failed' ? 'var(--color-danger)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--text-muted)' }}>
+              <div className="text-xs font-medium mb-1" style={{ color: node.state === 'failed' ? 'var(--danger)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--text-muted)' }}>
                 {node.state === 'failed' ? 'Error' : node.state === 'cancelled' ? 'Cancelled' : 'Output'}
               </div>
               <pre className="text-xs p-2 rounded-[var(--radius-sm)] overflow-x-auto max-h-48 whitespace-pre-wrap" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
@@ -216,15 +216,23 @@ export default function ExecutionPage() {
     try {
       const result = await executionApi.cancel(execId);
       if (result.success) {
-        toast.success(`任务已取消（已取消 ${result.cancelled_subtasks_count} 个子任务）`);
-        stopPolling(execId);
+        const baseMsg = `任务已取消（已取消 ${result.cancelled_subtasks_count} 个子任务）`;
+        const hasExtraDetail = Boolean(result.message) && !result.message.startsWith('Execution cancelled successfully') && !result.message.startsWith('Execution already cancelled');
+        toast.success(hasExtraDetail ? `${baseMsg}：${result.message}` : baseMsg);
         await loadExecutions(page, pageSize, filterFlowId || undefined);
+        let latestExec: Execution | null = null;
         if (expandedExecId === execId || currentExec?.id === execId) {
-          const exec = await executionApi.get(execId);
+          latestExec = await executionApi.get(execId);
           if (expandedExecId === execId) {
-            setExpandedExec(exec);
+            setExpandedExec(latestExec);
           }
-          setExecDetail(exec);
+          setExecDetail(latestExec);
+        }
+        // In-flight subtasks may still be settling; keep polling until the execution is inactive.
+        if (latestExec && isExecutionActive(latestExec)) {
+          pollExecution(execId);
+        } else {
+          stopPolling(execId);
         }
       } else {
         toast.error(result.message || '取消失败');

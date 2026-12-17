@@ -9,6 +9,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/basic"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/dao/model"
+	"github.com/caiflower/dagflow/taskx/types"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -307,6 +308,71 @@ func TestSubtaskDAO_SetInput(t *testing.T) {
 
 	err := dao.SetInput(ctx, "sin", `{"key":"value"}`)
 	require.NoError(t, err)
+}
+
+// TestSubtaskDAO_CancelledGuardBlocksWrites verifies non-terminal writes do not overwrite a cancelled subtask in Redis-only mode.
+func TestSubtaskDAO_CancelledGuardBlocksWrites(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	dao := NewSubtaskDAOWithClient(rc)
+	ctx := context.Background()
+
+	_, err := dao.BatchInsert(ctx, []model.Subtask{
+		{ID: "scancel-guard", TaskID: "t1", TaskName: "guard", State: "pending", Status: 1},
+	})
+	require.NoError(t, err)
+	rows, err := dao.CASCancelPending(ctx, "scancel-guard", `{"err":"task cancelled"}`)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+
+	require.NoError(t, dao.SetOutputAndState(ctx, "scancel-guard", "", "skipped"))
+	require.NoError(t, dao.SetOutputAndState(ctx, "scancel-guard", `{"late":true}`, "succeeded"))
+	require.NoError(t, dao.SetInput(ctx, "scancel-guard", `{"late":true}`))
+	require.NoError(t, dao.SetRollbackAndState(ctx, "scancel-guard", string(types.RollbackSucceeded), `{"late":true}`))
+
+	got, err := dao.GetByID(ctx, "scancel-guard")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, "cancelled", got.State)
+	assert.Equal(t, `{"err":"task cancelled"}`, got.Output)
+	assert.Empty(t, got.Input)
+	assert.NotEqual(t, string(types.RollbackSucceeded), got.Rollback)
+}
+
+// TestTaskDAO_CASCancelRevertRestoresState verifies the cancel state change can be rolled back when the todo ZREM fails.
+func TestTaskDAO_CASCancelRevertRestoresState(t *testing.T) {
+	rc, _ := createTestRedis(t)
+	taskDAO := NewTaskDAOWithClient(rc)
+	scripts := GetScriptExecutor(rc)
+	kb := newKeyBuilder(DefaultKeyConfig())
+	ctx := context.Background()
+
+	task := &model.Task{ID: "task-cancel-revert", TaskName: "demo", State: "pending", Status: 1, ShardID: 2}
+	_, err := taskDAO.Insert(ctx, task)
+	require.NoError(t, err)
+
+	key := kb.taskKey("task-cancel-revert")
+	lastRunTime := NowTime()
+	updated, shardID, prevState, prevLastRunTime, err := scripts.CASCancelTask(ctx, key, lastRunTime)
+	require.NoError(t, err)
+	assert.True(t, updated)
+	assert.Equal(t, int32(2), shardID)
+	assert.Equal(t, "pending", prevState)
+
+	got, err := taskDAO.GetByID(ctx, "task-cancel-revert")
+	require.NoError(t, err)
+	assert.Equal(t, "cancelled", got.State)
+
+	rows, err := scripts.CASRevertTaskCancel(ctx, key, "different-last-run-time", prevState, prevLastRunTime)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), rows, "revert must not match a different cancel attempt")
+
+	rows, err = scripts.CASRevertTaskCancel(ctx, key, lastRunTime, prevState, prevLastRunTime)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+
+	got, err = taskDAO.GetByID(ctx, "task-cancel-revert")
+	require.NoError(t, err)
+	assert.Equal(t, "pending", got.State)
 }
 
 // --- TaskEdgeDAO Tests ---

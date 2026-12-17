@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 
 	golocalv1 "github.com/caiflower/common-tools/pkg/golocal/v1"
@@ -28,6 +29,8 @@ type CancelResult struct {
 	TaskID                 string
 	CancelledSubtasksCount int
 	AlreadyCancelled       bool
+	// UnconfirmedNodes lists cluster nodes that did not acknowledge the cancel signal for in-flight subtasks.
+	UnconfirmedNodes []string
 }
 
 func isSubtaskUncancellable(subtask *model.Subtask) bool {
@@ -51,6 +54,18 @@ func isUncancellableBlockingState(state string) bool {
 	default:
 		return false
 	}
+}
+
+// isRollbackInProgress reports whether a subtask has failed or is actively rolling back,
+// in which case cancelling the task would abandon the rollback and lose its outcome.
+func isRollbackInProgress(subtask *model.Subtask) bool {
+	if subtask == nil {
+		return false
+	}
+	if subtask.Rollback == string(types.RollingBack) {
+		return true
+	}
+	return subtask.State == string(types.TaskFailed)
 }
 
 // CancelTask cancels an active DAG task without triggering rollback, notifies waiting async workers,
@@ -78,6 +93,16 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 	if err != nil {
 		logger.Errorf("[CancelTask] failed to get subtasks for task %s: %v", taskID, err)
 		return nil, fmt.Errorf("failed to get subtasks: %w", err)
+	}
+
+	// Reject cancellation once a subtask has failed or rollback is running; cancelling would
+	// abandon the rollback and discard its outcome.
+	for i := range subtasks {
+		st := &subtasks[i]
+		if isRollbackInProgress(st) {
+			return nil, fmt.Errorf("%w: task %s has subtask %s (%s) failed or rolling back",
+				ErrTaskNotCancellable, taskID, st.TaskName, st.ID)
+		}
 	}
 
 	// Phase 1: check blocking uncancellable subtasks and atomically reserve pending uncancellable subtasks
@@ -178,13 +203,6 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 		}
 		switch st.State {
 		case string(types.TaskPending), string(types.TaskRunning), string(types.TaskWaiting):
-			if st.State == string(types.TaskWaiting) && store != nil {
-				store.MarkCancelled(ctx, st.ID)
-			}
-			if st.State == string(types.TaskRunning) {
-				runningByWorker[st.Worker] = append(runningByWorker[st.Worker], st.ID)
-			}
-
 			out := &Output{}
 			if st.Output != "" {
 				_ = tools.Unmarshal([]byte(st.Output), out)
@@ -195,30 +213,51 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 				logger.Errorf("[CancelTask] failed to mark subtask %s cancelled: %v", st.ID, err)
 				continue
 			}
-			if updated > 0 {
-				cancelledCount++
+			if updated == 0 {
+				continue
+			}
+			cancelledCount++
+			// Worker and callbackToken are frozen once the subtask is cancelled, so re-reading after the CAS
+			// reveals whether it transitioned to running/waiting concurrently with the update.
+			after, readErr := t.SubtaskDao.GetByID(ctx, st.ID)
+			if readErr != nil || after == nil {
+				logger.Warnf("[CancelTask] re-read subtask %s after cancel failed, using snapshot: %v", st.ID, readErr)
+				after = st
+			}
+			if after.CallbackToken != "" && store != nil {
+				store.MarkCancelled(ctx, st.ID)
+			}
+			if after.Worker != "" {
+				runningByWorker[after.Worker] = append(runningByWorker[after.Worker], st.ID)
 			}
 		}
 	}
 
+	var unconfirmedNodes []string
 	if len(runningByWorker) > 0 {
-		t.cancelRunningSubtasksOnCluster(ctx, runningByWorker)
+		unconfirmedNodes = t.cancelRunningSubtasksOnCluster(ctx, runningByWorker)
 	}
 
-	logger.Infof("[CancelTask] task %s cancelled, %d subtasks cancelled", taskID, cancelledCount)
+	logger.Infof("[CancelTask] task %s cancelled, %d subtasks cancelled, %d nodes unconfirmed", taskID, cancelledCount, len(unconfirmedNodes))
 	return &CancelResult{
 		TaskID:                 taskID,
 		CancelledSubtasksCount: cancelledCount,
+		UnconfirmedNodes:       unconfirmedNodes,
 	}, nil
 }
 
-func (t *taskDispatcher) cancelRunningSubtasksOnCluster(ctx context.Context, runningByWorker map[string][]string) {
+// cancelRunningSubtasksOnCluster signals workers to abort in-flight subtasks and returns nodes that did not confirm.
+func (t *taskDispatcher) cancelRunningSubtasksOnCluster(ctx context.Context, runningByWorker map[string][]string) []string {
 	myName := ""
 	if t.Cluster != nil {
 		myName = t.Cluster.GetMyName()
 	}
 
-	var wg sync.WaitGroup
+	var (
+		wg               sync.WaitGroup
+		failedMu         sync.Mutex
+		unconfirmedNodes []string
+	)
 	for worker, ids := range runningByWorker {
 		if len(ids) == 0 {
 			continue
@@ -241,6 +280,9 @@ func (t *taskDispatcher) cancelRunningSubtasksOnCluster(ctx context.Context, run
 			conn, err := t.Cluster.GetGRPCClient(nodeName)
 			if err != nil {
 				logger.Errorf("[cancelRunningSubtasksOnCluster] get gRPC client for node %q failed: %v", nodeName, err)
+				failedMu.Lock()
+				unconfirmedNodes = append(unconfirmedNodes, nodeName)
+				failedMu.Unlock()
 				return
 			}
 			client := proto.NewTaskXServiceClient(conn)
@@ -253,10 +295,15 @@ func (t *taskDispatcher) cancelRunningSubtasksOnCluster(ctx context.Context, run
 			})
 			if err != nil {
 				logger.Errorf("[cancelRunningSubtasksOnCluster] CancelSubtasks to node %q failed: %v", nodeName, err)
+				failedMu.Lock()
+				unconfirmedNodes = append(unconfirmedNodes, nodeName)
+				failedMu.Unlock()
 			}
 		}(worker, ids)
 	}
 	wg.Wait()
+	sort.Strings(unconfirmedNodes)
+	return unconfirmedNodes
 }
 
 // CancelTask is the public API to cancel a running or pending DAG task.

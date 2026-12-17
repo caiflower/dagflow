@@ -2,6 +2,7 @@ package taskx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -21,6 +22,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/inflight"
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/dagflow/taskx/backup"
+	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
@@ -565,6 +567,136 @@ func TestCancelTask_WaitingAsyncSubtaskNotified(t *testing.T) {
 	assert.Equal(t, string(types.TaskCancelled), sub.State)
 }
 
+// TestCancelTask_RejectsWhenRollbackInProgress verifies cancellation is rejected once a subtask failed or is rolling back.
+func TestCancelTask_RejectsWhenRollbackInProgress(t *testing.T) {
+	tc := setupCancelTestCluster(t)
+	d := tc.leaderDispatcher()
+	ctx := context.Background()
+
+	cases := []struct {
+		name          string
+		subtaskState  string
+		rollbackState string
+	}{
+		{name: "failed subtask with pending rollback", subtaskState: string(types.TaskFailed), rollbackState: string(types.RollbackPending)},
+		{name: "subtask rolling back", subtaskState: string(types.TaskSucceeded), rollbackState: string(types.RollingBack)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			taskID := fmt.Sprintf("t_rb_%d", time.Now().UnixNano())
+			_, err := d.TaskDao.Insert(ctx, &model.Task{
+				ID: taskID, TaskName: "rb_task", State: string(types.TaskRunning), Status: 1,
+			})
+			require.NoError(t, err)
+			_, err = d.SubtaskDao.BatchInsert(ctx, []model.Subtask{{
+				ID:       "st_" + taskID,
+				TaskID:   taskID,
+				TaskName: "step1",
+				State:    c.subtaskState,
+				Rollback: c.rollbackState,
+				Status:   1,
+			}})
+			require.NoError(t, err)
+
+			_, err = d.CancelTask(ctx, taskID)
+			require.Error(t, err)
+			assert.ErrorIs(t, err, ErrTaskNotCancellable)
+
+			dbTask, err := d.TaskDao.GetByID(ctx, taskID)
+			require.NoError(t, err)
+			assert.Equal(t, string(types.TaskRunning), dbTask.State)
+		})
+	}
+}
+
+// staleSnapshotSubtaskDAO returns a stale snapshot for GetByTaskID to simulate a state transition racing with CancelTask.
+type staleSnapshotSubtaskDAO struct {
+	dao.SubtaskDAO
+	stale []model.Subtask
+}
+
+func (s *staleSnapshotSubtaskDAO) GetByTaskID(context.Context, string) ([]model.Subtask, error) {
+	return s.stale, nil
+}
+
+// TestCancelTask_StaleSnapshotStillNotifiesWaitingAsyncSubtask verifies a subtask that transitioned to waiting
+// after the snapshot read still gets MarkCancelled once CASCancelActive succeeds.
+func TestCancelTask_StaleSnapshotStillNotifiesWaitingAsyncSubtask(t *testing.T) {
+	tc := setupCancelTestCluster(t)
+	d := tc.leaderDispatcher()
+
+	mr := miniredis.RunT(t)
+	rc, err := v2.NewRedisClient(v2.Config{
+		Name:  "cancel-stale-async-test",
+		Addrs: []string{mr.Addr()},
+	})
+	require.NoError(t, err)
+	defer rc.Close()
+
+	prevStore := getAsyncLeaseStore()
+	store := NewAsyncLeaseStore(rc, "test_cancel_stale_async")
+	asyncLeaseMu.Lock()
+	asyncLeaseStore = store
+	asyncLeaseMu.Unlock()
+	defer func() {
+		asyncLeaseMu.Lock()
+		asyncLeaseStore = prevStore
+		asyncLeaseMu.Unlock()
+	}()
+
+	ctx := context.Background()
+	taskID := fmt.Sprintf("t_stale_async_%d", time.Now().UnixNano())
+	subtaskID := fmt.Sprintf("st_stale_async_%d", time.Now().UnixNano())
+	taskModel := &model.Task{
+		ID:       taskID,
+		TaskName: "stale_async_task",
+		State:    string(types.TaskRunning),
+		Status:   1,
+	}
+	subtaskModels := []model.Subtask{
+		{
+			ID:            subtaskID,
+			TaskID:        taskID,
+			TaskName:      "async_step",
+			State:         string(types.TaskWaiting),
+			CallbackToken: "tok-stale-1",
+			Status:        1,
+		},
+	}
+	_, err = d.TaskDao.Insert(ctx, taskModel)
+	require.NoError(t, err)
+	_, err = d.SubtaskDao.BatchInsert(ctx, subtaskModels)
+	require.NoError(t, err)
+	now := time.Now()
+	require.NoError(t, store.Register(ctx, taskModel.ID, subtaskModels[0].ID, "tok-stale-1", 30*time.Second, now.Add(5*time.Minute), now.Add(30*time.Second)))
+
+	// Simulate a stale read: CancelTask sees pending even though storage already holds waiting.
+	d.SubtaskDao = &staleSnapshotSubtaskDAO{
+		SubtaskDAO: d.SubtaskDao,
+		stale: []model.Subtask{{
+			ID:       subtaskID,
+			TaskID:   taskID,
+			TaskName: "async_step",
+			State:    string(types.TaskPending),
+			Status:   1,
+		}},
+	}
+
+	res, err := d.CancelTask(ctx, taskID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.CancelledSubtasksCount)
+
+	progRes, err := d.ReportProgress(ctx, ProgressReport{
+		TaskID:        taskModel.ID,
+		SubtaskID:     subtaskModels[0].ID,
+		CallbackToken: "tok-stale-1",
+		Progress:      50,
+		HasProgress:   true,
+	})
+	require.NoError(t, err)
+	assert.True(t, progRes.Cancelled, "waiting async subtask must be notified even when the snapshot was stale")
+}
+
 // TestCancelTask_CASGuardPreventsDispatchRace verifies CASCancelPending and CASWorker* mutual exclusion on both SQL and Redis DAOs.
 func TestCancelTask_CASGuardPreventsDispatchRace(t *testing.T) {
 	ctx := context.Background()
@@ -685,7 +817,9 @@ func TestCancelTask_ConcurrentDispatchAndCancelMutualExclusion(t *testing.T) {
 			assert.Equal(t, string(types.TaskCancelled), finalState, "round %d", i)
 			assert.Equal(t, int32(0), step2Executed.Load(), "round %d: uncancellable step2 executed despite CancelTask succeeding", i)
 		} else {
-			// Dispatch won (or task already succeeded): task must complete cleanly without getting stuck.
+			// Dispatch won or the task finished first: cancel must report a known rejection reason and the task must complete cleanly.
+			assert.True(t, errors.Is(cancelErr, ErrTaskNotCancellable) || errors.Is(cancelErr, ErrTaskAlreadyFinished),
+				"round %d: unexpected cancel error: %v", i, cancelErr)
 			assert.True(t, finalState == string(types.TaskSucceeded), "round %d: expected succeeded when cancel rejected (%v), got %s", i, cancelErr, finalState)
 			assert.Equal(t, int32(1), step2Executed.Load(), "round %d: step2 should have executed once", i)
 		}

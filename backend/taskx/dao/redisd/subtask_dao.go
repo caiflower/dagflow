@@ -234,8 +234,15 @@ func (d *subtaskDAO) setFields(ctx context.Context, id, op string, kvPairs ...in
 }
 
 func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
-	if (state == "succeeded" || state == "failed") && BatchFromContext(ctx) == nil {
-		if _, err := d.scripts.SetOutputAndStateNotCancelled(ctx, d.keys.subtaskKey(id), output, state, NowTime()); err != nil {
+	if BatchFromContext(ctx) == nil {
+		key := d.keys.subtaskKey(id)
+		if state == "succeeded" || state == "failed" {
+			if _, err := d.scripts.SetOutputAndStateNotCancelled(ctx, key, output, state, NowTime()); err != nil {
+				return fmt.Errorf("subtask SetOutputAndState: %w", err)
+			}
+			return nil
+		}
+		if _, err := d.scripts.HSetIfExistsNotCancelled(ctx, key, "output", output, "state", state, "lastRunTime", NowTime()); err != nil {
 			return fmt.Errorf("subtask SetOutputAndState: %w", err)
 		}
 		return nil
@@ -244,10 +251,22 @@ func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, s
 }
 
 func (d *subtaskDAO) SetRollbackAndState(ctx context.Context, id, rollback, output string) error {
+	if BatchFromContext(ctx) == nil {
+		if _, err := d.scripts.HSetIfExistsNotCancelled(ctx, d.keys.subtaskKey(id), "rollback", rollback, "output", output, "lastRunTime", NowTime()); err != nil {
+			return fmt.Errorf("subtask SetRollbackAndState: %w", err)
+		}
+		return nil
+	}
 	return d.setFields(ctx, id, "SetRollbackAndState", "rollback", rollback, "output", output, "lastRunTime", NowTime())
 }
 
 func (d *subtaskDAO) SetInput(ctx context.Context, id, input string) error {
+	if BatchFromContext(ctx) == nil {
+		if _, err := d.scripts.HSetIfExistsNotCancelled(ctx, d.keys.subtaskKey(id), "input", input); err != nil {
+			return fmt.Errorf("subtask SetInput: %w", err)
+		}
+		return nil
+	}
 	return d.setFields(ctx, id, "SetInput", "input", input)
 }
 

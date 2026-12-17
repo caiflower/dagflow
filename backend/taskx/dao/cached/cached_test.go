@@ -644,3 +644,54 @@ func TestCachedDAO_CancelledTerminalZSetTTLAndGuards(t *testing.T) {
 	require.NoError(t, bundle.SubtaskDAO.SetOutputAndState(ctx, "sub-cancel-1", `{"output":"late"}`, "succeeded"))
 	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-cancel-1"), "state"))
 }
+
+// TestCachedDAO_RedisCancelledGuardBlocksStaleWriteBack verifies write-through updates cannot overwrite a cached cancelled state.
+func TestCachedDAO_RedisCancelledGuardBlocksStaleWriteBack(t *testing.T) {
+	_, mr, _, bundle := setupCachedEnv(t, nil)
+	ctx := context.Background()
+	now := basic.NewFromTime(time.Now())
+
+	task := &model.Task{
+		ID: "task-guard-1", RequestID: "req-guard", TaskName: "flowGuard",
+		State: "running", Status: 1, ShardID: 1,
+		CreateTime: now, ExecuteTime: now,
+	}
+	subs := []model.Subtask{
+		{ID: "sub-guard-pending", TaskID: "task-guard-1", TaskName: "n1", State: "pending", Status: 1},
+		{ID: "sub-guard-waiting", TaskID: "task-guard-1", TaskName: "n2", State: "running", CallbackToken: "tok-1", Status: 1},
+	}
+	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
+		if _, err := bundle.TaskDAO.Insert(txCtx, task); err != nil {
+			return err
+		}
+		_, err := bundle.SubtaskDAO.BatchInsert(txCtx, subs)
+		return err
+	}))
+
+	// Simulate a concurrent cancel winning the Redis write before the SQL CAS write-back lands.
+	mr.HSet(redisd.SubtaskKey("taskx_test", "sub-guard-pending"), "state", "cancelled")
+	mr.HSet(redisd.SubtaskKey("taskx_test", "sub-guard-waiting"), "state", "cancelled")
+
+	rows, err := bundle.SubtaskDAO.SetCallbackToken(ctx, "sub-guard-pending", "tok-late")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-guard-pending"), "state"))
+
+	rows, err = bundle.SubtaskDAO.SetWaiting(ctx, "sub-guard-waiting", "tok-1")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-guard-waiting"), "state"))
+
+	rows, err = bundle.SubtaskDAO.CASCompleteAsync(ctx, "sub-guard-waiting", "tok-1", `{"ok":true}`, "succeeded")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-guard-waiting"), "state"))
+
+	require.NoError(t, bundle.SubtaskDAO.SetOutputAndState(ctx, "sub-guard-pending", "", "skipped"))
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-guard-pending"), "state"))
+
+	rows, err = bundle.SubtaskDAO.CASWorkerAndState(ctx, "sub-guard-pending", "w1", "running", "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), rows)
+	assert.Equal(t, "cancelled", mr.HGet(redisd.SubtaskKey("taskx_test", "sub-guard-pending"), "state"))
+}

@@ -129,7 +129,7 @@ func (d *cachedSubtaskDAO) CASWorkerAndState(ctx context.Context, id string, wor
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id, "worker", worker, "state", state)
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "worker", worker, "state", state)
 	return rows, nil
 }
 
@@ -141,7 +141,7 @@ func (d *cachedSubtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id, "worker", worker, "state", state, "input", input)
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "worker", worker, "state", state, "input", input)
 	return rows, nil
 }
 
@@ -153,7 +153,7 @@ func (d *cachedSubtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, 
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id, "worker", worker, "rollback", rollback)
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "worker", worker, "rollback", rollback)
 	return rows, nil
 }
 
@@ -172,7 +172,7 @@ func (d *cachedSubtaskDAO) SetOutputAndState(ctx context.Context, id string, out
 		})
 		return nil
 	}
-	d.syncFieldsIfExists(ctx, id, "output", output, "state", state, "lastRunTime", redisd.NowTime())
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "output", output, "state", state, "lastRunTime", redisd.NowTime())
 	return nil
 }
 
@@ -183,7 +183,7 @@ func (d *cachedSubtaskDAO) SetRollbackAndState(ctx context.Context, id, rollback
 	if isExternalTx(ctx) {
 		return nil
 	}
-	d.syncFieldsIfExists(ctx, id, "rollback", rollback, "output", output, "lastRunTime", redisd.NowTime())
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "rollback", rollback, "output", output, "lastRunTime", redisd.NowTime())
 	return nil
 }
 
@@ -194,7 +194,7 @@ func (d *cachedSubtaskDAO) SetInput(ctx context.Context, id, input string) error
 	if isExternalTx(ctx) {
 		return nil
 	}
-	d.syncFieldsIfExists(ctx, id, "input", input)
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "input", input)
 	return nil
 }
 
@@ -221,7 +221,7 @@ func (d *cachedSubtaskDAO) SetCallbackToken(ctx context.Context, id, callbackTok
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id, "state", "running", "callbackToken", callbackToken, "lastRunTime", redisd.NowTime())
+	d.syncFieldsIfExistsNotCancelled(ctx, id, "state", "running", "callbackToken", callbackToken, "lastRunTime", redisd.NowTime())
 	return rows, nil
 }
 
@@ -233,7 +233,7 @@ func (d *cachedSubtaskDAO) SetWaiting(ctx context.Context, id, callbackToken str
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id,
+	d.syncFieldsIfExistsNotCancelled(ctx, id,
 		"state", "waiting",
 		"callbackToken", callbackToken,
 		"lastRunTime", redisd.NowTime(),
@@ -249,7 +249,7 @@ func (d *cachedSubtaskDAO) CASCompleteAsync(ctx context.Context, id, callbackTok
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id,
+	d.syncFieldsIfExistsNotCancelled(ctx, id,
 		"output", output,
 		"state", state,
 		"callbackToken", "",
@@ -266,7 +266,7 @@ func (d *cachedSubtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken,
 	if isExternalTx(ctx) {
 		return rows, nil
 	}
-	d.syncFieldsIfExists(ctx, id,
+	d.syncFieldsIfExistsNotCancelled(ctx, id,
 		"output", output,
 		"state", "pending",
 		"retry", newRetry,
@@ -330,6 +330,17 @@ func (d *cachedSubtaskDAO) syncFieldsIfExists(ctx context.Context, id string, kv
 	syncOp(ctx, d.coord, func(opCtx context.Context) error {
 		key := redisd.SubtaskKey(d.keyCfg.Prefix, id)
 		_, err := d.scripts.HSetIfExists(opCtx, key, pairsCopy...)
+		return err
+	})
+}
+
+// syncFieldsIfExistsNotCancelled writes fields to the cached subtask hash unless its state is already cancelled.
+func (d *cachedSubtaskDAO) syncFieldsIfExistsNotCancelled(ctx context.Context, id string, kvPairs ...interface{}) {
+	pairsCopy := make([]interface{}, len(kvPairs))
+	copy(pairsCopy, kvPairs)
+	syncOp(ctx, d.coord, func(opCtx context.Context) error {
+		key := redisd.SubtaskKey(d.keyCfg.Prefix, id)
+		_, err := d.scripts.HSetIfExistsNotCancelled(opCtx, key, pairsCopy...)
 		return err
 	})
 }

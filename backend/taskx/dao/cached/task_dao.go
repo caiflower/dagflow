@@ -135,7 +135,7 @@ func (d *cachedTaskDAO) CASWorkerAndState(ctx context.Context, taskID string, wo
 	}
 	syncOp(ctx, d.coord, func(opCtx context.Context) error {
 		key := redisd.TaskKey(d.keyCfg.Prefix, taskID)
-		_, err := d.scripts.HSetIfExists(opCtx, key, "worker", worker, "state", state)
+		_, err := d.scripts.HSetIfExistsNotCancelled(opCtx, key, "worker", worker, "state", state)
 		return err
 	})
 	return rows, nil

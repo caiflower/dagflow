@@ -297,3 +297,57 @@ func TestBatchReadsMergedCASAndExecCheck(t *testing.T) {
 		assert.Empty(t, check.Settings)
 	}
 }
+
+// TestTaskDAO_CASCancelRejectsWhenSubtaskNeedsRollback verifies CASCancel refuses tasks whose active subtasks failed or are rolling back.
+func TestTaskDAO_CASCancelRejectsWhenSubtaskNeedsRollback(t *testing.T) {
+	cases := []struct {
+		name     string
+		subtask  model.Subtask
+		wantRows int64
+	}{
+		{"running subtask allows cancel", model.Subtask{State: "running", Rollback: "rollback_pending", Status: 1}, 1},
+		{"failed subtask blocks cancel", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 1}, 0},
+		{"rolling back subtask blocks cancel", model.Subtask{State: "succeeded", Rollback: "rolling_back", Status: 1}, 0},
+		{"disabled failed subtask is ignored", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 0}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := createTestDB(t)
+			defer client.Close()
+			ctx := context.Background()
+			taskDAO := NewTaskDAOWithClient(client)
+			subtaskDAO := NewSubtaskDAOWithClient(client)
+
+			_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running", Status: 1})
+			assert.NoError(t, err)
+			sub := tc.subtask
+			sub.ID, sub.TaskID, sub.TaskName = "s1", "t1", "node"
+			_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{sub})
+			assert.NoError(t, err)
+
+			rows, err := taskDAO.CASCancel(ctx, "t1")
+			assert.NoError(t, err)
+			assert.Equal(t, tc.wantRows, rows)
+		})
+	}
+}
+
+// TestTaskDAO_CASCancelUsesCustomSubtaskTable verifies the CASCancel guard reads the configured subtask table.
+func TestTaskDAO_CASCancelUsesCustomSubtaskTable(t *testing.T) {
+	client := createTestDB(t)
+	defer client.Close()
+	ctx := context.Background()
+	cloneTableSchema(t, client, "subtask", "custom_subtask")
+
+	taskDAO := NewTaskDAOWithTables(client, "", "custom_subtask")
+	subtaskDAO := NewSubtaskDAOWithConfig(client, "custom_subtask")
+
+	_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running", Status: 1})
+	assert.NoError(t, err)
+	_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{{ID: "s1", TaskID: "t1", TaskName: "node", State: "failed", Status: 1}})
+	assert.NoError(t, err)
+
+	rows, err := taskDAO.CASCancel(ctx, "t1")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(0), rows)
+}

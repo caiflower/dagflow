@@ -14,9 +14,10 @@ import (
 const DefaultTableNameOfTask = "task"
 
 type taskDAO struct {
-	client    *dbv1.Client
-	store     dao.Store
-	tableName string
+	client       *dbv1.Client
+	store        dao.Store
+	tableName    string
+	subtaskTable string
 }
 
 // db returns the appropriate bun.IDB for the given context.
@@ -30,18 +31,26 @@ func (d *taskDAO) db(ctx context.Context) bun.IDB {
 }
 
 func NewTaskDAOWithClient(client *dbv1.Client) dao.TaskDAO {
-	return &taskDAO{client: client, store: NewStore(client), tableName: DefaultTableNameOfTask}
+	return NewTaskDAOWithTables(client, DefaultTableNameOfTask, DefaultTableNameOfSubtask)
 }
 
 func NewTaskDAO() dao.TaskDAO {
-	return &taskDAO{tableName: DefaultTableNameOfTask}
+	return &taskDAO{tableName: DefaultTableNameOfTask, subtaskTable: DefaultTableNameOfSubtask}
 }
 
 func NewTaskDAOWithConfig(client *dbv1.Client, tableName string) dao.TaskDAO {
-	if tableName == "" {
-		tableName = DefaultTableNameOfTask
+	return NewTaskDAOWithTables(client, tableName, DefaultTableNameOfSubtask)
+}
+
+// NewTaskDAOWithTables creates a TaskDAO; subtaskTable is read by CASCancel to reject cancelling tasks that need rollback.
+func NewTaskDAOWithTables(client *dbv1.Client, taskTable, subtaskTable string) dao.TaskDAO {
+	if taskTable == "" {
+		taskTable = DefaultTableNameOfTask
 	}
-	return &taskDAO{client: client, store: NewStore(client), tableName: tableName}
+	if subtaskTable == "" {
+		subtaskTable = DefaultTableNameOfSubtask
+	}
+	return &taskDAO{client: client, store: NewStore(client), tableName: taskTable, subtaskTable: subtaskTable}
 }
 
 func (d *taskDAO) GetStore() dao.Store {
@@ -160,7 +169,10 @@ func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
 		Set("state = ?", "cancelled").
 		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
 		Where("id = ?", id).
-		Where("state IN (?)", bun.In([]string{"pending", "running"})).
+		Where("state IN (?)", bun.List([]string{"pending", "running"})).
+		// Evaluated in the same statement so a subtask failing between the caller's snapshot and this CAS still blocks it.
+		Where("NOT EXISTS (SELECT 1 FROM ? AS st WHERE st.task_id = ? AND st.status > 0 AND (st.state = ? OR st.rollback = ?))",
+			bun.Ident(d.subtaskTable), id, "failed", "rolling_back").
 		Exec(ctx))
 }
 

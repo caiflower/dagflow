@@ -26,7 +26,7 @@ func NewBundle(
 	cacheCfg *CacheConfig,
 ) *Bundle {
 	normTables := tables.Normalize()
-	sqlTask := sqld.NewTaskDAOWithConfig(sqlClient, normTables.Task)
+	sqlTask := sqld.NewTaskDAOWithTables(sqlClient, normTables.Task, normTables.Subtask)
 	sqlSubtask := sqld.NewSubtaskDAOWithConfig(sqlClient, normTables.Subtask)
 	sqlEdge := sqld.NewTaskEdgeDAOWithConfig(sqlClient, normTables.TaskEdge)
 	return NewBundleWithSQLDAOs(sqlTask, sqlSubtask, sqlEdge, redisClient, keyCfg, cacheCfg)

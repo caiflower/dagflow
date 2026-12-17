@@ -68,7 +68,7 @@ func (c KafkaSubmitConfig) Normalized() KafkaSubmitConfig {
 	return res
 }
 
-// StorageConfig configures taskx DAO storage backend ("sql", "redis", or "both") and cache parameters.
+// StorageConfig configures taskx DAO storage backend ("sql" or "both") and cache parameters.
 type StorageConfig struct {
 	Backend         string        `yaml:"backend" json:"backend"`
 	RedisKeyPrefix  string        `yaml:"redis_key_prefix" json:"redis_key_prefix"`

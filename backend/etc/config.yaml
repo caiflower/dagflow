@@ -21,7 +21,7 @@ dispatch:
   scan_batch_limit: 1000
 
 storage:
-  backend: "sql"          # sql | redis | both
+  backend: "sql"          # sql | both (pure redis is no longer supported)
   redis_key_prefix: "taskx"
   terminal_ttl: 5m
   degrade_cooldown: 5s

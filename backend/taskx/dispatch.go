@@ -121,16 +121,16 @@ type Config struct {
 	// RunningScanInterval controls how often the fallback scan includes running tasks (default 30s).
 	RunningScanInterval time.Duration `yaml:"runningScanInterval" default:"30s"`
 	BackUpConfig        types.BackupConfig
-	// StorageBackend selects the persistence backend: "sql" (default), "redis", or "both".
+	// StorageBackend selects the persistence backend: "sql" (default) or "both". Pure "redis" is no longer supported.
 	StorageBackend string `yaml:"storageBackend" default:"sql"`
-	// RedisClient is required when StorageBackend is "redis" or "both".
+	// RedisClient is required when StorageBackend is "both".
 	RedisClient v2.RedisClient `yaml:"-" json:"-"`
 	// Tables overrides the physical table names used by the taskx DAO
 	// models. Any field left empty falls back to the default value
 	// (the same name used in the model's bun:"table:..." tag). When nil,
 	// all tables use their default names. Used when StorageBackend is "sql" or "both".
 	Tables *sqld.TableConfig `yaml:"tables" json:"tables"`
-	// RedisKeys configures the key prefix for Redis storage. Used when StorageBackend is "redis" or "both".
+	// RedisKeys configures the key prefix for Redis storage. Used when StorageBackend is "both".
 	RedisKeys *redisd.KeyConfig `yaml:"redisKeys" json:"redisKeys"`
 	// CacheConfig configures TTL, degrade cooldown, and warmup settings when StorageBackend is "both".
 	CacheConfig *cached.CacheConfig `yaml:"cacheConfig" json:"cacheConfig"`
@@ -195,9 +195,8 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 		case "sql", "":
 			cfg.StorageBackend = "sql"
 		case "redis":
-			if cfg.RedisClient == nil {
-				panic("taskx: StorageBackend=redis requires Config.RedisClient to be set")
-			}
+			// Pure Redis cannot atomically check subtask state when cancelling a task, so it is no longer supported.
+			panic(`taskx: StorageBackend "redis" is no longer supported, use "sql" or "both"`)
 		case "both":
 			if dbClient == nil {
 				panic("taskx: StorageBackend=both requires a non-nil SQL DB client (use InitTaskDispatcherWithDB)")
@@ -206,7 +205,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 				panic("taskx: StorageBackend=both requires Config.RedisClient to be set")
 			}
 		default:
-			panic(fmt.Sprintf("taskx: invalid StorageBackend %q, valid values: sql, redis, both", cfg.StorageBackend))
+			panic(fmt.Sprintf("taskx: invalid StorageBackend %q, valid values: sql, both", cfg.StorageBackend))
 		}
 
 		_tr.subtaskWorker = cfg.SubtaskWorker
@@ -247,19 +246,6 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 		}
 
 		switch cfg.StorageBackend {
-		case "redis":
-			keyCfg := normalizeRedisKeys()
-			bean.AddBean(redisd.NewTaskDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(redisd.NewTaskBakDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(redisd.NewSubtaskDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(redisd.NewSubtaskBakDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(redisd.NewTaskEdgeDAOWithConfig(cfg.RedisClient, keyCfg))
-			if cfg.BackUpConfig.Age == 0 {
-				cfg.BackUpConfig.Age = 24 * time.Hour
-			}
-			bean.AddBean(redisd.NewTaskEdgeArchiveDAOWithConfig(cfg.RedisClient, keyCfg))
-			bean.AddBean(&backup.RedisBackupManager{RedisClient: cfg.RedisClient, KeyPrefix: keyCfg.Prefix})
-			bean.AddBean(&query.DefaultTaskQueryService{DisableArchiveFallback: true})
 		case "both":
 			tables := normalizeTables()
 			keyCfg := normalizeRedisKeys()
@@ -281,7 +267,7 @@ func initTaskDispatcher(cfg *Config, dbClient *dbv1.Client) {
 			bundle.Coordinator.TriggerWarmup()
 		default:
 			tables := normalizeTables()
-			bean.AddBean(sqld.NewTaskDAOWithConfig(dbClient, tables.Task))
+			bean.AddBean(sqld.NewTaskDAOWithTables(dbClient, tables.Task, tables.Subtask))
 			bean.AddBean(sqld.NewTaskBakDAOWithConfig(dbClient, tables.TaskBak))
 			bean.AddBean(sqld.NewSubtaskDAOWithConfig(dbClient, tables.Subtask))
 			bean.AddBean(sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak))
@@ -514,24 +500,6 @@ func (t *taskDispatcher) SubmitTaskWithTx(ctx context.Context, task *Task, tx *b
 		if getRollbackProvider(taskBean.TaskName, subtask.TaskName) == nil {
 			subtaskBeans[i].Rollback = string(types.NoneRollback)
 		}
-	}
-
-	// Redis backend: ignore external tx, use Store.RunInTx for atomicity
-	if t.cfg.StorageBackend == "redis" {
-		return t.TaskDao.GetStore().RunInTx(ctx, func(ctx context.Context) error {
-			if _, err := t.TaskDao.Insert(ctx, taskBean); err != nil {
-				return err
-			}
-			if _, err := t.SubtaskDao.BatchInsert(ctx, subtaskBeans); err != nil {
-				return err
-			}
-			if len(edgeBeans) > 0 {
-				if _, err := t.TaskEdgeDao.BatchInsert(ctx, edgeBeans); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
 	}
 
 	// SQL backend: use context-based tx propagation

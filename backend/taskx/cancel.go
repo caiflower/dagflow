@@ -170,6 +170,10 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 		if latestTask != nil && latestTask.State == string(types.TaskCancelled) {
 			return &CancelResult{TaskID: taskID, AlreadyCancelled: true}, nil
 		}
+		if latestTask != nil && !isFinished(latestTask.State) {
+			// Still active: CASCancel rejected it because a subtask failed or started rolling back after the snapshot.
+			return nil, fmt.Errorf("%w: task %s has a subtask that failed or is rolling back", ErrTaskNotCancellable, taskID)
+		}
 		stateStr := "finished"
 		if latestTask != nil && latestTask.State != "" {
 			stateStr = latestTask.State

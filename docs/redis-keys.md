@@ -10,7 +10,7 @@
 - **实体与任务索引 Key** 采用 Redis Cluster Hash Tag（`{id}`），保证同一 `taskID` 下的 `task:{taskID}`、`task:{taskID}:subtasks`、`task:{taskID}:edges` 落在同一 Hash Slot。
 - **存储模式差异**：
   - `storage.backend: "sql"`：不使用 `taskx` DAO 缓存 Key；若主服务配置了 Redis，仍会使用 `{prefix}:async:*` 托管异步长任务的租约与实时进度。
-  - `storage.backend: "redis"`：Redis 作为唯一持久化存储，所有活跃任务 Key 默认无 TTL，由 `RedisBackupManager` 定期清理。
+  - `storage.backend: "redis"`：已下线，配置后启动时直接报错。纯 Redis 无法在取消任务时原子地检查子任务状态，请改用 `"sql"` 或 `"both"`。
   - `storage.backend: "both"`：SQL 作为持久化真源，Redis 作为 Write-Through 缓存层；仅缓存活跃表（`Task` / `Subtask` / `TaskEdge`），归档表（`*_archive`）直连 SQL；任务进入终态后由 `TerminalTTL` 自动过期，并由 `HybridBackupManager` 归档时顺带清理残留 Key。
 
 ---

@@ -209,12 +209,6 @@ func commonTaskx(cluster1, cluster2, cluster3 cluster.ICluster) (dispatcher1, di
 		//Debug:   true,
 	}
 
-	l := logger.Config{
-		Level: logger.DebugLevel,
-	}
-
-	logger.InitLogger(&l)
-
 	client, err := dbv1.NewDBClient(config)
 	if err != nil {
 		return

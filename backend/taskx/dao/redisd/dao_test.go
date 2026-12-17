@@ -428,30 +428,6 @@ func TestTaskEdgeDAO_GetByTaskID_Empty(t *testing.T) {
 	assert.Nil(t, got)
 }
 
-// --- TaskBakDAO Tests ---
-
-func TestTaskBakDAO_GetByID_NotFound(t *testing.T) {
-	rc, _ := createTestRedis(t)
-	dao := NewTaskBakDAOWithClient(rc)
-	ctx := context.Background()
-
-	got, err := dao.GetByID(ctx, "nonexistent")
-	require.NoError(t, err)
-	assert.Nil(t, got)
-}
-
-// --- SubtaskBakDAO Tests ---
-
-func TestSubtaskBakDAO_GetByTaskID_Empty(t *testing.T) {
-	rc, _ := createTestRedis(t)
-	dao := NewSubtaskBakDAOWithClient(rc)
-	ctx := context.Background()
-
-	got, err := dao.GetByTaskID(ctx, "nonexistent")
-	require.NoError(t, err)
-	assert.Nil(t, got)
-}
-
 // --- Store Tests ---
 
 func TestStore_RunInTx(t *testing.T) {

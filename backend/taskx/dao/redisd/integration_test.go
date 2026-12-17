@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/basic"
-	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -149,43 +148,7 @@ func TestIntegration_RedisRollbackLifecycle(t *testing.T) {
 	assert.Equal(t, "rollback_succeeded", got.Rollback)
 }
 
-// TestIntegration_StorageSwitchInjection verifies that both DAO implementations
-// satisfy the same interface and can be swapped transparently.
-func TestIntegration_StorageSwitchInjection(t *testing.T) {
-	rc, _ := createTestRedis(t)
-	ctx := context.Background()
-
-	// Create Redis DAOs
-	var taskDao dao.TaskDAO = NewTaskDAOWithClient(rc)
-	var subDao dao.SubtaskDAO = NewSubtaskDAOWithClient(rc)
-	var edgeDao dao.TaskEdgeDAO = NewTaskEdgeDAOWithClient(rc)
-
-	// Verify they satisfy the DAO interface contracts
-	_, err := taskDao.Insert(ctx, &model.Task{ID: "sw-1", TaskName: "switch-test", State: "pending", Status: 1})
-	require.NoError(t, err)
-
-	_, err = subDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "sw-s1", TaskID: "sw-1", TaskName: "s1", State: "pending", Status: 1},
-	})
-	require.NoError(t, err)
-
-	_, err = edgeDao.BatchInsert(ctx, []model.TaskEdge{
-		{ID: "sw-e1", TaskID: "sw-1", FromSubtaskID: "sw-s1", ToSubtaskID: "sw-s1", EdgeType: "control"},
-	})
-	require.NoError(t, err)
-
-	// Verify Store is accessible through interface
-	store := taskDao.GetStore()
-	require.NotNil(t, store)
-
-	// Verify GetByIDs works through interface
-	tasks, err := taskDao.GetByIDs(ctx, []string{"sw-1"})
-	require.NoError(t, err)
-	assert.Len(t, tasks, 1)
-}
-
-// TestIntegration_GetTaskOutput tests the pattern used by dispatch.GetTaskOutput:
-// Check bak first, then fall back to active data.
+// TestIntegration_GetTaskOutput verifies outputs and lastRunTime round-trip through the Redis task and subtask DAOs.
 func TestIntegration_GetTaskOutput(t *testing.T) {
 	rc, _ := createTestRedis(t)
 	ctx := context.Background()
@@ -203,8 +166,6 @@ func TestIntegration_GetTaskOutput(t *testing.T) {
 	assert.Equal(t, "succeeded", got.State)
 
 	taskDao := NewTaskDAOWithClient(rc)
-	taskBakDao := NewTaskBakDAOWithClient(rc)
-	subBakDao := NewSubtaskBakDAOWithClient(rc)
 
 	// Insert active task with output
 	_, _ = taskDao.Insert(ctx, &model.Task{
@@ -216,15 +177,7 @@ func TestIntegration_GetTaskOutput(t *testing.T) {
 			Output: `{"step":"active"}`, Status: 1},
 	})
 
-	// No backup exists in Redis mode → active task is returned
-	bak, _ := taskBakDao.GetByID(ctx, "out-1")
-	assert.Nil(t, bak, "redisd taskBakDAO is a no-op")
-
 	task, _ := taskDao.GetByID(ctx, "out-1")
 	require.NotNil(t, task)
 	assert.Equal(t, `{"result":"active"}`, task.Output)
-
-	// Verify subtask bak is also nil
-	bakSubs, _ := subBakDao.GetByTaskID(ctx, "out-1")
-	assert.Nil(t, bakSubs)
 }

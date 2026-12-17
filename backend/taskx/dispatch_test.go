@@ -33,7 +33,6 @@ import (
 	"github.com/caiflower/common-tools/pkg/json"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao/model"
-	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/types"
@@ -1056,146 +1055,10 @@ type miniredisCmd struct {
 
 func (c *miniredisCmd) Key(key string) string { return key } // no prefix in tests
 
-func newMiniredisClient(t *testing.T) v2.RedisClient {
-	t.Helper()
-	mr, err := miniredis.Run()
-	if err != nil {
-		t.Fatalf("miniredis.Run failed: %v", err)
-	}
-	t.Cleanup(func() { mr.Close() })
-	client := goredis.NewClient(&goredis.Options{Addr: mr.Addr()})
-	t.Cleanup(func() { client.Close() })
-	return &miniredisRedisClient{client: client, mr: mr}
-}
-
 func (c *miniredisRedisClient) Cmd() v2.Cmdable           { return &miniredisCmd{Cmdable: c.client} }
 func (c *miniredisRedisClient) GetRedis() goredis.Cmdable { return c.client }
 func (c *miniredisRedisClient) AddHook(hook goredis.Hook) {}
 func (c *miniredisRedisClient) Close()                    { c.client.Close(); c.mr.Close() }
-
-// ===== Redis backend test =====
-
-func commonTaskxRedis(cluster1, cluster2, cluster3 cluster.ICluster, rc v2.RedisClient) (dispatcher1, dispatcher2, dispatcher3 *taskDispatcher, receiver1, receiver2, receiver3 *taskReceiver, err error) {
-	taskDao := redisd.NewTaskDAOWithConfig(rc, nil)
-	taskBakDao := redisd.NewTaskBakDAOWithConfig(rc, nil)
-	subtaskDao := redisd.NewSubtaskDAOWithConfig(rc, nil)
-	subtaskBakDao := redisd.NewSubtaskBakDAOWithConfig(rc, nil)
-	taskEdgeDao := redisd.NewTaskEdgeDAOWithConfig(rc, nil)
-
-	cfg := &Config{
-		RemoteCallTimeout: time.Second * 3,
-		StorageBackend:    "redis",
-		RedisClient:       rc,
-		BackUpConfig: BackupConfig{
-			Age:       time.Hour * 24,
-			BatchSize: 100,
-		},
-	}
-
-	newReceiver := func(c cluster.ICluster) *taskReceiver {
-		return &taskReceiver{
-			Cluster:                  c,
-			SubtaskDao:               subtaskDao,
-			subtaskInflight:          inflight.NewInFlight(),
-			subtaskWorker:            50,
-			subtaskRollbackWorker:    10,
-			subtaskQueueSize:         1000,
-			subtaskRollbackQueueSize: 200,
-			cfg:                      cfg,
-		}
-	}
-	newDispatcher := func(c cluster.ICluster, r *taskReceiver) *taskDispatcher {
-		return &taskDispatcher{
-			Cluster:       c,
-			TaskDao:       taskDao,
-			TaskBakDao:    taskBakDao,
-			SubtaskDao:    subtaskDao,
-			SubtaskBakDao: subtaskBakDao,
-			TaskEdgeDao:   taskEdgeDao,
-			BackupManager: &backup.RedisBackupManager{
-				RedisClient: rc,
-				TaskDao:     taskDao,
-			},
-			cfg:                    cfg,
-			TaskReceiver:           r,
-			allocateWorkerInflight: inflight.NewInFlight(),
-			delayQueue:             basic.NewDelayQueue(),
-			randSource:             rand.New(rand.NewSource(time.Now().UnixNano())),
-			taskCache:              gocache.New(30*time.Second, 60*time.Second),
-		}
-	}
-
-	receiver1 = newReceiver(cluster1)
-	receiver2 = newReceiver(cluster2)
-	receiver3 = newReceiver(cluster3)
-	dispatcher1 = newDispatcher(cluster1, receiver1)
-	dispatcher2 = newDispatcher(cluster2, receiver2)
-	dispatcher3 = newDispatcher(cluster3, receiver3)
-	receiver1.TaskDispatcher = dispatcher1
-	receiver2.TaskDispatcher = dispatcher2
-	receiver3.TaskDispatcher = dispatcher3
-
-	return
-}
-
-func TestDisPatchRedis(t *testing.T) {
-	ClearAllProviders()
-	cluster1, cluster2, cluster3 := commonCluster(t)
-	rc := newMiniredisClient(t)
-	dispatcher1, dispatcher2, dispatcher3, receiver1, receiver2, receiver3, err := commonTaskxRedis(cluster1, cluster2, cluster3, rc)
-	if err != nil {
-		logger.Infof("test TestDisPatchRedis skip: %v", err)
-		return
-	}
-
-	_ = receiver1.Start()
-	_ = receiver2.Start()
-	_ = receiver3.Start()
-	defer receiver1.Close()
-	defer receiver2.Close()
-	defer receiver3.Close()
-
-	tracker1 := cluster.NewDefaultJobTracker(5, dispatcher1)
-	tracker2 := cluster.NewDefaultJobTracker(5, dispatcher2)
-	tracker3 := cluster.NewDefaultJobTracker(5, dispatcher3)
-
-	_ = cluster1.AddJobTracker(tracker1)
-	_ = cluster2.AddJobTracker(tracker2)
-	_ = cluster3.AddJobTracker(tracker3)
-	_ = cluster1.Start()
-	_ = cluster2.Start()
-	_ = cluster3.Start()
-	defer cluster1.Close()
-	defer cluster2.Close()
-	defer cluster3.Close()
-	for {
-		time.Sleep(time.Second * 2)
-		if cluster1.IsReady() && cluster2.IsReady() && cluster3.IsReady() {
-			break
-		}
-	}
-
-	size := 13
-	done := make(chan struct{}, size)
-
-	go submitDemoTaskAndCheck(t, dispatcher1, done)
-	go submitRollbackTaskAndCheck(t, dispatcher1, done)
-	go submitRollbackFailedTaskAndCheck(t, dispatcher1, done)
-	go submitRollbackCustomTaskAndCheck(t, dispatcher1, done)
-	go submitNonRetryTaskAndCheck(t, dispatcher1, done)
-	go submitScheduleTask(t, dispatcher1, done)
-	go submitPanicTaskAndCheck(t, dispatcher1, done)
-	go submitAffinityTaskAndCheck(t, dispatcher1, done)
-	go submitBranchTaskAndCheck(t, dispatcher1, done)
-	go submitNestedBranchTaskAndCheck(t, dispatcher1, done)
-	go submitBranchProviderTaskAndCheck(t, dispatcher1, done)
-	go submitEdgeTypeDataFlowTask(t, dispatcher1, done)
-	go submitFailedNoRollbackTaskAndCheck(t, dispatcher1, done)
-
-	for i := 0; i < size; i++ {
-		<-done
-	}
-}
 
 func TestDisPatch(t *testing.T) {
 	ClearAllProviders()

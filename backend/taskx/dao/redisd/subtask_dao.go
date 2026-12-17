@@ -220,6 +220,7 @@ func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker
 
 func (d *subtaskDAO) setFields(ctx context.Context, id, op string, kvPairs ...interface{}) error {
 	key := d.keys.subtaskKey(id)
+	kvPairs = encodeHashPairs(kvPairs)
 	if batch := BatchFromContext(ctx); batch != nil {
 		args := make([]interface{}, 0, 2+len(kvPairs))
 		args = append(args, "HSET", key)

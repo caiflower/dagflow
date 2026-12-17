@@ -1,9 +1,14 @@
 package redisd
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/caiflower/common-tools/pkg/json"
 	v2 "github.com/caiflower/common-tools/redis/v2"
@@ -11,8 +16,13 @@ import (
 
 // Default key prefix and shard count for all taskx Redis keys.
 const (
-	DefaultKeyPrefix = "taskx"
+	DefaultKeyPrefix  = "taskx"
 	DefaultShardCount = 256
+)
+
+const (
+	compressedValuePrefix = "dfgz1:"
+	compressionMinBytes   = 128
 )
 
 // KeyConfig holds configurable key prefix and shard count for Redis storage.
@@ -76,6 +86,63 @@ func (k *keyBuilder) edgeIndexKey(taskID string) string {
 
 // --- Serialization helpers ---
 
+// encodeStoredValue compresses large string payloads with gzip+base64 for safe Redis/Lua transport.
+func encodeStoredValue(s string) string {
+	if len(s) < compressionMinBytes || strings.HasPrefix(s, compressedValuePrefix) {
+		return s
+	}
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+	if err != nil {
+		return s
+	}
+	if _, err := zw.Write([]byte(s)); err != nil {
+		_ = zw.Close()
+		return s
+	}
+	if err := zw.Close(); err != nil {
+		return s
+	}
+	encoded := compressedValuePrefix + base64.StdEncoding.EncodeToString(buf.Bytes())
+	if len(encoded) >= len(s) {
+		return s
+	}
+	return encoded
+}
+
+// decodeStoredValue transparently restores values compressed by encodeStoredValue; legacy plaintext passes through.
+func decodeStoredValue(s string) string {
+	if !strings.HasPrefix(s, compressedValuePrefix) {
+		return s
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, compressedValuePrefix))
+	if err != nil {
+		return s
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		return s
+	}
+	defer zr.Close()
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		return s
+	}
+	return string(out)
+}
+
+// encodeHashPairs compresses string values in alternating field/value HSET arguments.
+func encodeHashPairs(kvPairs []interface{}) []interface{} {
+	out := make([]interface{}, len(kvPairs))
+	copy(out, kvPairs)
+	for i := 1; i < len(out); i += 2 {
+		if s, ok := out[i].(string); ok {
+			out[i] = encodeStoredValue(s)
+		}
+	}
+	return out
+}
+
 // toHash converts a struct to map[string]string suitable for Redis HSET.
 // Uses JSON marshal → map → string values pipeline.
 // JSON string values are unquoted for natural Redis storage and CAS comparison.
@@ -98,7 +165,7 @@ func toHash(v interface{}) (map[string]string, error) {
 				s = unquoted
 			}
 		}
-		result[k] = s
+		result[k] = encodeStoredValue(s)
 	}
 	return result, nil
 }
@@ -112,7 +179,7 @@ func fromHash(m map[string]string, v interface{}) error {
 	raw := make(map[string]json.RawMessage, len(m))
 	for k, val := range m {
 		kind := tagMap[k]
-		raw[k] = valueToJSON(val, kind)
+		raw[k] = valueToJSON(decodeStoredValue(val), kind)
 	}
 	data, err := json.Marshal(raw)
 	if err != nil {

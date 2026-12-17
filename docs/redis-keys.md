@@ -19,7 +19,7 @@
 
 | Key 模板 | 类型 | 用途 | 适用模式 | TTL / 清理策略 |
 | :--- | :--- | :--- | :--- | :--- |
-| `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `redis` / `both` | 活跃期无 TTL；`both` 终态设 `terminal_ttl`（默认 `1h`）；归档时删除 |
+| `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `redis` / `both` | 活跃期无 TTL；`both` 终态设 `terminal_ttl`（默认 `5m`）；归档时删除 |
 | `{prefix}:subtask:{subtaskID}` | Hash | 单个子任务节点详情 | `redis` / `both` | 同所属任务 |
 | `{prefix}:todo:shard:{shardID}` | ZSet | 分片待调度队列（按执行时间排序） | `redis` / `both` | 无 TTL；终态 `ZREM`，重试重新 `ZADD` |
 | `{prefix}:task:{taskID}:subtasks` | Set | 任务到子任务 ID 的关联索引 | `redis` / `both` | 同所属任务 |
@@ -37,6 +37,8 @@
 ## 3. 实体数据 Key（Hash）详解
 
 实体 Hash 均通过 `redisd.toHash` / `fromHash` 序列化：Go 结构体先按 `json` tag 转为扁平 `map[string]string`，**JSON 字符串类型字段会自动去除外层双引号**以便 Lua 脚本直接做等值比对（如 CAS 校验 `worker`）。
+
+**大字段压缩**：长度不小于 `128` 字节的字符串字段（如 `input`、`output`、`settings`、`description`、`edges` JSON）在写入 Redis 前会使用 gzip 压缩并进行 base64 编码，存储为 `dfgz1:<base64>`；读取时由 `fromHash` / `decodeEdgesJSON` 透明解压。压缩后未变小的值保持明文，历史明文数据无需迁移即可兼容读取；`worker`、`state`、`callbackToken` 等 Lua 脚本参与 CAS 的小字段不会被压缩。`base64` 编码保证批量 Lua 脚本（JSON 序列化参数）传输二进制安全。
 
 ### 3.1 `{prefix}:task:{taskID}`（Hash）
 存储 `model.Task` 的完整字段：
@@ -109,7 +111,7 @@
 ### 4.3 `{prefix}:task:{taskID}:edges`（String）
 - **作用**：将单个 DAG 任务的全部边打包为单个 JSON 数组（`[]model.TaskEdge`）存储，消除每条边独立的 `edge:{edgeID}` Hash Key，典型 DAG 可减少 40%~50% 的总 Key 数量，且读取只需 1 次 `GET`（批量为 1 次 Pipeline `GET`）。
 - **内容**：
-  - 正常情况：JSON 数组，元素包含 `id`、`taskID`、`fromSubtaskID`、`toSubtaskID`、`edgeType`、`fieldMappings`、`createTime`；
+  - 正常情况：JSON 数组，元素包含 `id`、`taskID`、`fromSubtaskID`、`toSubtaskID`、`edgeType`、`fieldMappings`、`createTime`；JSON 长度不小于 128 字节时同样按 `dfgz1:<base64(gzip)>` 压缩存储，读取时透明解压；
   - **0 条边（空数组 `"[]"`）**：单节点 DAG 写入 `"[]"`；读取时 Key 存在且值为 `"[]"` 表示“缓存命中且确实 0 条边”，Key 不存在（`redis.Nil`）表示“缓存未命中（需回源 SQL）”，天然防穿透且无需额外哨兵值。
 
 ### 4.4 `{prefix}:async:lease`（ZSet）

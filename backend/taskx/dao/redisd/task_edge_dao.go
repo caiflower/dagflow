@@ -68,7 +68,7 @@ func buildEdgeInsertCmds(kb *keyBuilder, taskID string, data []model.TaskEdge) (
 			return nil, fmt.Errorf("edge marshal task %s: %w", tid, err)
 		}
 		key := kb.edgeIndexKey(tid)
-		cmds = append(cmds, RedisCmd{Key: key, Args: []interface{}{"SET", key, string(raw)}})
+		cmds = append(cmds, RedisCmd{Key: key, Args: []interface{}{"SET", key, encodeStoredValue(string(raw))}})
 	}
 	return cmds, nil
 }
@@ -168,6 +168,7 @@ func getEdgesByTaskIDs(ctx context.Context, client v2.RedisClient, kb *keyBuilde
 }
 
 func decodeEdgesJSON(raw string) ([]model.TaskEdge, error) {
+	raw = decodeStoredValue(raw)
 	if raw == "" || raw == "[]" {
 		return nil, nil
 	}

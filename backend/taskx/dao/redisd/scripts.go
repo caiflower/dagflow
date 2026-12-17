@@ -622,7 +622,7 @@ func (e *ScriptExecutor) CASWorkerAndState(ctx context.Context, key, oldWorker, 
 
 // CASWorkerStateAndInput atomically compares worker and updates worker + state + input.
 func (e *ScriptExecutor) CASWorkerStateAndInput(ctx context.Context, key, oldWorker, newWorker, newState, input string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASWorkerStateAndInput, []string{key}, oldWorker, newWorker, newState, input)
+	return e.manager.EvalShaInt(ctx, opCASWorkerStateAndInput, []string{key}, oldWorker, newWorker, newState, encodeStoredValue(input))
 }
 
 // CASWorkerAndRollback atomically compares worker and updates worker + rollback.
@@ -632,12 +632,12 @@ func (e *ScriptExecutor) CASWorkerAndRollback(ctx context.Context, key, oldWorke
 
 // HSetIfExists sets fields on key only when key already exists, preventing partial hashes.
 func (e *ScriptExecutor) HSetIfExists(ctx context.Context, key string, kvPairs ...interface{}) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opHSetIfExists, []string{key}, kvPairs...)
+	return e.manager.EvalShaInt(ctx, opHSetIfExists, []string{key}, encodeHashPairs(kvPairs)...)
 }
 
 // HSetIfExistsNotCancelled sets fields on key only when it exists and its state is not cancelled.
 func (e *ScriptExecutor) HSetIfExistsNotCancelled(ctx context.Context, key string, kvPairs ...interface{}) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opHSetIfExistsNotCancel, []string{key}, kvPairs...)
+	return e.manager.EvalShaInt(ctx, opHSetIfExistsNotCancel, []string{key}, encodeHashPairs(kvPairs)...)
 }
 
 // UnlockIfOwner atomically deletes lockKey only when its value matches owner.
@@ -650,23 +650,23 @@ func (e *ScriptExecutor) CASSetWaiting(ctx context.Context, key, callbackToken, 
 }
 
 func (e *ScriptExecutor) CASCompleteAsync(ctx context.Context, key, callbackToken, output, state, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASCompleteAsync, []string{key}, callbackToken, output, state, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opCASCompleteAsync, []string{key}, callbackToken, encodeStoredValue(output), state, lastRunTime)
 }
 
 func (e *ScriptExecutor) CASRetryAsync(ctx context.Context, key, callbackToken, output string, newRetry int8, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASRetryAsync, []string{key}, callbackToken, output, newRetry, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opCASRetryAsync, []string{key}, callbackToken, encodeStoredValue(output), newRetry, lastRunTime)
 }
 
 func (e *ScriptExecutor) CASCancelPending(ctx context.Context, key, output, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASCancelPending, []string{key}, output, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opCASCancelPending, []string{key}, encodeStoredValue(output), lastRunTime)
 }
 
 func (e *ScriptExecutor) CASCancelActive(ctx context.Context, key, output, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASCancelActive, []string{key}, output, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opCASCancelActive, []string{key}, encodeStoredValue(output), lastRunTime)
 }
 
 func (e *ScriptExecutor) CASRevertCancelledToPending(ctx context.Context, key, output, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opCASRevertCancelledPending, []string{key}, output, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opCASRevertCancelledPending, []string{key}, encodeStoredValue(output), lastRunTime)
 }
 
 func (e *ScriptExecutor) CASSetCallbackToken(ctx context.Context, key, callbackToken, lastRunTime string) (int64, error) {
@@ -674,7 +674,7 @@ func (e *ScriptExecutor) CASSetCallbackToken(ctx context.Context, key, callbackT
 }
 
 func (e *ScriptExecutor) SetOutputAndStateNotCancelled(ctx context.Context, key, output, state, lastRunTime string) (int64, error) {
-	return e.manager.EvalShaInt(ctx, opSetOutputStateNotCancel, []string{key}, output, state, lastRunTime)
+	return e.manager.EvalShaInt(ctx, opSetOutputStateNotCancel, []string{key}, encodeStoredValue(output), state, lastRunTime)
 }
 
 func (e *ScriptExecutor) SetRetryNotCancelled(ctx context.Context, key string, retry int8, lastRunTime string) (int64, error) {
@@ -1143,7 +1143,7 @@ func HSetCmd(key string, fields map[string]string) RedisCmd {
 	args := make([]interface{}, 0, 2+len(fields)*2)
 	args = append(args, "HSET", key)
 	for k, v := range fields {
-		args = append(args, k, v)
+		args = append(args, k, encodeStoredValue(v))
 	}
 	return RedisCmd{Key: key, Args: args}
 }

@@ -3,7 +3,7 @@ package cached
 import "time"
 
 const (
-	DefaultTerminalTTL     = time.Hour
+	DefaultTerminalTTL     = 5 * time.Minute
 	DefaultDegradeCooldown = 5 * time.Second
 	DefaultWarmupLockTTL   = 30 * time.Second
 	DefaultWarmupBatchSize = 500

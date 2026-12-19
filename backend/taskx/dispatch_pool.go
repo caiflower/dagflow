@@ -20,11 +20,6 @@ func (t *taskDispatcher) newTaskCache() *otter.Cache[string, *Task] {
 	return otter.Must(&otter.Options[string, *Task]{
 		MaximumSize:      taskCacheMaxEntries,
 		ExpiryCalculator: otter.ExpiryWriting[string, *Task](taskCacheTTL),
-		OnAtomicDeletion: func(e otter.DeletionEvent[string, *Task]) {
-			if e.Cause != otter.CauseReplacement {
-				t.taskCacheShard.Delete(e.Key)
-			}
-		},
 	})
 }
 
@@ -142,10 +137,6 @@ func (t *taskDispatcher) stopDispatchLoop(flushCache bool) {
 
 	if flushCache && t.taskCache != nil {
 		t.taskCache.InvalidateAll()
-		t.taskCacheShard.Range(func(key, _ any) bool {
-			t.taskCacheShard.Delete(key)
-			return true
-		})
 	}
 }
 
@@ -224,23 +215,17 @@ func (t *taskDispatcher) evictNonOwnedTaskCache() {
 	if !router.IsSharded() || t.taskCache == nil {
 		return
 	}
-	t.taskCacheShard.Range(func(key, value any) bool {
-		shardID, ok := value.(int32)
-		if !ok || !router.IsOwner(shardID) {
-			if taskID, ok := key.(string); ok {
-				t.taskCache.Invalidate(taskID)
-			}
-			t.taskCacheShard.Delete(key)
+	for taskID, task := range t.taskCache.All() {
+		if task == nil || !router.IsOwner(task.task.ShardID) {
+			t.taskCache.Invalidate(taskID)
 		}
-		return true
-	})
+	}
 }
 
 func (t *taskDispatcher) deleteTaskCache(taskID string) {
 	if t.taskCache != nil {
 		t.taskCache.Invalidate(taskID)
 	}
-	t.taskCacheShard.Delete(taskID)
 }
 
 func (t *taskDispatcher) updateAliveNodes(leaderName string, nodes []string) {

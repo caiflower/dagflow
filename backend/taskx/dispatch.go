@@ -76,7 +76,6 @@ type taskDispatcher struct {
 	lastRunningScanTime    atomic.Value // last successful scan tick time that included running tasks
 	lastRunningScanEpoch   atomic.Uint64
 	taskCache              *otter.Cache[string, *Task] // taskID -> *Task, caches compiled DAGs with automatic expiration cleanup
-	taskCacheShard         sync.Map       // taskID -> int32 shardID
 	randSource             *rand.Rand     // local random number generator to avoid global lock
 	randMu                 sync.Mutex     // protects randSource from concurrent access
 
@@ -1552,7 +1551,6 @@ func (t *taskDispatcher) getOrInitTaskWithEdges(dbTask *model.Task, subtasks []m
 
 	// Write to cache (otter auto-expires and evicts entries after 30s)
 	t.taskCache.Set(dbTask.ID, task)
-	t.taskCacheShard.Store(dbTask.ID, dbTask.ShardID)
 
 	return task
 }

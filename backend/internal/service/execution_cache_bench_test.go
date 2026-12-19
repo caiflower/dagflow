@@ -33,11 +33,13 @@ func BenchmarkExecutionCache_RecordReadHeavy(b *testing.B) {
 	for _, k := range keys {
 		cache.setRecord(makeBenchRecord(k))
 	}
+	cache.records.CleanUp()
 
 	var counter atomic.Uint64
+	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
-		idx := counter.Add(1)
+		idx := (counter.Add(1) - 1) * 997
 		for pb.Next() {
 			k := keys[idx%keyCount]
 			idx++
@@ -56,11 +58,13 @@ func BenchmarkExecutionCache_RecordMixed90R10W(b *testing.B) {
 		recs[i] = makeBenchRecord(k)
 		cache.setRecord(recs[i])
 	}
+	cache.records.CleanUp()
 
 	var counter atomic.Uint64
+	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
-		idx := counter.Add(1)
+		idx := (counter.Add(1) - 1) * 997
 		for pb.Next() {
 			pos := idx % keyCount
 			idx++

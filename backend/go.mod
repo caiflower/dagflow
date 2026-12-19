@@ -7,7 +7,7 @@ toolchain go1.24.13
 require (
 	github.com/IBM/sarama v1.46.3
 	github.com/alicebob/miniredis/v2 v2.38.0
-	github.com/caiflower/common-tools v0.0.0-20261211075908-44370996eab5
+	github.com/caiflower/common-tools v0.0.0-20261219062910-3c69c619b420
 	github.com/maypok86/otter/v2 v2.4.0
 	github.com/redis/go-redis/v9 v9.20.1
 	github.com/stretchr/testify v1.12.1

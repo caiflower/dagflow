@@ -59,8 +59,8 @@ github.com/bytedance/sonic v1.15.0 h1:/PXeWFaR5ElNcVE84U0dOHjiMHQOwNIx3K4ymzh/uS
 github.com/bytedance/sonic v1.15.0/go.mod h1:tFkWrPz0/CUCLEF4ri4UkHekCIcdnkqXw9VduqpJh0k=
 github.com/bytedance/sonic/loader v0.5.0 h1:gXH3KVnatgY7loH5/TkeVyXPfESoqSBSBEiDd5VjlgE=
 github.com/bytedance/sonic/loader v0.5.0/go.mod h1:AR4NYCk5DdzZizZ5djGqQ92eEhCCcdf5x77udYiSJRo=
-github.com/caiflower/common-tools v0.0.0-20261211075908-44370996eab5 h1:advXm/2XETA69kNPgvpR45uKzM9slMyckS3JbnqwDFY=
-github.com/caiflower/common-tools v0.0.0-20261211075908-44370996eab5/go.mod h1:FcbgpwY0RC19HE9yp2dvP7ht6Rl5Bxsnyu3yr3vIdZU=
+github.com/caiflower/common-tools v0.0.0-20261219062910-3c69c619b420 h1:VuPdkaCGfXTpPhBtVtVzRpz56t3sL51nmZXR0HafIY0=
+github.com/caiflower/common-tools v0.0.0-20261219062910-3c69c619b420/go.mod h1:Lf7DYIiNAWoC5w7Xz/6gY42rvHFxCo1vdiQzyZt9Rbs=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cenkalti/backoff/v5 v5.0.3 h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=

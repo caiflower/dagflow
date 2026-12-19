@@ -46,7 +46,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	gocache "github.com/patrickmn/go-cache"
+	"github.com/maypok86/otter/v2"
 	"github.com/uptrace/bun"
 )
 
@@ -75,7 +75,7 @@ type taskDispatcher struct {
 	lastMasterCallTime     atomic.Value // last scan tick time, used for throttling
 	lastRunningScanTime    atomic.Value // last successful scan tick time that included running tasks
 	lastRunningScanEpoch   atomic.Uint64
-	taskCache              *gocache.Cache // taskID -> *Task, caches compiled DAGs with automatic expiration cleanup
+	taskCache              *otter.Cache[string, *Task] // taskID -> *Task, caches compiled DAGs with automatic expiration cleanup
 	taskCacheShard         sync.Map       // taskID -> int32 shardID
 	randSource             *rand.Rand     // local random number generator to avoid global lock
 	randMu                 sync.Mutex     // protects randSource from concurrent access
@@ -1087,8 +1087,8 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		st.State = string(types.TaskRunning)
 		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
 			st.Input = input
-			if cachedTask, ok := t.taskCache.Get(st.TaskID); ok {
-				if cachedSub, ok := cachedTask.(*Task).subtaskMap[st.ID]; ok {
+			if cachedTask, ok := t.taskCache.GetIfPresent(st.TaskID); ok {
+				if cachedSub, ok := cachedTask.subtaskMap[st.ID]; ok {
 					cachedSub.subtask.Input = input
 				}
 			}
@@ -1397,7 +1397,7 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 
 		activeTasks = append(activeTasks, dbTask)
 		activeTaskIDs = append(activeTaskIDs, dbTask.ID)
-		if _, ok := t.taskCache.Get(dbTask.ID); !ok {
+		if _, ok := t.taskCache.GetIfPresent(dbTask.ID); !ok {
 			edgeMissTaskIDs = append(edgeMissTaskIDs, dbTask.ID)
 		}
 	}
@@ -1536,10 +1536,9 @@ func (t *taskDispatcher) computeInput(task *Task, runnings []*model.Subtask, pen
 // getOrInitTaskWithEdges retrieves or initializes a Task (with cache) using preloaded edges.
 func (t *taskDispatcher) getOrInitTaskWithEdges(dbTask *model.Task, subtasks []model.Subtask, edges []model.TaskEdge) *Task {
 	// Check cache
-	if cached, ok := t.taskCache.Get(dbTask.ID); ok {
-		ct := cached.(*Task)
-		t.refreshSubtaskStates(ct, subtasks)
-		return ct
+	if cached, ok := t.taskCache.GetIfPresent(dbTask.ID); ok {
+		t.refreshSubtaskStates(cached, subtasks)
+		return cached
 	}
 
 	// Cache miss, rebuild Task
@@ -1551,8 +1550,8 @@ func (t *taskDispatcher) getOrInitTaskWithEdges(dbTask *model.Task, subtasks []m
 		return nil
 	}
 
-	// Write to cache (go-cache auto-expires and cleans up after 30s)
-	t.taskCache.SetDefault(dbTask.ID, task)
+	// Write to cache (otter auto-expires and evicts entries after 30s)
+	t.taskCache.Set(dbTask.ID, task)
 	t.taskCacheShard.Store(dbTask.ID, dbTask.ShardID)
 
 	return task

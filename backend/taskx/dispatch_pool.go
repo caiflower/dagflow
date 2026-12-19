@@ -5,21 +5,27 @@ import (
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/logger"
-	gocache "github.com/patrickmn/go-cache"
+	"github.com/maypok86/otter/v2"
 )
 
 const (
 	dispatchBucketQueueSize  = 256
 	dispatchMicroBatchSize   = 32
 	defaultRemoteCallTimeout = 3 * time.Second
+	taskCacheTTL             = 30 * time.Second
+	taskCacheMaxEntries      = 50000
 )
 
-func (t *taskDispatcher) newTaskCache() *gocache.Cache {
-	c := gocache.New(30*time.Second, 60*time.Second)
-	c.OnEvicted(func(key string, _ any) {
-		t.taskCacheShard.Delete(key)
+func (t *taskDispatcher) newTaskCache() *otter.Cache[string, *Task] {
+	return otter.Must(&otter.Options[string, *Task]{
+		MaximumSize:      taskCacheMaxEntries,
+		ExpiryCalculator: otter.ExpiryWriting[string, *Task](taskCacheTTL),
+		OnAtomicDeletion: func(e otter.DeletionEvent[string, *Task]) {
+			if e.Cause != otter.CauseReplacement {
+				t.taskCacheShard.Delete(e.Key)
+			}
+		},
 	})
-	return c
 }
 
 func (t *taskDispatcher) getRouter() *shardRouter {
@@ -135,7 +141,7 @@ func (t *taskDispatcher) stopDispatchLoop(flushCache bool) {
 	t.dispatchWG.Wait()
 
 	if flushCache && t.taskCache != nil {
-		t.taskCache.Flush()
+		t.taskCache.InvalidateAll()
 		t.taskCacheShard.Range(func(key, _ any) bool {
 			t.taskCacheShard.Delete(key)
 			return true
@@ -222,7 +228,7 @@ func (t *taskDispatcher) evictNonOwnedTaskCache() {
 		shardID, ok := value.(int32)
 		if !ok || !router.IsOwner(shardID) {
 			if taskID, ok := key.(string); ok {
-				t.taskCache.Delete(taskID)
+				t.taskCache.Invalidate(taskID)
 			}
 			t.taskCacheShard.Delete(key)
 		}
@@ -232,7 +238,7 @@ func (t *taskDispatcher) evictNonOwnedTaskCache() {
 
 func (t *taskDispatcher) deleteTaskCache(taskID string) {
 	if t.taskCache != nil {
-		t.taskCache.Delete(taskID)
+		t.taskCache.Invalidate(taskID)
 	}
 	t.taskCacheShard.Delete(taskID)
 }

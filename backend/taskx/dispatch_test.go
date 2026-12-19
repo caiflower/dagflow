@@ -43,7 +43,6 @@ import (
 	"github.com/caiflower/common-tools/pkg/inflight"
 	"github.com/caiflower/common-tools/pkg/logger"
 	v2 "github.com/caiflower/common-tools/redis/v2"
-	gocache "github.com/patrickmn/go-cache"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 )
@@ -251,7 +250,7 @@ func commonTaskx(cluster1, cluster2, cluster3 cluster.ICluster) (dispatcher1, di
 		}
 	}
 	newDispatcher := func(c cluster.ICluster, r *taskReceiver) *taskDispatcher {
-		return &taskDispatcher{
+		d := &taskDispatcher{
 			Cluster:       c,
 			TaskDao:       taskDao,
 			TaskBakDao:    taskBakDao,
@@ -273,8 +272,9 @@ func commonTaskx(cluster1, cluster2, cluster3 cluster.ICluster) (dispatcher1, di
 			allocateWorkerInflight: inflight.NewInFlight(),
 			delayQueue:             basic.NewDelayQueue(),
 			randSource:             rand.New(rand.NewSource(time.Now().UnixNano())),
-			taskCache:              gocache.New(30*time.Second, 60*time.Second),
 		}
+		d.taskCache = d.newTaskCache()
+		return d
 	}
 
 	receiver1 = newReceiver(cluster1)

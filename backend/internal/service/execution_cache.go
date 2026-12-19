@@ -9,7 +9,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/safego"
 	"github.com/caiflower/dagflow/internal/converter"
 	"github.com/caiflower/dagflow/internal/dao/model"
-	gocache "github.com/patrickmn/go-cache"
+	"github.com/maypok86/otter/v2"
 )
 
 const (
@@ -36,25 +36,30 @@ type topoNodeMeta struct {
 }
 
 type executionCache struct {
-	records   *gocache.Cache
-	flowTopos *gocache.Cache
-	terminals *gocache.Cache
+	records   *otter.Cache[string, *model.ExecutionRecord]
+	flowTopos *otter.Cache[string, []topoNodeMeta]
+	terminals *otter.Cache[string, *Execution]
 }
 
 func newExecutionCache() *executionCache {
 	return &executionCache{
-		records:   gocache.New(execRecordCacheTTL, 5*time.Minute),
-		flowTopos: gocache.New(flowTopoCacheTTL, time.Minute),
-		terminals: gocache.New(terminalExecCacheTTL, 2*time.Minute),
+		records: otter.Must(&otter.Options[string, *model.ExecutionRecord]{
+			MaximumSize:      maxRecordCacheEntries,
+			ExpiryCalculator: otter.ExpiryWriting[string, *model.ExecutionRecord](execRecordCacheTTL),
+		}),
+		flowTopos: otter.Must(&otter.Options[string, []topoNodeMeta]{
+			MaximumSize:      maxFlowTopoCacheEntries,
+			ExpiryCalculator: otter.ExpiryWriting[string, []topoNodeMeta](flowTopoCacheTTL),
+		}),
+		terminals: otter.Must(&otter.Options[string, *Execution]{
+			MaximumSize:      maxTerminalCacheEntries,
+			ExpiryCalculator: otter.ExpiryWriting[string, *Execution](terminalExecCacheTTL),
+		}),
 	}
 }
 
 func (c *executionCache) getRecord(execID string) (*model.ExecutionRecord, bool) {
-	v, ok := c.records.Get(execID)
-	if !ok {
-		return nil, false
-	}
-	rec, ok := v.(*model.ExecutionRecord)
+	rec, ok := c.records.GetIfPresent(execID)
 	if !ok || rec == nil {
 		return nil, false
 	}
@@ -66,45 +71,29 @@ func (c *executionCache) setRecord(rec *model.ExecutionRecord) {
 	if rec == nil || rec.ID == "" {
 		return
 	}
-	if _, exists := c.records.Get(rec.ID); !exists && c.records.ItemCount() >= maxRecordCacheEntries {
-		return
-	}
 	cp := *rec
-	c.records.Set(rec.ID, &cp, gocache.DefaultExpiration)
+	c.records.Set(rec.ID, &cp)
 }
 
 func (c *executionCache) getFlowTopo(flowID string) ([]topoNodeMeta, bool) {
-	v, ok := c.flowTopos.Get(flowID)
-	if !ok {
-		return nil, false
-	}
-	nodes, ok := v.([]topoNodeMeta)
-	return nodes, ok
+	return c.flowTopos.GetIfPresent(flowID)
 }
 
 func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode) {
 	if flowID == "" {
 		return
 	}
-	if _, exists := c.flowTopos.Get(flowID); !exists && c.flowTopos.ItemCount() >= maxFlowTopoCacheEntries {
-		return
-	}
-	meta := toTopoNodeMeta(sortedNodes)
-	c.flowTopos.Set(flowID, meta, gocache.DefaultExpiration)
+	c.flowTopos.Set(flowID, toTopoNodeMeta(sortedNodes))
 }
 
 func (c *executionCache) invalidateFlowTopo(flowID string) {
 	if flowID != "" {
-		c.flowTopos.Delete(flowID)
+		c.flowTopos.Invalidate(flowID)
 	}
 }
 
 func (c *executionCache) getTerminalExecution(execID string) (*Execution, bool) {
-	v, ok := c.terminals.Get(execID)
-	if !ok {
-		return nil, false
-	}
-	exec, ok := v.(*Execution)
+	exec, ok := c.terminals.GetIfPresent(execID)
 	if !ok || exec == nil {
 		return nil, false
 	}
@@ -115,22 +104,19 @@ func (c *executionCache) setTerminalExecution(exec *Execution) {
 	if exec == nil || exec.ID == "" {
 		return
 	}
-	if _, exists := c.terminals.Get(exec.ID); !exists && c.terminals.ItemCount() >= maxTerminalCacheEntries {
-		return
-	}
-	c.terminals.Set(exec.ID, cloneExecution(exec), gocache.DefaultExpiration)
+	c.terminals.Set(exec.ID, cloneExecution(exec))
 }
 
 func (c *executionCache) invalidateTerminalExecution(execID string) {
 	if execID != "" {
-		c.terminals.Delete(execID)
+		c.terminals.Invalidate(execID)
 	}
 }
 
 func (c *executionCache) flush() {
-	c.records.Flush()
-	c.flowTopos.Flush()
-	c.terminals.Flush()
+	c.records.InvalidateAll()
+	c.flowTopos.InvalidateAll()
+	c.terminals.InvalidateAll()
 }
 
 func toTopoNodeMeta(nodes []converter.FlowNode) []topoNodeMeta {

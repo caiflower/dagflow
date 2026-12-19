@@ -20,7 +20,6 @@ import (
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/query"
 	"github.com/caiflower/dagflow/taskx/types"
-	gocache "github.com/patrickmn/go-cache"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,9 +138,9 @@ func TestBothBackend_EndToEndDispatchDegradeAndBackup(t *testing.T) {
 			delayQueue:             basic.NewDelayQueue(),
 			randSource:             rand.New(rand.NewSource(time.Now().UnixNano() + int64(i))),
 			allocateWorkerInflight: inflight.NewInFlight(),
-			taskCache:              gocache.New(30*time.Second, 60*time.Second),
 			cacheCoordinator:       bundle.Coordinator,
 		}
+		d.taskCache = d.newTaskCache()
 		r.TaskDispatcher = d
 		dispatchers[i] = d
 		receivers[i] = r

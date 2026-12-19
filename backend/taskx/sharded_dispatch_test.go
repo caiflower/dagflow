@@ -20,7 +20,6 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/types"
-	gocache "github.com/patrickmn/go-cache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -94,8 +93,8 @@ func TestDispatchPool_StartStopIdempotent(t *testing.T) {
 		Cluster:    c,
 		cfg:        &Config{DispatchMode: DispatchModeSharded, ShardCount: 16, DispatchWorker: 4},
 		delayQueue: basic.NewDelayQueue(),
-		taskCache:  gocache.New(30*time.Second, 60*time.Second),
 	}
+	d.taskCache = d.newTaskCache()
 
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {

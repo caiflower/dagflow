@@ -28,7 +28,6 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/types"
-	gocache "github.com/patrickmn/go-cache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -104,8 +103,8 @@ func setupCancelTestCluster(t *testing.T) *cancelTestCluster {
 			allocateWorkerInflight: inflight.NewInFlight(),
 			delayQueue:             basic.NewDelayQueue(),
 			randSource:             rand.New(rand.NewSource(time.Now().UnixNano())),
-			taskCache:              gocache.New(30*time.Second, 60*time.Second),
 		}
+		d.taskCache = d.newTaskCache()
 		r.TaskDispatcher = d
 		return d, r
 	}
@@ -876,7 +875,7 @@ func TestCancelTask_FollowerCancelsAndNotifiesLeader(t *testing.T) {
 	assert.Equal(t, 2, res.CancelledSubtasksCount)
 
 	require.Eventually(t, func() bool {
-		_, ok := leader.taskCache.Get(task.GetID())
+		_, ok := leader.taskCache.GetIfPresent(task.GetID())
 		return !ok
 	}, 3*time.Second, 20*time.Millisecond, "leader taskCache should be evicted after follower cancel")
 	assert.Equal(t, int32(0), downstreamCalled.Load())

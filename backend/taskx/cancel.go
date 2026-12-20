@@ -79,9 +79,6 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 	if task == nil {
 		return nil, fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
 	}
-	if task.Status <= 0 {
-		return nil, fmt.Errorf("%w: task %s is archived", ErrTaskAlreadyFinished, taskID)
-	}
 	if task.State == string(types.TaskCancelled) {
 		return &CancelResult{TaskID: taskID, AlreadyCancelled: true}, nil
 	}

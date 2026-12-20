@@ -7,11 +7,14 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao/model"
 )
 
-// BackupConfig 冷数据备份配置
+// BackupConfig configures cold-data archiving and archive table partitioning.
 type BackupConfig struct {
-	Age         time.Duration // 超龄阈值：MySQL 默认 168h，Redis 默认 24h
-	BatchSize   int           // 每批处理数量，默认 100
-	FinalStates []string      // 终态列表，默认 ["failed", "succeeded"]
+	Age                    time.Duration // Archive threshold; defaults to 168h
+	BatchSize              int           // Max tasks archived per batch; defaults to 100
+	FinalStates            []string      // Terminal states eligible for archiving
+	PartitionEnabled       bool          // Enable daily MySQL RANGE COLUMNS partitioning on archive tables
+	PartitionRetentionDays int           // Drop archive partitions older than this many days (default 30; <=0 disables auto-drop)
+	PartitionPreCreateDays int           // Number of future daily partitions to pre-create (default 7)
 }
 
 // BackupManager 冷数据备份接口，由 MySQL 和 Redis 分别实现

@@ -162,24 +162,21 @@ func convertSubtaskBaks(bakSubtasks []model.SubtaskBak) []model.Subtask {
 func taskBakToTask(bak *model.TaskBak) model.Task {
 	return model.Task{
 		ID: bak.ID, RequestID: bak.RequestID, TaskName: bak.TaskName,
-		Input: bak.Input, Output: bak.Output, Worker: bak.Worker,
-		Retry: bak.Retry, RetryInterval: bak.RetryInterval,
-		Urgent: bak.Urgent, State: bak.State, Description: bak.Description,
+		Worker: bak.Worker, Urgent: bak.Urgent, State: bak.State,
 		CreateTime: bak.CreateTime, LastRunTime: bak.LastRunTime,
-		ExecuteTime: bak.ExecuteTime, Status: bak.Status,
-		AffinityType: bak.AffinityType, PrimaryWorker: bak.PrimaryWorker,
-		RollbackStrategy: bak.RollbackStrategy,
+		ExecuteTime: bak.ExecuteTime, AffinityType: bak.AffinityType,
+		PrimaryWorker: bak.PrimaryWorker, RollbackStrategy: bak.RollbackStrategy,
+		ShardID: bak.ShardID,
 	}
 }
 
 func subtaskBakToSubtask(bak *model.SubtaskBak) model.Subtask {
 	return model.Subtask{
-		ID: bak.ID, TaskID: bak.TaskID, PreSubtaskID: bak.PreSubtaskID,
-		TaskName: bak.TaskName, TriggerMode: bak.TriggerMode,
-		Priority: bak.Priority, Timeout: bak.Timeout,
+		ID: bak.ID, TaskID: bak.TaskID, TaskName: bak.TaskName,
+		TriggerMode: bak.TriggerMode, Priority: bak.Priority, Timeout: bak.Timeout,
 		Input: bak.Input, Output: bak.Output, State: bak.State,
 		Worker: bak.Worker, Retry: bak.Retry, RetryInterval: bak.RetryInterval,
 		Rollback: bak.Rollback, LastRunTime: bak.LastRunTime,
-		Status: bak.Status, Settings: bak.Settings,
+		Settings: bak.Settings, CallbackToken: bak.CallbackToken,
 	}
 }

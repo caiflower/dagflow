@@ -95,7 +95,7 @@ func TestTaskDAO_DefaultTableName(t *testing.T) {
 	defer client.Close()
 	dao := NewTaskDAOWithClient(client)
 
-	bean := &model.Task{ID: "t-default", TaskName: "demo", State: "pending", Status: 1}
+	bean := &model.Task{ID: "t-default", TaskName: "demo", State: "pending"}
 	_, err := dao.Insert(context.Background(), bean)
 	assert.NoError(t, err)
 
@@ -115,7 +115,7 @@ func TestTaskDAO_CustomTableName(t *testing.T) {
 	defaultDAO := NewTaskDAOWithClient(client)
 	customDAO := NewTaskDAOWithConfig(client, "task_custom")
 
-	_, err := customDAO.Insert(ctx, &model.Task{ID: "t-custom", TaskName: "custom", State: "pending", Status: 1})
+	_, err := customDAO.Insert(ctx, &model.Task{ID: "t-custom", TaskName: "custom", State: "pending"})
 	assert.NoError(t, err)
 
 	got, err := defaultDAO.GetByID(ctx, "t-custom")
@@ -139,7 +139,7 @@ func TestTaskDAO_CustomTableName_EmptyFallsBackToDefault(t *testing.T) {
 	defer client.Close()
 
 	dao := NewTaskDAOWithConfig(client, "")
-	bean := &model.Task{ID: "t-fallback", TaskName: "fallback", State: "pending", Status: 1}
+	bean := &model.Task{ID: "t-fallback", TaskName: "fallback", State: "pending"}
 	_, err := dao.Insert(context.Background(), bean)
 	assert.NoError(t, err)
 
@@ -157,7 +157,7 @@ func TestSubtaskDAO_CustomTableName(t *testing.T) {
 	cloneTableSchema(t, client, "subtask", "subtask_custom")
 
 	dao := NewSubtaskDAOWithConfig(client, "subtask_custom")
-	bean := model.Subtask{ID: "s-custom", TaskID: "t1", TaskName: "demo", State: "pending", Status: 1}
+	bean := model.Subtask{ID: "s-custom", TaskID: "t1", TaskName: "demo", State: "pending"}
 	_, err := dao.BatchInsert(ctx, []model.Subtask{bean})
 	assert.NoError(t, err)
 
@@ -218,11 +218,11 @@ func TestTaskDAO_GetTodoTaskByShards(t *testing.T) {
 
 	now := basic.NewFromTime(time.Now().Add(time.Minute))
 	samples := []*model.Task{
-		{ID: "t-s0-a", TaskName: "a", State: "pending", Status: 1, ShardID: 0},
-		{ID: "t-s0-b", TaskName: "b", State: "running", Status: 1, ShardID: 0},
-		{ID: "t-s1-a", TaskName: "c", State: "pending", Status: 1, ShardID: 1},
-		{ID: "t-s2-a", TaskName: "d", State: "pending", Status: 1, ShardID: 2},
-		{ID: "t-s1-done", TaskName: "e", State: "succeeded", Status: 1, ShardID: 1},
+		{ID: "t-s0-a", TaskName: "a", State: "pending", ShardID: 0},
+		{ID: "t-s0-b", TaskName: "b", State: "running", ShardID: 0},
+		{ID: "t-s1-a", TaskName: "c", State: "pending", ShardID: 1},
+		{ID: "t-s2-a", TaskName: "d", State: "pending", ShardID: 2},
+		{ID: "t-s1-done", TaskName: "e", State: "succeeded", ShardID: 1},
 	}
 	for _, s := range samples {
 		_, err := dao.Insert(ctx, s)
@@ -256,8 +256,8 @@ func TestBatchReadsMergedCASAndExecCheck(t *testing.T) {
 	edgeDAO := NewTaskEdgeDAOWithClient(client)
 
 	_, err := subDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "s1", TaskID: "t1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5, Status: 1},
-		{ID: "s2", TaskID: "t2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"x":1}`, Retry: 3, RetryInterval: 7, Status: 1},
+		{ID: "s1", TaskID: "t1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5},
+		{ID: "s2", TaskID: "t2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"x":1}`, Retry: 3, RetryInterval: 7},
 	})
 	assert.NoError(t, err)
 	_, err = edgeDAO.BatchInsert(ctx, []model.TaskEdge{
@@ -305,10 +305,9 @@ func TestTaskDAO_CASCancelRejectsWhenSubtaskNeedsRollback(t *testing.T) {
 		subtask  model.Subtask
 		wantRows int64
 	}{
-		{"running subtask allows cancel", model.Subtask{State: "running", Rollback: "rollback_pending", Status: 1}, 1},
-		{"failed subtask blocks cancel", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 1}, 0},
-		{"rolling back subtask blocks cancel", model.Subtask{State: "succeeded", Rollback: "rolling_back", Status: 1}, 0},
-		{"disabled failed subtask is ignored", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 0}, 1},
+		{"running subtask allows cancel", model.Subtask{State: "running", Rollback: "rollback_pending"}, 1},
+		{"failed subtask blocks cancel", model.Subtask{State: "failed", Rollback: "rollback_pending"}, 0},
+		{"rolling back subtask blocks cancel", model.Subtask{State: "succeeded", Rollback: "rolling_back"}, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,7 +317,7 @@ func TestTaskDAO_CASCancelRejectsWhenSubtaskNeedsRollback(t *testing.T) {
 			taskDAO := NewTaskDAOWithClient(client)
 			subtaskDAO := NewSubtaskDAOWithClient(client)
 
-			_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running", Status: 1})
+			_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running"})
 			assert.NoError(t, err)
 			sub := tc.subtask
 			sub.ID, sub.TaskID, sub.TaskName = "s1", "t1", "node"
@@ -342,9 +341,9 @@ func TestTaskDAO_CASCancelUsesCustomSubtaskTable(t *testing.T) {
 	taskDAO := NewTaskDAOWithTables(client, "", "custom_subtask")
 	subtaskDAO := NewSubtaskDAOWithConfig(client, "custom_subtask")
 
-	_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running", Status: 1})
+	_, err := taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "running"})
 	assert.NoError(t, err)
-	_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{{ID: "s1", TaskID: "t1", TaskName: "node", State: "failed", Status: 1}})
+	_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{{ID: "s1", TaskID: "t1", TaskName: "node", State: "failed"}})
 	assert.NoError(t, err)
 
 	rows, err := taskDAO.CASCancel(ctx, "t1")

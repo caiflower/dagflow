@@ -33,32 +33,6 @@ func TestToHashFromHash_LargeFieldsCompressed(t *testing.T) {
 	largeOutput := strings.Repeat(`{"output":"result"},`, 100)
 	largeSettings := strings.Repeat(`{"protocolConfig":{"timeout":30}},`, 40)
 
-	task := &model.Task{
-		ID:     "task-large",
-		Input:  largeInput,
-		Output: largeOutput,
-		State:  "pending",
-		Status: 1,
-	}
-	hash, err := toHash(task)
-	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(hash["input"], compressedValuePrefix))
-	assert.True(t, strings.HasPrefix(hash["output"], compressedValuePrefix))
-	assert.Less(t, len(hash["input"]), len(largeInput))
-	assert.Equal(t, "pending", hash["state"])
-
-	restored := new(model.Task)
-	require.NoError(t, fromHash(hash, restored))
-	assert.Equal(t, largeInput, restored.Input)
-	assert.Equal(t, largeOutput, restored.Output)
-
-	legacy := new(model.Task)
-	require.NoError(t, fromHash(map[string]string{
-		"id": "legacy", "input": largeInput, "output": largeOutput, "state": "succeeded",
-	}, legacy))
-	assert.Equal(t, largeInput, legacy.Input)
-	assert.Equal(t, largeOutput, legacy.Output)
-
 	subtask := &model.Subtask{
 		ID:       "sub-large",
 		TaskID:   "task-large",
@@ -66,19 +40,27 @@ func TestToHashFromHash_LargeFieldsCompressed(t *testing.T) {
 		Output:   largeOutput,
 		Settings: largeSettings,
 		State:    "running",
-		Status:   1,
 	}
 	subHash, err := toHash(subtask)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(subHash["input"], compressedValuePrefix))
 	assert.True(t, strings.HasPrefix(subHash["output"], compressedValuePrefix))
 	assert.True(t, strings.HasPrefix(subHash["settings"], compressedValuePrefix))
+	assert.Less(t, len(subHash["input"]), len(largeInput))
+	assert.Equal(t, "running", subHash["state"])
 
 	restoredSub := new(model.Subtask)
 	require.NoError(t, fromHash(subHash, restoredSub))
 	assert.Equal(t, largeInput, restoredSub.Input)
 	assert.Equal(t, largeOutput, restoredSub.Output)
 	assert.Equal(t, largeSettings, restoredSub.Settings)
+
+	legacy := new(model.Subtask)
+	require.NoError(t, fromHash(map[string]string{
+		"id": "legacy", "input": largeInput, "output": largeOutput, "state": "succeeded",
+	}, legacy))
+	assert.Equal(t, largeInput, legacy.Input)
+	assert.Equal(t, largeOutput, legacy.Output)
 }
 
 func TestEncodeHashPairs_CompressesValuesOnly(t *testing.T) {
@@ -163,7 +145,7 @@ func TestSubtaskDAO_LargeFieldCompressionRoundTrip(t *testing.T) {
 	largeInput := strings.Repeat(`{"input":"value"},`, 100)
 	largeOutput := strings.Repeat(`{"output":"result"},`, 100)
 	_, err := dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "slarge", TaskID: "t1", TaskName: "large", State: "pending", Status: 1},
+		{ID: "slarge", TaskID: "t1", TaskName: "large", State: "pending"},
 	})
 	require.NoError(t, err)
 

@@ -73,7 +73,7 @@ func TestMySQL_CASCancelRollbackGuard(t *testing.T) {
 
 	seed := func(t *testing.T, taskID string, sub model.Subtask) {
 		t.Helper()
-		_, err := taskDAO.Insert(ctx, &model.Task{ID: taskID, TaskName: "demo", State: "running", Status: 1})
+		_, err := taskDAO.Insert(ctx, &model.Task{ID: taskID, TaskName: "demo", State: "running"})
 		require.NoError(t, err)
 		sub.ID, sub.TaskID, sub.TaskName = taskID+"-s1", taskID, "node"
 		_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{sub})
@@ -85,10 +85,10 @@ func TestMySQL_CASCancelRollbackGuard(t *testing.T) {
 		subtask  model.Subtask
 		wantRows int64
 	}{
-		{"running", model.Subtask{State: "running", Rollback: "rollback_pending", Status: 1}, 1},
-		{"failed", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 1}, 0},
-		{"rolling_back", model.Subtask{State: "succeeded", Rollback: "rolling_back", Status: 1}, 0},
-		{"disabled_failed", model.Subtask{State: "failed", Rollback: "rollback_pending", Status: 0}, 1},
+		{"running", model.Subtask{State: "running", Rollback: "rollback_pending"}, 1},
+		{"failed", model.Subtask{State: "failed", Rollback: "rollback_pending"}, 0},
+		{"rolling_back", model.Subtask{State: "succeeded", Rollback: "rolling_back"}, 0},
+		{"disabled_failed", model.Subtask{State: "failed", Rollback: "rollback_pending"}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestMySQL_CASCancelRollbackGuard(t *testing.T) {
 
 	t.Run("concurrent_uncommitted_failure", func(t *testing.T) {
 		const taskID = "mysql-concurrent"
-		seed(t, taskID, model.Subtask{State: "running", Rollback: "rollback_pending", Status: 1})
+		seed(t, taskID, model.Subtask{State: "running", Rollback: "rollback_pending"})
 
 		tx, err := client.DB.BeginTx(ctx, nil)
 		require.NoError(t, err)

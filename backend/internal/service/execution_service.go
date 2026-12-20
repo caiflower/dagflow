@@ -352,11 +352,11 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 		}
 		flowNodes, flowEdges, parseErr := converter.ParseFlowJSON(flow)
 		sorted := topoSort(flowNodes, flowEdges)
-		sortedNodes = toTopoNodeMeta(sorted)
+		sortedNodes = toTopoNodeMeta(sorted, flowEdges)
 		if parseErr != nil {
 			logger.Warnf("failed to parse flow %s JSON (skipping topo cache): %v", record.FlowID, parseErr)
 		} else {
-			defaultExecCache.setFlowTopo(record.FlowID, sorted)
+			defaultExecCache.setFlowTopo(record.FlowID, sorted, flowEdges...)
 		}
 	}
 
@@ -475,17 +475,15 @@ func toLocalBasicTime(ts time.Time) basic.Time {
 
 // buildNodeStatuses 从 Flow 节点定义和 taskx Subtask 状态组装 NodeStatus 列表（按 DAG 拓扑序输出）
 func buildNodeStatuses(flowNodes []converter.FlowNode, flowEdges []converter.FlowEdge, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
-	return buildNodeStatusesFromSorted(toTopoNodeMeta(topoSort(flowNodes, flowEdges)), subtasks, taskModel)
+	return buildNodeStatusesFromSorted(toTopoNodeMeta(topoSort(flowNodes, flowEdges), flowEdges), subtasks, taskModel)
 }
 
 func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Subtask, taskModel *taskxModel.Task) []NodeStatus {
 	// 构建 subtask name → state 映射，并收集 waiting 节点 ID 以便单次 Pipeline 批量查进度
 	subtaskMap := make(map[string]*taskxModel.Subtask, len(subtasks))
-	subtaskByID := make(map[string]*taskxModel.Subtask, len(subtasks))
 	var waitingIDs []string
 	for i := range subtasks {
 		subtaskMap[subtasks[i].TaskName] = &subtasks[i]
-		subtaskByID[subtasks[i].ID] = &subtasks[i]
 		if subtasks[i].State == string(t.TaskWaiting) {
 			waitingIDs = append(waitingIDs, subtasks[i].ID)
 		}
@@ -549,7 +547,7 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 			if !st.LastRunTime.IsZero() {
 				if ns.State == "succeeded" || ns.State == "failed" || ns.State == "cancelled" {
 					endTime := st.LastRunTime
-					startTime := inferSubtaskStartTime(st, subtaskByID, taskModel)
+					startTime := inferSubtaskStartTime(fn.PreNodeIDs, subtaskMap, taskModel)
 					ns.EndTime = endTime.String()
 					if !startTime.IsZero() && !startTime.Time().After(endTime.Time()) {
 						ns.StartTime = startTime.String()
@@ -791,19 +789,13 @@ func (s *ExecutionService) ReportResult(ctx context.Context, req taskx.AsyncResu
 	return nil
 }
 
-func inferSubtaskStartTime(st *taskxModel.Subtask, subtaskByID map[string]*taskxModel.Subtask, taskModel *taskxModel.Task) basic.Time {
+func inferSubtaskStartTime(preNodeIDs []string, subtaskByName map[string]*taskxModel.Subtask, taskModel *taskxModel.Task) basic.Time {
 	var latestPre basic.Time
-	if st.PreSubtaskID != "" {
-		for _, rawID := range strings.Split(st.PreSubtaskID, ",") {
-			preID := strings.TrimSpace(rawID)
-			if preID == "" {
-				continue
-			}
-			pre := subtaskByID[preID]
-			if pre != nil && !pre.LastRunTime.IsZero() {
-				if latestPre.IsZero() || pre.LastRunTime.Time().After(latestPre.Time()) {
-					latestPre = pre.LastRunTime
-				}
+	for _, preNodeID := range preNodeIDs {
+		pre := subtaskByName[preNodeID]
+		if pre != nil && !pre.LastRunTime.IsZero() {
+			if latestPre.IsZero() || pre.LastRunTime.Time().After(latestPre.Time()) {
+				latestPre = pre.LastRunTime
 			}
 		}
 	}

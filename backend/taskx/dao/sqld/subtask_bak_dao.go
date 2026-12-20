@@ -72,7 +72,7 @@ func (d *subtaskBakDAO) BatchInsert(ctx context.Context, data []model.SubtaskBak
 
 func (d *subtaskBakDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.SubtaskBak, error) {
 	var subtasks []model.SubtaskBak
-	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id = ?", taskID).Scan(ctx, &subtasks)
+	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("task_id = ?", taskID).Scan(ctx, &subtasks)
 	if err != nil {
 		return nil, err
 	}

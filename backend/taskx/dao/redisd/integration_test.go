@@ -26,13 +26,13 @@ func TestIntegration_RedisTaskLifecycle(t *testing.T) {
 	err := store.RunInTx(ctx, func(ctx context.Context) error {
 		if _, err := taskDao.Insert(ctx, &model.Task{
 			ID: "life-1", TaskName: "lifecycle-test", State: "pending",
-			Worker: "", Status: 1, Retry: 3,
+			Worker: "",
 		}); err != nil {
 			return err
 		}
 		if _, err := subDao.BatchInsert(ctx, []model.Subtask{
-			{ID: "ls-1", TaskID: "life-1", TaskName: "step-1", State: "pending", Status: 1, Worker: "", Retry: 2},
-			{ID: "ls-2", TaskID: "life-1", TaskName: "step-2", State: "pending", Status: 1, Worker: "", Retry: 2},
+			{ID: "ls-1", TaskID: "life-1", TaskName: "step-1", State: "pending", Worker: "", Retry: 2},
+			{ID: "ls-2", TaskID: "life-1", TaskName: "step-2", State: "pending", Worker: "", Retry: 2},
 		}); err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func TestIntegration_RedisRollbackLifecycle(t *testing.T) {
 
 	// Insert subtask
 	_, _ = subDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "rb-1", TaskID: "t-rb", TaskName: "risky-step", State: "pending", Worker: "", Status: 1, Retry: 2},
+		{ID: "rb-1", TaskID: "t-rb", TaskName: "risky-step", State: "pending", Worker: "", Retry: 2},
 	})
 
 	// Allocate worker
@@ -157,7 +157,7 @@ func TestIntegration_GetTaskOutput(t *testing.T) {
 
 	// Verify SetOutputAndState correctly stores lastRunTime
 	_, _ = subDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "dbg-1", TaskID: "t-dbg", TaskName: "debug", State: "running", Status: 1},
+		{ID: "dbg-1", TaskID: "t-dbg", TaskName: "debug", State: "running"},
 	})
 	_ = subDao.SetOutputAndState(ctx, "dbg-1", "ok", "succeeded")
 	got, _ := subDao.GetByID(ctx, "dbg-1")
@@ -167,17 +167,19 @@ func TestIntegration_GetTaskOutput(t *testing.T) {
 
 	taskDao := NewTaskDAOWithClient(rc)
 
-	// Insert active task with output
+	// Insert active task and subtask with output
 	_, _ = taskDao.Insert(ctx, &model.Task{
 		ID: "out-1", TaskName: "output-test", State: "succeeded",
-		Output: `{"result":"active"}`, Status: 1,
 	})
 	_, _ = subDao.BatchInsert(ctx, []model.Subtask{
 		{ID: "out-s1", TaskID: "out-1", TaskName: "step-1", State: "succeeded",
-			Output: `{"step":"active"}`, Status: 1},
+			Output: `{"step":"active"}`},
 	})
 
 	task, _ := taskDao.GetByID(ctx, "out-1")
 	require.NotNil(t, task)
-	assert.Equal(t, `{"result":"active"}`, task.Output)
+	assert.Equal(t, "succeeded", task.State)
+	sub, _ := subDao.GetByID(ctx, "out-s1")
+	require.NotNil(t, sub)
+	assert.Equal(t, `{"step":"active"}`, sub.Output)
 }

@@ -28,6 +28,13 @@ storage:
   warmup_lock_ttl: 30s
   warmup_batch_size: 500
 
+backup:
+  age: 168h
+  batch_size: 100
+  partition_enabled: true
+  partition_retention_days: 30
+  partition_pre_create_days: 7
+
 kafka_submit:
   enabled: false
   consumer_name: "dagflow-task-submit"

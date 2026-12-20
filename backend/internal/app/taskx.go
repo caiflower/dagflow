@@ -104,6 +104,7 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 		Tables:                   config.Prop.Tables.TaskxTables(),
 		RedisKeys:                config.Prop.Storage.TaskxRedisKeys(config.Prop.Dispatch.ShardCount),
 		CacheConfig:              config.Prop.Storage.TaskxCacheConfig(),
+		BackUpConfig:             config.Prop.Backup.TaskxBackupConfig(),
 	}, dbClient)
 
 	bean.AddBean(c)

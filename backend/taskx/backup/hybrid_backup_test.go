@@ -80,13 +80,13 @@ func TestHybridBackupManager_ArchivesSQLAndCleansRedis(t *testing.T) {
 
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-old-1", TaskName: "oldFlow", State: "succeeded", Status: 1, ShardID: 1,
+			ID: "task-old-1", TaskName: "oldFlow", State: "succeeded", ShardID: 1,
 			CreateTime: oldTime, ExecuteTime: oldTime,
 		}); err != nil {
 			return err
 		}
 		if _, err := bundle.SubtaskDAO.BatchInsert(txCtx, []model.Subtask{
-			{ID: "sub-old-1", TaskID: "task-old-1", TaskName: "s1", State: "succeeded", Status: 1},
+			{ID: "sub-old-1", TaskID: "task-old-1", TaskName: "s1", State: "succeeded"},
 		}); err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func TestHybridBackupManager_ArchivesSQLAndCleansRedis(t *testing.T) {
 			return err
 		}
 		_, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-recent-1", TaskName: "recentFlow", State: "pending", Status: 1, ShardID: 1,
+			ID: "task-recent-1", TaskName: "recentFlow", State: "pending", ShardID: 1,
 			CreateTime: recentTime, ExecuteTime: recentTime,
 		})
 		return err
@@ -155,12 +155,12 @@ func TestHybridBackupManager_ZeroEdgesCustomPrefixAndManySubtasks(t *testing.T) 
 	for i := range subs {
 		subs[i] = model.Subtask{
 			ID: fmt.Sprintf("sub-many-%03d", i), TaskID: "task-many-1",
-			TaskName: "s", State: "succeeded", Status: 1,
+			TaskName: "s", State: "succeeded",
 		}
 	}
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-many-1", TaskName: "manyFlow", State: "succeeded", Status: 1, ShardID: 0,
+			ID: "task-many-1", TaskName: "manyFlow", State: "succeeded", ShardID: 0,
 			CreateTime: oldTime, ExecuteTime: oldTime,
 		}); err != nil {
 			return err

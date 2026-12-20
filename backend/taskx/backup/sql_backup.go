@@ -43,6 +43,15 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 	}
 
 	tables := m.Tables.Normalize()
+	nowUTC := time.Now().UTC().Truncate(time.Second)
+
+	if cfg.PartitionEnabled {
+		partMgr := NewArchivePartitionManager(m.DBClient, tables)
+		if err := partMgr.MaintainPartitions(ctx, cfg, nowUTC); err != nil {
+			logger.Errorf("[SQLBackupManager] maintain archive partitions failed: %v", err)
+			return nil, err
+		}
+	}
 
 	tasks, err := m.TaskDao.GetOldTasks(ctx, cfg.FinalStates, basic.NewFromTime(time.Now().Add(-cfg.Age)))
 	if err != nil {
@@ -67,13 +76,11 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 	for i, task := range tasks {
 		taskArchives[i] = taskmodel.TaskBak{
 			ID: task.ID, RequestID: task.RequestID, TaskName: task.TaskName,
-			Input: task.Input, Output: task.Output, Worker: task.Worker,
-			Retry: task.Retry, RetryInterval: task.RetryInterval,
-			Urgent: task.Urgent, State: task.State, Description: task.Description,
+			Worker: task.Worker, Urgent: task.Urgent, State: task.State,
 			CreateTime: task.CreateTime, LastRunTime: task.LastRunTime,
-			ExecuteTime: task.ExecuteTime, Status: task.Status,
-			AffinityType: task.AffinityType, PrimaryWorker: task.PrimaryWorker,
-			RollbackStrategy: task.RollbackStrategy, ShardID: task.ShardID,
+			ExecuteTime: task.ExecuteTime, AffinityType: task.AffinityType,
+			PrimaryWorker: task.PrimaryWorker, RollbackStrategy: task.RollbackStrategy,
+			ShardID: task.ShardID, ArchiveTime: nowUTC,
 		}
 	}
 	tx.Add(func(tx *bun.Tx) error {
@@ -93,11 +100,12 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 		subtaskArchives = make([]taskmodel.SubtaskBak, len(subtasks))
 		for i, s := range subtasks {
 			subtaskArchives[i] = taskmodel.SubtaskBak{
-				ID: s.ID, TaskID: s.TaskID, PreSubtaskID: s.PreSubtaskID,
-				TaskName: s.TaskName, Input: s.Input, Output: s.Output,
-				State: s.State, Worker: s.Worker, Retry: s.Retry,
-				RetryInterval: s.RetryInterval, Rollback: s.Rollback,
-				LastRunTime: s.LastRunTime, Status: s.Status,
+				ID: s.ID, TaskID: s.TaskID, TaskName: s.TaskName,
+				TriggerMode: s.TriggerMode, Priority: s.Priority, Timeout: s.Timeout,
+				Input: s.Input, Output: s.Output, State: s.State, Worker: s.Worker,
+				Retry: s.Retry, RetryInterval: s.RetryInterval, Rollback: s.Rollback,
+				LastRunTime: s.LastRunTime, Settings: s.Settings,
+				CallbackToken: s.CallbackToken, ArchiveTime: nowUTC,
 			}
 		}
 		return nil
@@ -124,7 +132,7 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 			edgeArchives[i] = taskmodel.TaskEdgeArchive{
 				ID: e.ID, TaskID: e.TaskID, FromSubtaskID: e.FromSubtaskID,
 				ToSubtaskID: e.ToSubtaskID, EdgeType: e.EdgeType,
-				FieldMappings: e.FieldMappings, CreateTime: e.CreateTime,
+				FieldMappings: e.FieldMappings, ArchiveTime: nowUTC,
 			}
 		}
 		return nil

@@ -63,7 +63,7 @@ func (d *taskDAO) Insert(ctx context.Context, data *model.Task) (int64, error) {
 
 func (d *taskDAO) GetByID(ctx context.Context, id string) (*model.Task, error) {
 	m := new(model.Task)
-	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id = ?", id).Limit(1).Scan(ctx)
+	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("id = ?", id).Limit(1).Scan(ctx)
 	if err != nil {
 		if d.client.ParseErr(err) == nil {
 			return nil, nil
@@ -78,7 +78,7 @@ func (d *taskDAO) GetByIDs(ctx context.Context, taskIDs []string) ([]model.Task,
 		return nil, nil
 	}
 	var tasks []model.Task
-	err := d.client.GetDB().NewSelect().Model(&tasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id IN (?)", bun.In(taskIDs)).Scan(ctx)
+	err := d.client.GetDB().NewSelect().Model(&tasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("id IN (?)", bun.In(taskIDs)).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,6 @@ func (d *taskDAO) GetTodoTask(ctx context.Context, taskState []string, t basic.T
 		ColumnExpr("*").
 		Where("state IN (?)", bun.List(taskState)).
 		Where("execute_time < ? or execute_time IS NULL", t.DBString()).
-		Where("status = ?", 1).
 		Scan(ctx, &res)
 	if err != nil {
 		return nil, err
@@ -112,7 +111,6 @@ func (d *taskDAO) GetTodoTaskByShards(ctx context.Context, shardIDs []int32, tas
 		ModelTableExpr(d.tableName).
 		ColumnExpr("*").
 		Where("shard_id IN (?)", bun.List(shardIDs)).
-		Where("status = ?", 1).
 		Where("state IN (?)", bun.List(taskState)).
 		Where("execute_time < ? or execute_time IS NULL", t.DBString())
 	if limit > 0 {
@@ -132,7 +130,6 @@ func (d *taskDAO) GetOldTasks(ctx context.Context, taskState []string, beforeCre
 		ColumnExpr("*").
 		Where("state IN (?)", bun.List(taskState)).
 		Where("create_time < ?", beforeCreateTime.DBString()).
-		Where("status = ?", 1).
 		Scan(ctx, &res)
 	if err != nil {
 		return nil, err
@@ -171,7 +168,7 @@ func (d *taskDAO) CASCancel(ctx context.Context, id string) (int64, error) {
 		Where("id = ?", id).
 		Where("state IN (?)", bun.List([]string{"pending", "running"})).
 		// Evaluated in the same statement so a subtask failing between the caller's snapshot and this CAS still blocks it.
-		Where("NOT EXISTS (SELECT 1 FROM ? AS st WHERE st.task_id = ? AND st.status > 0 AND (st.state = ? OR st.rollback = ?))",
+		Where("NOT EXISTS (SELECT 1 FROM ? AS st WHERE st.task_id = ? AND (st.state = ? OR st.rollback = ?))",
 			bun.Ident(d.subtaskTable), id, "failed", "rolling_back").
 		Exec(ctx))
 }
@@ -186,7 +183,6 @@ func (d *taskDAO) ListActiveTasksPage(ctx context.Context, states []string, afte
 		Model(&res).
 		ModelTableExpr(d.tableName).
 		ColumnExpr("*").
-		Where("status = ?", 1).
 		Where("state IN (?)", bun.List(states))
 	if afterID != "" {
 		q = q.Where("id > ?", afterID)

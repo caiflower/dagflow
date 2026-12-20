@@ -28,11 +28,12 @@ var defaultExecCache = newExecutionCache()
 
 // topoNodeMeta stores only the immutable metadata needed to assemble NodeStatus responses.
 type topoNodeMeta struct {
-	ID       string
-	Name     string
-	Type     string
-	Protocol string
-	Weight   *float64
+	ID         string
+	Name       string
+	Type       string
+	Protocol   string
+	Weight     *float64
+	PreNodeIDs []string
 }
 
 type executionCache struct {
@@ -79,11 +80,11 @@ func (c *executionCache) getFlowTopo(flowID string) ([]topoNodeMeta, bool) {
 	return c.flowTopos.GetIfPresent(flowID)
 }
 
-func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode) {
+func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode, edges ...converter.FlowEdge) {
 	if flowID == "" {
 		return
 	}
-	c.flowTopos.Set(flowID, toTopoNodeMeta(sortedNodes))
+	c.flowTopos.Set(flowID, toTopoNodeMeta(sortedNodes, edges))
 }
 
 func (c *executionCache) invalidateFlowTopo(flowID string) {
@@ -119,15 +120,22 @@ func (c *executionCache) flush() {
 	c.terminals.InvalidateAll()
 }
 
-func toTopoNodeMeta(nodes []converter.FlowNode) []topoNodeMeta {
+func toTopoNodeMeta(nodes []converter.FlowNode, edges []converter.FlowEdge) []topoNodeMeta {
+	predsByTarget := make(map[string][]string, len(nodes))
+	for _, edge := range edges {
+		if edge.Source != "" && edge.Target != "" {
+			predsByTarget[edge.Target] = append(predsByTarget[edge.Target], edge.Source)
+		}
+	}
 	meta := make([]topoNodeMeta, len(nodes))
 	for i, n := range nodes {
 		meta[i] = topoNodeMeta{
-			ID:       n.ID,
-			Name:     n.Name,
-			Type:     n.Type,
-			Protocol: n.Protocol,
-			Weight:   n.ProgressWeight,
+			ID:         n.ID,
+			Name:       n.Name,
+			Type:       n.Type,
+			Protocol:   n.Protocol,
+			Weight:     n.ProgressWeight,
+			PreNodeIDs: predsByTarget[n.ID],
 		}
 	}
 	return meta

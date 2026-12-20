@@ -122,7 +122,6 @@ func TestPrefixedTablesEndToEndSQLite(t *testing.T) {
 		ID:       "t-prefixed-1",
 		TaskName: "prefixed-task",
 		State:    "pending",
-		Status:   1,
 	})
 	require.NoError(t, err)
 	gotTask, err := taskDAO.GetByID(ctx, "t-prefixed-1")

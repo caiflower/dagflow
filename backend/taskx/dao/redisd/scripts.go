@@ -241,10 +241,8 @@ for pos = 1, maxLen do
 			if not seen[id] then
 				seen[id] = true
 				local taskKey = taskPrefix .. id .. taskSuffix
-				local meta = redis.call('HMGET', taskKey, 'state', 'status')
-				local st = meta[1] or ''
-				local status = tonumber(meta[2]) or 0
-				if status > 0 and stateSet[st] then
+				local st = redis.call('HGET', taskKey, 'state') or ''
+				if stateSet[st] then
 					local h = redis.call('HGETALL', taskKey)
 					if #h > 0 then
 						matched[#matched + 1] = h
@@ -1007,7 +1005,7 @@ func (e *ScriptExecutor) GetTodoByShards(ctx context.Context, shardKeys []string
 		if len(m) == 0 {
 			continue
 		}
-		if parseInt(m["status"]) > 0 && stateSet[m["state"]] {
+		if stateSet[m["state"]] {
 			out = append(out, m)
 			if limit > 0 && len(out) >= limit {
 				break

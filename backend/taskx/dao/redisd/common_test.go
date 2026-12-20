@@ -39,8 +39,6 @@ func TestToHashFromHash_Task(t *testing.T) {
 		TaskName: "demo-task",
 		State:    "pending",
 		Worker:   "node-1",
-		Retry:    3,
-		Status:   1,
 		Urgent:   true,
 	}
 
@@ -51,8 +49,6 @@ func TestToHashFromHash_Task(t *testing.T) {
 	assert.Equal(t, "demo-task", hash["taskName"])
 	assert.Equal(t, "pending", hash["state"])
 	assert.Equal(t, "node-1", hash["worker"])
-	assert.Equal(t, "3", hash["retry"])
-	assert.Equal(t, "1", hash["status"])
 	assert.Equal(t, "true", hash["urgent"])
 
 	// Round-trip
@@ -63,8 +59,6 @@ func TestToHashFromHash_Task(t *testing.T) {
 	assert.Equal(t, task.TaskName, restored.TaskName)
 	assert.Equal(t, task.State, restored.State)
 	assert.Equal(t, task.Worker, restored.Worker)
-	assert.Equal(t, task.Retry, restored.Retry)
-	assert.Equal(t, task.Status, restored.Status)
 	assert.Equal(t, task.Urgent, restored.Urgent)
 }
 
@@ -77,7 +71,6 @@ func TestToHashFromHash_Subtask(t *testing.T) {
 		Worker:   "node-2",
 		Priority: 5,
 		Timeout:  30,
-		Status:   1,
 	}
 
 	hash, err := toHash(subtask)

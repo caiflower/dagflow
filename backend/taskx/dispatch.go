@@ -526,30 +526,9 @@ func (t *taskDispatcher) GetTaskOutput(ctx context.Context, taskID string) (outp
 	outputs = make(map[string]Output)
 
 	var (
-		taskBak     *model.TaskBak
 		subtaskBaks []model.SubtaskBak
-		task        *model.Task
 		subtasks    []model.Subtask
 	)
-
-	taskBak, err = t.TaskBakDao.GetByID(ctx, taskID)
-	if err != nil {
-		return
-	}
-
-	if taskBak != nil {
-		output := Output{}
-		_ = tools.Unmarshal([]byte(taskBak.Output), &output)
-		outputs[taskBak.TaskName] = output
-	} else {
-		task, err = t.TaskDao.GetByID(ctx, taskID)
-		if err != nil {
-			return
-		}
-		output := Output{}
-		_ = tools.Unmarshal([]byte(task.Output), &output)
-		outputs[task.TaskName] = output
-	}
 
 	subtaskBaks, err = t.SubtaskBakDao.GetByTaskID(ctx, taskID)
 	if err != nil {
@@ -1637,7 +1616,7 @@ func (t *taskDispatcher) backupTask() {
 }
 
 // RetryTask resets a failed task to allow manual retry.
-// Only tasks in failed state and not archived (status > 0) can be retried.
+// Only tasks in failed state can be retried.
 // Returns the number of subtasks reset and any error.
 func (t *taskDispatcher) RetryTask(ctx context.Context, taskID string) (int, error) {
 	// 1. Validate task exists and is in failed state
@@ -1650,12 +1629,7 @@ func (t *taskDispatcher) RetryTask(ctx context.Context, taskID string) (int, err
 		return 0, fmt.Errorf("task %s not found", taskID)
 	}
 
-	// 2. Check if task is archived (status <= 0 means archived/deleted)
-	if task.Status <= 0 {
-		return 0, fmt.Errorf("task %s is archived and cannot be retried", taskID)
-	}
-
-	// 3. Check if task is in failed state
+	// 2. Check if task is in failed state
 	if task.State != string(types.TaskFailed) {
 		return 0, fmt.Errorf("task %s is not in failed state (current: %s)", taskID, task.State)
 	}
@@ -1696,12 +1670,8 @@ func (t *taskDispatcher) RetryTask(ctx context.Context, taskID string) (int, err
 			return resetCount, fmt.Errorf("failed to reset subtask %s state: %w", subtask.ID, err)
 		}
 
-		// Reset retry counter to initial value
-		retryCount := task.Retry
-		if retryCount <= 0 {
-			retryCount = types.DefaultRetryCount
-		}
-		if err = t.SubtaskDao.SetRetry(ctx, subtask.ID, retryCount); err != nil {
+		// Reset retry counter to default value
+		if err = t.SubtaskDao.SetRetry(ctx, subtask.ID, types.DefaultRetryCount); err != nil {
 			logger.Errorf("[RetryTask] failed to reset retry for subtask %s: %v", subtask.ID, err)
 			return resetCount, fmt.Errorf("failed to reset subtask %s retry: %w", subtask.ID, err)
 		}

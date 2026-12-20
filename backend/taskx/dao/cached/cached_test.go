@@ -60,12 +60,12 @@ func TestCachedDAO_WriteThroughAndReadHit(t *testing.T) {
 
 	task := &model.Task{
 		ID: "task-wt-1", RequestID: "req-1", TaskName: "flowA",
-		State: "pending", Status: 1, ShardID: 2,
+		State: "pending", ShardID: 2,
 		CreateTime: now, ExecuteTime: now,
 	}
 	subs := []model.Subtask{
-		{ID: "sub-wt-1", TaskID: "task-wt-1", TaskName: "node1", State: "pending", Status: 1},
-		{ID: "sub-wt-2", TaskID: "task-wt-1", TaskName: "node2", State: "pending", Status: 1},
+		{ID: "sub-wt-1", TaskID: "task-wt-1", TaskName: "node1", State: "pending"},
+		{ID: "sub-wt-2", TaskID: "task-wt-1", TaskName: "node2", State: "pending"},
 	}
 	edges := []model.TaskEdge{
 		{ID: "edge-wt-1", TaskID: "task-wt-1", FromSubtaskID: "sub-wt-1", ToSubtaskID: "sub-wt-2"},
@@ -116,7 +116,7 @@ func TestCachedDAO_RunInTxRollback_NoDirtyRedis(t *testing.T) {
 
 	err := bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		_, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-rb-1", TaskName: "flowRB", State: "pending", Status: 1, ShardID: 1,
+			ID: "task-rb-1", TaskName: "flowRB", State: "pending", ShardID: 1,
 			CreateTime: now, ExecuteTime: now,
 		})
 		if err != nil {
@@ -144,7 +144,7 @@ func TestCachedDAO_ExternalTxAndSyncTask(t *testing.T) {
 
 	txCtx := dao.WithTxContext(ctx, tx)
 	_, err = bundle.TaskDAO.Insert(txCtx, &model.Task{
-		ID: "task-ext-1", TaskName: "flowExt", State: "pending", Status: 1, ShardID: 1,
+		ID: "task-ext-1", TaskName: "flowExt", State: "pending", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -164,7 +164,7 @@ func TestCachedDAO_CASConcurrencyAndNoPartialHash(t *testing.T) {
 	now := basic.NewFromTime(time.Now())
 
 	_, err := bundle.TaskDAO.Insert(ctx, &model.Task{
-		ID: "task-cas-1", TaskName: "flowCAS", State: "pending", Worker: "", Status: 1, ShardID: 0,
+		ID: "task-cas-1", TaskName: "flowCAS", State: "pending", Worker: "", ShardID: 0,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -215,16 +215,16 @@ func TestCachedDAO_WarmupAndSentinelScan(t *testing.T) {
 	rawSQLTask := sqld.NewTaskDAOWithConfig(dbClient, sqld.DefaultTableConfig().Task)
 	rawSQLSub := sqld.NewSubtaskDAOWithConfig(dbClient, sqld.DefaultTableConfig().Subtask)
 	_, err := rawSQLTask.Insert(ctx, &model.Task{
-		ID: "task-active-1", TaskName: "active", State: "pending", Status: 1, ShardID: 1,
+		ID: "task-active-1", TaskName: "active", State: "pending", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
 	_, err = rawSQLSub.BatchInsert(ctx, []model.Subtask{
-		{ID: "sub-active-1", TaskID: "task-active-1", TaskName: "s1", State: "pending", Status: 1},
+		{ID: "sub-active-1", TaskID: "task-active-1", TaskName: "s1", State: "pending"},
 	})
 	require.NoError(t, err)
 	_, err = rawSQLTask.Insert(ctx, &model.Task{
-		ID: "task-done-1", TaskName: "done", State: "succeeded", Status: 1, ShardID: 1,
+		ID: "task-done-1", TaskName: "done", State: "succeeded", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestCachedDAO_DegradeCooldownAndRewarmRecovery(t *testing.T) {
 
 	require.NoError(t, bundle.Coordinator.Warmup(ctx))
 	_, err := bundle.TaskDAO.Insert(ctx, &model.Task{
-		ID: "task-deg-1", TaskName: "deg1", State: "pending", Status: 1, ShardID: 0,
+		ID: "task-deg-1", TaskName: "deg1", State: "pending", ShardID: 0,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -274,7 +274,7 @@ func TestCachedDAO_DegradeCooldownAndRewarmRecovery(t *testing.T) {
 
 	// Writes and reads still succeed via SQL fallback.
 	_, err = bundle.TaskDAO.Insert(ctx, &model.Task{
-		ID: "task-deg-2", TaskName: "deg2", State: "pending", Status: 1, ShardID: 0,
+		ID: "task-deg-2", TaskName: "deg2", State: "pending", ShardID: 0,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -313,13 +313,13 @@ func TestCachedDAO_TerminalTTLAndRetryPersist(t *testing.T) {
 
 	err := bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-ttl-1", TaskName: "ttlFlow", State: "pending", Status: 1, ShardID: 4,
+			ID: "task-ttl-1", TaskName: "ttlFlow", State: "pending", ShardID: 4,
 			CreateTime: now, ExecuteTime: now,
 		}); err != nil {
 			return err
 		}
 		_, err := bundle.SubtaskDAO.BatchInsert(txCtx, []model.Subtask{
-			{ID: "sub-ttl-1", TaskID: "task-ttl-1", TaskName: "s1", State: "pending", Status: 1},
+			{ID: "sub-ttl-1", TaskID: "task-ttl-1", TaskName: "s1", State: "pending"},
 		})
 		return err
 	})
@@ -363,13 +363,13 @@ func TestCachedDAO_RunInTx_FIFOOrdering(t *testing.T) {
 
 	err := bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-fifo-1", TaskName: "fifo", State: "pending", Worker: "", Status: 1, ShardID: 3,
+			ID: "task-fifo-1", TaskName: "fifo", State: "pending", Worker: "", ShardID: 3,
 			CreateTime: now, ExecuteTime: now,
 		}); err != nil {
 			return err
 		}
 		if _, err := bundle.SubtaskDAO.BatchInsert(txCtx, []model.Subtask{
-			{ID: "sub-fifo-1", TaskID: "task-fifo-1", TaskName: "s1", State: "pending", Worker: "", Status: 1},
+			{ID: "sub-fifo-1", TaskID: "task-fifo-1", TaskName: "s1", State: "pending", Worker: ""},
 		}); err != nil {
 			return err
 		}
@@ -404,13 +404,13 @@ func TestCachedDAO_RunInTxRollback_MutationsNoDirtyRedis(t *testing.T) {
 
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-rbm-1", TaskName: "rbm", State: "pending", Worker: "", Status: 1, ShardID: 1,
+			ID: "task-rbm-1", TaskName: "rbm", State: "pending", Worker: "", ShardID: 1,
 			CreateTime: now, ExecuteTime: now,
 		}); err != nil {
 			return err
 		}
 		_, err := bundle.SubtaskDAO.BatchInsert(txCtx, []model.Subtask{
-			{ID: "sub-rbm-1", TaskID: "task-rbm-1", TaskName: "s1", State: "pending", Input: "orig", Output: "", Status: 1},
+			{ID: "sub-rbm-1", TaskID: "task-rbm-1", TaskName: "s1", State: "pending", Input: "orig", Output: ""},
 		})
 		return err
 	}))
@@ -452,13 +452,13 @@ func TestCachedDAO_TerminalSubtaskAndEdgeBackfill_SetsTTL(t *testing.T) {
 
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &model.Task{
-			ID: "task-hist-1", TaskName: "hist", State: "pending", Status: 1, ShardID: 1,
+			ID: "task-hist-1", TaskName: "hist", State: "pending", ShardID: 1,
 			CreateTime: now, ExecuteTime: now,
 		}); err != nil {
 			return err
 		}
 		if _, err := bundle.SubtaskDAO.BatchInsert(txCtx, []model.Subtask{
-			{ID: "sub-hist-1", TaskID: "task-hist-1", TaskName: "s1", State: "succeeded", Status: 1},
+			{ID: "sub-hist-1", TaskID: "task-hist-1", TaskName: "s1", State: "succeeded"},
 		}); err != nil {
 			return err
 		}
@@ -518,7 +518,7 @@ func TestCachedDAO_ConcurrentWarmupAndDegradeRace(t *testing.T) {
 		go func(tid string) {
 			defer wg.Done()
 			_, _ = bundle.TaskDAO.Insert(ctx, &model.Task{
-				ID: tid, TaskName: "race", State: "pending", Status: 1, ShardID: 0,
+				ID: tid, TaskName: "race", State: "pending", ShardID: 0,
 				CreateTime: now, ExecuteTime: now,
 			})
 			_ = bundle.Coordinator.CanUseCache(ctx)
@@ -540,8 +540,8 @@ func TestCachedDAO_BatchReadsMergedCASAndExecCheck(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := bundle.SubtaskDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "cs1", TaskID: "ct1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5, Status: 1},
-		{ID: "cs2", TaskID: "ct2", TaskName: "b", State: "pending", Input: "big-in", Output: "big-out", Retry: 4, RetryInterval: 8, Status: 1},
+		{ID: "cs1", TaskID: "ct1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 5},
+		{ID: "cs2", TaskID: "ct2", TaskName: "b", State: "pending", Input: "big-in", Output: "big-out", Retry: 4, RetryInterval: 8},
 	})
 	require.NoError(t, err)
 	_, err = bundle.TaskEdgeDAO.BatchInsert(ctx, []model.TaskEdge{
@@ -585,11 +585,11 @@ func TestCachedDAO_CancelledTerminalZSetTTLAndGuards(t *testing.T) {
 
 	task := &model.Task{
 		ID: "task-cancel-1", RequestID: "req-cancel", TaskName: "flowCancel",
-		State: "pending", Status: 1, ShardID: 3,
+		State: "pending", ShardID: 3,
 		CreateTime: now, ExecuteTime: now,
 	}
 	subs := []model.Subtask{
-		{ID: "sub-cancel-1", TaskID: "task-cancel-1", TaskName: "n1", State: "pending", Status: 1},
+		{ID: "sub-cancel-1", TaskID: "task-cancel-1", TaskName: "n1", State: "pending"},
 	}
 
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
@@ -653,12 +653,12 @@ func TestCachedDAO_RedisCancelledGuardBlocksStaleWriteBack(t *testing.T) {
 
 	task := &model.Task{
 		ID: "task-guard-1", RequestID: "req-guard", TaskName: "flowGuard",
-		State: "running", Status: 1, ShardID: 1,
+		State: "running", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	}
 	subs := []model.Subtask{
-		{ID: "sub-guard-pending", TaskID: "task-guard-1", TaskName: "n1", State: "pending", Status: 1},
-		{ID: "sub-guard-waiting", TaskID: "task-guard-1", TaskName: "n2", State: "running", CallbackToken: "tok-1", Status: 1},
+		{ID: "sub-guard-pending", TaskID: "task-guard-1", TaskName: "n1", State: "pending"},
+		{ID: "sub-guard-waiting", TaskID: "task-guard-1", TaskName: "n2", State: "running", CallbackToken: "tok-1"},
 	}
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, task); err != nil {

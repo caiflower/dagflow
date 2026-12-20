@@ -67,7 +67,7 @@ func (d *subtaskDAO) BatchInsert(ctx context.Context, data []model.Subtask) (int
 
 func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, error) {
 	m := new(model.Subtask)
-	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id = ?", id).Limit(1).Scan(ctx)
+	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("id = ?", id).Limit(1).Scan(ctx)
 	if err != nil {
 		if d.client.ParseErr(err) == nil {
 			return nil, nil
@@ -83,8 +83,7 @@ func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Su
 	err := d.client.GetDB().NewSelect().
 		Model(m).
 		ModelTableExpr(d.tableName).
-		Column("id", "task_id", "worker", "state", "rollback", "retry", "retry_interval", "last_run_time", "status").
-		Where("status>0").
+		Column("id", "task_id", "worker", "state", "rollback", "retry", "retry_interval", "last_run_time").
 		Where("id = ?", id).
 		Limit(1).
 		Scan(ctx)
@@ -99,7 +98,7 @@ func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Su
 
 func (d *subtaskDAO) GetByTaskID(ctx context.Context, taskID string) ([]model.Subtask, error) {
 	var subtasks []model.Subtask
-	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id = ?", taskID).Scan(ctx, &subtasks)
+	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("task_id = ?", taskID).Scan(ctx, &subtasks)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +110,7 @@ func (d *subtaskDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]mode
 		return nil, nil
 	}
 	var subtasks []model.Subtask
-	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &subtasks)
+	err := d.client.GetDB().NewSelect().Model(&subtasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("task_id IN (?)", bun.In(taskIDs)).Scan(ctx, &subtasks)
 	if err != nil {
 		return nil, err
 	}

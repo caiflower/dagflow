@@ -61,7 +61,6 @@ func TestTaskDAO_InsertAndGetByID(t *testing.T) {
 		TaskName: "demo",
 		State:    "pending",
 		Worker:   "",
-		Status:   1,
 	}
 
 	n, err := dao.Insert(ctx, task)
@@ -73,7 +72,6 @@ func TestTaskDAO_InsertAndGetByID(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, "demo", got.TaskName)
 	assert.Equal(t, "pending", got.State)
-	assert.Equal(t, int8(1), got.Status)
 }
 
 func TestTaskDAO_GetByID_NotFound(t *testing.T) {
@@ -86,27 +84,13 @@ func TestTaskDAO_GetByID_NotFound(t *testing.T) {
 	assert.Nil(t, got)
 }
 
-func TestTaskDAO_GetByID_SoftDeleted(t *testing.T) {
-	rc, _ := createTestRedis(t)
-	dao := NewTaskDAOWithClient(rc)
-	ctx := context.Background()
-
-	task := &model.Task{ID: "task-del", TaskName: "deleted", State: "failed", Status: -1}
-	_, err := dao.Insert(ctx, task)
-	require.NoError(t, err)
-
-	got, err := dao.GetByID(ctx, "task-del")
-	require.NoError(t, err)
-	assert.Nil(t, got, "soft-deleted task should return nil")
-}
-
 func TestTaskDAO_GetByIDs(t *testing.T) {
 	rc, _ := createTestRedis(t)
 	dao := NewTaskDAOWithClient(rc)
 	ctx := context.Background()
 
 	for i, id := range []string{"t1", "t2", "t3"} {
-		_, err := dao.Insert(ctx, &model.Task{ID: id, TaskName: id, State: "pending", Status: 1})
+		_, err := dao.Insert(ctx, &model.Task{ID: id, TaskName: id, State: "pending"})
 		require.NoError(t, err, "insert %d", i)
 	}
 
@@ -127,7 +111,7 @@ func TestTaskDAO_CASWorkerAndState_Success(t *testing.T) {
 	dao := NewTaskDAOWithClient(rc)
 	ctx := context.Background()
 
-	_, err := dao.Insert(ctx, &model.Task{ID: "cas-1", TaskName: "cas", State: "pending", Worker: "node-a", Status: 1})
+	_, err := dao.Insert(ctx, &model.Task{ID: "cas-1", TaskName: "cas", State: "pending", Worker: "node-a"})
 	require.NoError(t, err)
 
 	n, err := dao.CASWorkerAndState(ctx, "cas-1", "node-b", "running", "node-a")
@@ -144,7 +128,7 @@ func TestTaskDAO_CASWorkerAndState_Failure(t *testing.T) {
 	dao := NewTaskDAOWithClient(rc)
 	ctx := context.Background()
 
-	_, err := dao.Insert(ctx, &model.Task{ID: "cas-2", TaskName: "cas", State: "pending", Worker: "node-a", Status: 1})
+	_, err := dao.Insert(ctx, &model.Task{ID: "cas-2", TaskName: "cas", State: "pending", Worker: "node-a"})
 	require.NoError(t, err)
 
 	n, err := dao.CASWorkerAndState(ctx, "cas-2", "node-b", "running", "node-WRONG")
@@ -161,7 +145,7 @@ func TestTaskDAO_SetState(t *testing.T) {
 	dao := NewTaskDAOWithClient(rc)
 	ctx := context.Background()
 
-	_, err := dao.Insert(ctx, &model.Task{ID: "ss-1", TaskName: "ss", State: "running", Status: 1})
+	_, err := dao.Insert(ctx, &model.Task{ID: "ss-1", TaskName: "ss", State: "running"})
 	require.NoError(t, err)
 
 	n, err := dao.SetState(ctx, "ss-1", "succeeded")
@@ -178,9 +162,9 @@ func TestTaskDAO_GetTodoTask(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert tasks with different states
-	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-1", TaskName: "t1", State: "pending", Status: 1})
-	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-2", TaskName: "t2", State: "running", Status: 1})
-	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-3", TaskName: "t3", State: "succeeded", Status: 1})
+	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-1", TaskName: "t1", State: "pending"})
+	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-2", TaskName: "t2", State: "running"})
+	_, _ = dao.Insert(ctx, &model.Task{ID: "todo-3", TaskName: "t3", State: "succeeded"})
 
 	// Use a future time to ensure all tasks (score=0) are within range
 	futureTime := basic.NewFromTime(time.Now().Add(time.Hour))
@@ -198,9 +182,9 @@ func TestSubtaskDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 	ctx := context.Background()
 
 	subtasks := []model.Subtask{
-		{ID: "s1", TaskID: "t1", TaskName: "step-1", State: "pending", Status: 1},
-		{ID: "s2", TaskID: "t1", TaskName: "step-2", State: "pending", Status: 1},
-		{ID: "s3", TaskID: "t2", TaskName: "other", State: "pending", Status: 1},
+		{ID: "s1", TaskID: "t1", TaskName: "step-1", State: "pending"},
+		{ID: "s2", TaskID: "t1", TaskName: "step-2", State: "pending"},
+		{ID: "s3", TaskID: "t2", TaskName: "other", State: "pending"},
 	}
 
 	n, err := dao.BatchInsert(ctx, subtasks)
@@ -218,7 +202,7 @@ func TestSubtaskDAO_GetByID(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "s-get", TaskID: "t1", TaskName: "findme", State: "running", Status: 1},
+		{ID: "s-get", TaskID: "t1", TaskName: "findme", State: "running"},
 	})
 
 	got, err := dao.GetByID(ctx, "s-get")
@@ -233,7 +217,7 @@ func TestSubtaskDAO_CASWorkerAndState(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "scas", TaskID: "t1", TaskName: "cas", State: "pending", Worker: "w1", Status: 1},
+		{ID: "scas", TaskID: "t1", TaskName: "cas", State: "pending", Worker: "w1"},
 	})
 
 	n, err := dao.CASWorkerAndState(ctx, "scas", "w2", "running", "w1")
@@ -251,7 +235,7 @@ func TestSubtaskDAO_CASWorkerAndRollback(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "srb", TaskID: "t1", TaskName: "rb", State: "running", Worker: "w1", Status: 1},
+		{ID: "srb", TaskID: "t1", TaskName: "rb", State: "running", Worker: "w1"},
 	})
 
 	n, err := dao.CASWorkerAndRollback(ctx, "srb", "w2", "rollback_all", "w1")
@@ -269,7 +253,7 @@ func TestSubtaskDAO_SetOutputAndState(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "sout", TaskID: "t1", TaskName: "out", State: "running", Status: 1},
+		{ID: "sout", TaskID: "t1", TaskName: "out", State: "running"},
 	})
 
 	err := dao.SetOutputAndState(ctx, "sout", `result-ok`, "succeeded")
@@ -287,7 +271,7 @@ func TestSubtaskDAO_SetRetry(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "sretry", TaskID: "t1", TaskName: "retry", State: "failed", Status: 1, Retry: 3},
+		{ID: "sretry", TaskID: "t1", TaskName: "retry", State: "failed", Retry: 3},
 	})
 
 	err := dao.SetRetry(ctx, "sretry", 2)
@@ -303,7 +287,7 @@ func TestSubtaskDAO_SetInput(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "sin", TaskID: "t1", TaskName: "inp", State: "pending", Status: 1},
+		{ID: "sin", TaskID: "t1", TaskName: "inp", State: "pending"},
 	})
 
 	err := dao.SetInput(ctx, "sin", `{"key":"value"}`)
@@ -317,7 +301,7 @@ func TestSubtaskDAO_CancelledGuardBlocksWrites(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "scancel-guard", TaskID: "t1", TaskName: "guard", State: "pending", Status: 1},
+		{ID: "scancel-guard", TaskID: "t1", TaskName: "guard", State: "pending"},
 	})
 	require.NoError(t, err)
 	rows, err := dao.CASCancelPending(ctx, "scancel-guard", `{"err":"task cancelled"}`)
@@ -346,7 +330,7 @@ func TestTaskDAO_CASCancelRevertRestoresState(t *testing.T) {
 	kb := newKeyBuilder(DefaultKeyConfig())
 	ctx := context.Background()
 
-	task := &model.Task{ID: "task-cancel-revert", TaskName: "demo", State: "pending", Status: 1, ShardID: 2}
+	task := &model.Task{ID: "task-cancel-revert", TaskName: "demo", State: "pending", ShardID: 2}
 	_, err := taskDAO.Insert(ctx, task)
 	require.NoError(t, err)
 
@@ -382,7 +366,6 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 	dao := NewTaskEdgeDAOWithClient(rc)
 	ctx := context.Background()
 
-	now := basic.NewFromTime(time.Now().Truncate(time.Second))
 	edges := []model.TaskEdge{
 		{
 			ID:            "e1",
@@ -390,7 +373,6 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 			FromSubtaskID: "s1",
 			ToSubtaskID:   "s2",
 			EdgeType:      "control",
-			CreateTime:    now,
 		},
 		{
 			ID:            "e2",
@@ -399,7 +381,6 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 			ToSubtaskID:   "s3",
 			EdgeType:      "data",
 			FieldMappings: `[{"source":"out.url","target":"in.fileUrl"}]`,
-			CreateTime:    now,
 		},
 	}
 
@@ -412,10 +393,8 @@ func TestTaskEdgeDAO_BatchInsertAndGetByTaskID(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, "e1", got[0].ID)
 	assert.Equal(t, "control", got[0].EdgeType)
-	assert.Equal(t, now.String(), got[0].CreateTime.String())
 	assert.Equal(t, "e2", got[1].ID)
 	assert.Equal(t, `[{"source":"out.url","target":"in.fileUrl"}]`, got[1].FieldMappings)
-	assert.Equal(t, now.String(), got[1].CreateTime.String())
 }
 
 func TestTaskEdgeDAO_GetByTaskID_Empty(t *testing.T) {
@@ -438,11 +417,11 @@ func TestStore_RunInTx(t *testing.T) {
 	taskDao := NewTaskDAOWithClient(rc)
 
 	err := store.RunInTx(ctx, func(ctx context.Context) error {
-		_, err := taskDao.Insert(ctx, &model.Task{ID: "tx-1", TaskName: "tx-task", State: "pending", Status: 1})
+		_, err := taskDao.Insert(ctx, &model.Task{ID: "tx-1", TaskName: "tx-task", State: "pending"})
 		if err != nil {
 			return err
 		}
-		_, err = taskDao.Insert(ctx, &model.Task{ID: "tx-2", TaskName: "tx-task-2", State: "pending", Status: 1})
+		_, err = taskDao.Insert(ctx, &model.Task{ID: "tx-2", TaskName: "tx-task-2", State: "pending"})
 		return err
 	})
 	require.NoError(t, err)
@@ -513,7 +492,7 @@ func TestLuaScript_CASWorkerAndState_ConcurrentSimulation(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert a task
-	_, _ = dao.Insert(ctx, &model.Task{ID: "lua-1", TaskName: "lua", State: "pending", Worker: "w1", Status: 1})
+	_, _ = dao.Insert(ctx, &model.Task{ID: "lua-1", TaskName: "lua", State: "pending", Worker: "w1"})
 
 	// First CAS succeeds
 	n1, _ := dao.CASWorkerAndState(ctx, "lua-1", "w2", "running", "w1")
@@ -539,7 +518,7 @@ func TestLuaScript_CASWorkerAndRollback_ConcurrentSimulation(t *testing.T) {
 	ctx := context.Background()
 
 	_, _ = dao.BatchInsert(ctx, []model.Subtask{
-		{ID: "lua-rb", TaskID: "t1", TaskName: "rb", State: "running", Worker: "w1", Status: 1},
+		{ID: "lua-rb", TaskID: "t1", TaskName: "rb", State: "running", Worker: "w1"},
 	})
 
 	// First CAS succeeds
@@ -565,12 +544,12 @@ func TestStore_RunInTx_AtomicBatch(t *testing.T) {
 
 	// Simulate SubmitTask: insert task + subtasks + edges atomically
 	err := store.RunInTx(ctx, func(ctx context.Context) error {
-		if _, err := taskDao.Insert(ctx, &model.Task{ID: "atomic-1", TaskName: "atomic", State: "pending", Status: 1}); err != nil {
+		if _, err := taskDao.Insert(ctx, &model.Task{ID: "atomic-1", TaskName: "atomic", State: "pending"}); err != nil {
 			return err
 		}
 		if _, err := subDao.BatchInsert(ctx, []model.Subtask{
-			{ID: "as-1", TaskID: "atomic-1", TaskName: "s1", State: "pending", Status: 1},
-			{ID: "as-2", TaskID: "atomic-1", TaskName: "s2", State: "pending", Status: 1},
+			{ID: "as-1", TaskID: "atomic-1", TaskName: "s1", State: "pending"},
+			{ID: "as-2", TaskID: "atomic-1", TaskName: "s2", State: "pending"},
 		}); err != nil {
 			return err
 		}
@@ -602,9 +581,9 @@ func TestTaskDAO_GetTodoTaskByShards(t *testing.T) {
 	ctx := context.Background()
 
 	tasks := []*model.Task{
-		{ID: "rt-s0", TaskName: "s0", State: "pending", Status: 1, ShardID: 0},
-		{ID: "rt-s3", TaskName: "s3", State: "pending", Status: 1, ShardID: 3},
-		{ID: "rt-s7", TaskName: "s7", State: "running", Status: 1, ShardID: 7},
+		{ID: "rt-s0", TaskName: "s0", State: "pending", ShardID: 0},
+		{ID: "rt-s3", TaskName: "s3", State: "pending", ShardID: 3},
+		{ID: "rt-s7", TaskName: "s7", State: "running", ShardID: 7},
 	}
 	for _, item := range tasks {
 		_, err := dao.Insert(ctx, item)
@@ -644,7 +623,7 @@ func TestTaskDAO_SetState_RetryReaddsToShardZSet(t *testing.T) {
 	dao := NewTaskDAOWithConfig(rc, &KeyConfig{Prefix: "taskx", ShardCount: 16})
 	ctx := context.Background()
 
-	_, err := dao.Insert(ctx, &model.Task{ID: "rt-retry", TaskName: "retry", State: "pending", Status: 1, ShardID: 5})
+	_, err := dao.Insert(ctx, &model.Task{ID: "rt-retry", TaskName: "retry", State: "pending", ShardID: 5})
 	require.NoError(t, err)
 
 	endTime := basic.NewFromTime(time.Now().Add(time.Minute))
@@ -676,7 +655,6 @@ func TestTaskDAO_GetTodoTaskByShards_RoundRobinFairness(t *testing.T) {
 			ID:       "s1-" + string(rune('a'+i%26)) + string(rune('0'+i/26)),
 			TaskName: "busy",
 			State:    "pending",
-			Status:   1,
 			ShardID:  1,
 		})
 		require.NoError(t, err)
@@ -686,7 +664,6 @@ func TestTaskDAO_GetTodoTaskByShards_RoundRobinFairness(t *testing.T) {
 			ID:       "s9-" + string(rune('0'+i)),
 			TaskName: "high",
 			State:    "pending",
-			Status:   1,
 			ShardID:  9,
 		})
 		require.NoError(t, err)
@@ -714,8 +691,8 @@ func TestRedisDAO_BatchReadsMergedCASAndExecCheck(t *testing.T) {
 	edgeDAO := NewTaskEdgeDAOWithClient(rc)
 
 	_, err := subDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "rs1", TaskID: "rt1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 4, Status: 1},
-		{ID: "rs2", TaskID: "rt2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"k":"v"}`, Retry: 3, RetryInterval: 6, Status: 1},
+		{ID: "rs1", TaskID: "rt1", TaskName: "a", State: "pending", Input: "old", Retry: 2, RetryInterval: 4},
+		{ID: "rs2", TaskID: "rt2", TaskName: "b", State: "pending", Input: "big-input", Output: "big-output", Settings: `{"k":"v"}`, Retry: 3, RetryInterval: 6},
 	})
 	require.NoError(t, err)
 	_, err = edgeDAO.BatchInsert(ctx, []model.TaskEdge{

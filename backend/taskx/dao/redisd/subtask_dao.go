@@ -87,13 +87,10 @@ func (d *subtaskDAO) GetByID(ctx context.Context, id string) (*model.Subtask, er
 	if err := fromHash(m, s); err != nil {
 		return nil, fmt.Errorf("subtask GetByID fromHash: %w", err)
 	}
-	if s.Status <= 0 {
-		return nil, nil
-	}
 	return s, nil
 }
 
-var execCheckFields = []string{"id", "taskID", "worker", "state", "rollback", "retry", "retryInterval", "lastRunTime", "status"}
+var execCheckFields = []string{"id", "taskID", "worker", "state", "rollback", "retry", "retryInterval", "lastRunTime"}
 
 // GetExecCheckByID fetches only lightweight scheduling/idempotency fields via HMGET.
 func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Subtask, error) {
@@ -114,9 +111,6 @@ func (d *subtaskDAO) GetExecCheckByID(ctx context.Context, id string) (*model.Su
 	s := new(model.Subtask)
 	if err := fromHash(m, s); err != nil {
 		return nil, fmt.Errorf("subtask GetExecCheckByID fromHash: %w", err)
-	}
-	if s.Status <= 0 {
-		return nil, nil
 	}
 	return s, nil
 }
@@ -187,9 +181,7 @@ func decodeActiveSubtasks(maps []map[string]string) []model.Subtask {
 		if err := fromHash(m, s); err != nil {
 			continue
 		}
-		if s.Status > 0 {
-			subtasks = append(subtasks, *s)
-		}
+		subtasks = append(subtasks, *s)
 	}
 	return subtasks
 }

@@ -29,7 +29,7 @@ import (
 )
 
 func TestTask(t *testing.T) {
-	myTask := NewTask("testTask").SetInput("test")
+	myTask := NewTask("testTask")
 	stp1 := NewSubtask("stp1", noopExec).SetInput("stp1")
 	stp2 := NewSubtask("stp2", noopExec).SetInput("stp2")
 	stp3 := NewSubtask("stp3", noopExec).SetInput("stp3")

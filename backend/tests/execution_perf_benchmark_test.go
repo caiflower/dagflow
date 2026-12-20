@@ -111,7 +111,6 @@ func setupBothBenchEnv(b *testing.B, listCount int) *benchBothEnv {
 		NodesJSON:  `[{"id":"start","name":"Start","type":"start"},{"id":"n1","name":"Step1","type":"task","protocol":"local"},{"id":"n2","name":"Step2","type":"task","protocol":"local"},{"id":"n3","name":"Step3","type":"task","protocol":"local"},{"id":"end","name":"End","type":"end"}]`,
 		EdgesJSON:  `[{"id":"e1","source":"start","target":"n1","type":"control"},{"id":"e2","source":"n1","target":"n2","type":"control"},{"id":"e3","source":"n2","target":"n3","type":"control"},{"id":"e4","source":"n3","target":"end","type":"control"}]`,
 		Version:    1,
-		Status:     1,
 		CreateTime: basic.NewFromTime(now),
 		UpdateTime: basic.NewFromTime(now),
 	})
@@ -121,16 +120,16 @@ func setupBothBenchEnv(b *testing.B, listCount int) *benchBothEnv {
 
 	seedTask := func(execID, taskID, state string, created time.Time) {
 		if _, err := bundle.TaskDAO.Insert(ctx, &taskxModel.Task{
-			ID: taskID, TaskName: "Bench Flow", State: state, Status: 1, ShardID: 1,
+			ID: taskID, TaskName: "Bench Flow", State: state, ShardID: 1,
 			CreateTime: basic.NewFromTime(created), ExecuteTime: basic.NewFromTime(created),
 			LastRunTime: basic.NewFromTime(created.Add(time.Second)),
 		}); err != nil {
 			b.Fatalf("insert task: %v", err)
 		}
 		if _, err := bundle.SubtaskDAO.BatchInsert(ctx, []taskxModel.Subtask{
-			{ID: taskID + "-s1", TaskID: taskID, TaskName: "n1", State: state, Status: 1},
-			{ID: taskID + "-s2", TaskID: taskID, TaskName: "n2", State: state, Status: 1},
-			{ID: taskID + "-s3", TaskID: taskID, TaskName: "n3", State: state, Status: 1},
+			{ID: taskID + "-s1", TaskID: taskID, TaskName: "n1", State: state},
+			{ID: taskID + "-s2", TaskID: taskID, TaskName: "n2", State: state},
+			{ID: taskID + "-s3", TaskID: taskID, TaskName: "n3", State: state},
 		}); err != nil {
 			b.Fatalf("insert subtasks: %v", err)
 		}

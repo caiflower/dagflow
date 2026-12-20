@@ -60,12 +60,10 @@ type Task struct {
 func NewTask(taskName string) *Task {
 	return &Task{
 		task: model.Task{
-			ID:            tools.GenerateId("t"),
-			TaskName:      taskName,
-			State:         string(types.TaskPending),
-			Retry:         types.DefaultRetryCount,
-			RetryInterval: types.DefaultRetryInterval,
-			AffinityType:  string(types.AffinityRandom),
+			ID:           tools.GenerateId("t"),
+			TaskName:     taskName,
+			State:        string(types.TaskPending),
+			AffinityType: string(types.AffinityRandom),
 		},
 		dag:              NewDAGGraph(),
 		subtaskMap:       make(map[string]*Subtask),
@@ -117,21 +115,6 @@ func (s *Subtask) GetID() string {
 // GetName returns the subtask name
 func (s *Subtask) GetName() string {
 	return s.subtask.TaskName
-}
-
-// getPreSubtaskID returns the predecessor subtask ID list (parsed from PreSubtaskID string, internal use)
-func (s *Subtask) getPreSubtaskID() []string {
-	if s.subtask.PreSubtaskID == "" {
-		return nil
-	}
-	parts := strings.Split(s.subtask.PreSubtaskID, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	return result
 }
 
 // GetState returns the subtask state (public, users may need to query state)
@@ -325,24 +308,6 @@ func (t *Task) GetTaskName() string {
 // SetRequestID sets the request ID
 func (t *Task) SetRequestID(requestID string) *Task {
 	t.task.RequestID = requestID
-	return t
-}
-
-// SetInput sets the task input
-func (t *Task) SetInput(content interface{}) *Task {
-	_tmp, _ := tools.ToByte(content)
-	t.task.Input = string(_tmp)
-	return t
-}
-
-// GetInput returns the task input
-func (t *Task) GetInput() string {
-	return t.task.Input
-}
-
-// SetDescription sets the description
-func (t *Task) SetDescription(description string) *Task {
-	t.task.Description = description
 	return t
 }
 
@@ -851,15 +816,27 @@ func (t *Task) LeafRollbackSubtasks() []*model.Subtask {
 		rollbackableIDSet[id] = true
 	}
 
-	// Build forward dependency map: subtaskID -> subtasks that depend on it
+	// Build forward dependency map from DAG edges: subtaskID -> subtasks that depend on it
 	dependsOn := make(map[string][]string)
-	for _, subtask := range t.subtaskMap {
-		if subtask.subtask.PreSubtaskID != "" {
-			for _, preID := range strings.Split(subtask.subtask.PreSubtaskID, ",") {
-				preID = strings.TrimSpace(preID)
-				if preID != "" {
-					dependsOn[preID] = append(dependsOn[preID], subtask.GetID())
-				}
+	if t.dag != nil {
+		seen := make(map[string]map[string]struct{})
+		addDep := func(from, to string) {
+			if seen[from] == nil {
+				seen[from] = make(map[string]struct{})
+			}
+			if _, ok := seen[from][to]; !ok {
+				seen[from][to] = struct{}{}
+				dependsOn[from] = append(dependsOn[from], to)
+			}
+		}
+		for from, successors := range t.dag.controlAdj {
+			for _, to := range successors {
+				addDep(from, to)
+			}
+		}
+		for from, successors := range t.dag.dataAdj {
+			for _, to := range successors {
+				addDep(from, to)
 			}
 		}
 	}
@@ -995,7 +972,6 @@ type TaskData struct {
 func (t *Task) convert2Bean() (*model.Task, []model.Subtask, []model.TaskEdge) {
 	task := t.task
 	task.RollbackStrategy = t.rollbackStrategy.toDBString()
-	task.Status = 1
 	if task.RequestID == "" {
 		task.RequestID = golocalv1.GetTraceID()
 		if task.RequestID == "" {
@@ -1003,24 +979,6 @@ func (t *Task) convert2Bean() (*model.Task, []model.Subtask, []model.TaskEdge) {
 		}
 	}
 
-	// Build reverse mapping: nodeKey -> [predecessor nodeKey list]
-	predecessors := make(map[string]map[string]struct{})
-	for nodeKey := range t.subtaskMap {
-		predecessors[nodeKey] = make(map[string]struct{})
-	}
-	// Collect predecessors from control edges (from -> to, so to's predecessors include from. Used for PreSubtaskID backward compatibility)
-	// Note: the exec phase filters control predecessors via the task_edge table and does not pass data
-	for from, successors := range t.dag.controlAdj {
-		for _, to := range successors {
-			predecessors[to][from] = struct{}{}
-		}
-	}
-	// Collect predecessors from data edges
-	for from, successors := range t.dag.dataAdj {
-		for _, to := range successors {
-			predecessors[to][from] = struct{}{}
-		}
-	}
 	subtaskBeans := make([]model.Subtask, 0, len(t.subtaskMap))
 	for _, subtask := range t.subtaskMap {
 		bean := *subtask.getModel()
@@ -1028,14 +986,6 @@ func (t *Task) convert2Bean() (*model.Task, []model.Subtask, []model.TaskEdge) {
 		bean.TriggerMode = subtask.triggerMode.toDBString()
 		bean.Priority = subtask.priority
 		bean.Timeout = int(subtask.timeout.Seconds())
-		if preds := predecessors[subtask.GetID()]; len(preds) > 0 {
-			ids := make([]string, 0, len(preds))
-			for k := range preds {
-				ids = append(ids, k)
-			}
-			bean.PreSubtaskID = strings.Join(ids, ",")
-		}
-		bean.Status = 1
 		// Serialize branch config to settings JSON (only for legacy parent subtasks)
 		// New branch subtasks already have Settings.BranchConfig populated in AddBranch()
 		if bean.Settings == "" {
@@ -1151,31 +1101,14 @@ func (t *Task) initByBean(taskBean *model.Task, subtaskBeans []model.Subtask, ed
 			node.postProcessor = subtask.postProcessor
 		}
 	}
-	// Rebuild edges (prefer exact types from task_edge table, fall back to pre_subtask_id inference)
-	if len(edges) > 0 {
-		for _, edge := range edges {
-			edgeType := edgeTypeFromDBString(edge.EdgeType)
-			var mappings []*FieldMapping
-			if edge.FieldMappings != "" {
-				_ = tools.Unmarshal([]byte(edge.FieldMappings), &mappings)
-			}
-			_ = t.dag.AddEdge(edge.FromSubtaskID, edge.ToSubtaskID, edgeType, mappings...)
+	// Rebuild edges from task_edge records
+	for _, edge := range edges {
+		edgeType := edgeTypeFromDBString(edge.EdgeType)
+		var mappings []*FieldMapping
+		if edge.FieldMappings != "" {
+			_ = tools.Unmarshal([]byte(edge.FieldMappings), &mappings)
 		}
-	} else {
-		// Fall back to pre_subtask_id inference when no task_edge records exist (backward compatibility)
-		for _, subtask := range t.subtaskMap {
-			preIDs := subtask.getPreSubtaskID()
-			if len(preIDs) > 0 {
-				for _, preID := range preIDs {
-					if preID == "" {
-						continue
-					}
-					if _, exists := t.subtaskMap[preID]; exists {
-						_ = t.dag.AddEdge(preID, subtask.GetID(), ControlAndDataEdge)
-					}
-				}
-			}
-		}
+		_ = t.dag.AddEdge(edge.FromSubtaskID, edge.ToSubtaskID, edgeType, mappings...)
 	}
 	// Restore branches from DB: scan branch subtasks' Settings.BranchConfig.
 	// This works after service restart because branch metadata is persisted.

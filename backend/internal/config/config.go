@@ -23,6 +23,7 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao/cached"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/dao/sqld"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 // DefaultConfig 基础设施配置（由 etc/default.yaml 加载，含 redis 字段）
@@ -37,7 +38,48 @@ type Config struct {
 	Retry         RetryConfig    `yaml:"retry" json:"retry"`
 	Dispatch      DispatchConfig    `yaml:"dispatch" json:"dispatch"`
 	Storage       StorageConfig     `yaml:"storage" json:"storage"`
+	Backup        BackupConfig      `yaml:"backup" json:"backup"`
 	KafkaSubmit   KafkaSubmitConfig `yaml:"kafka_submit" json:"kafka_submit"`
+}
+
+// BackupConfig configures cold-data archiving and archive table partition lifecycle.
+type BackupConfig struct {
+	Age                    time.Duration `yaml:"age" json:"age"`
+	BatchSize              int           `yaml:"batch_size" json:"batch_size"`
+	PartitionEnabled       *bool         `yaml:"partition_enabled" json:"partition_enabled"`
+	PartitionRetentionDays int           `yaml:"partition_retention_days" json:"partition_retention_days"`
+	PartitionPreCreateDays int           `yaml:"partition_pre_create_days" json:"partition_pre_create_days"`
+}
+
+// TaskxBackupConfig converts application backup settings into taskx types.BackupConfig with defaults.
+func (c BackupConfig) TaskxBackupConfig() types.BackupConfig {
+	age := c.Age
+	if age <= 0 {
+		age = 168 * time.Hour
+	}
+	batchSize := c.BatchSize
+	if batchSize <= 0 {
+		batchSize = 100
+	}
+	partEnabled := true
+	if c.PartitionEnabled != nil {
+		partEnabled = *c.PartitionEnabled
+	}
+	retentionDays := c.PartitionRetentionDays
+	if retentionDays == 0 {
+		retentionDays = 30
+	}
+	preCreateDays := c.PartitionPreCreateDays
+	if preCreateDays <= 0 {
+		preCreateDays = 7
+	}
+	return types.BackupConfig{
+		Age:                    age,
+		BatchSize:              batchSize,
+		PartitionEnabled:       partEnabled,
+		PartitionRetentionDays: retentionDays,
+		PartitionPreCreateDays: preCreateDays,
+	}
 }
 
 // KafkaSubmitConfig configures asynchronous flow submission via Kafka consumer.

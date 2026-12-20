@@ -100,7 +100,6 @@ func protoToSubtaskBags(items []*proto.SubtaskPayload) []*SubtaskBag {
 				RetryInterval: item.RetryInterval,
 				Timeout:       int(item.Timeout),
 				LastRunTime:   lastRun,
-				Status:        1,
 			},
 			task: &model.Task{
 				ID:        item.TaskId,

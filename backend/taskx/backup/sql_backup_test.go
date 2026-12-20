@@ -93,7 +93,6 @@ func TestSQLBackupManager_ArchivesAndDeletesExpiredTasks(t *testing.T) {
 		ID:          "t-archive",
 		TaskName:    "archived-task",
 		State:       "succeeded",
-		Status:      1,
 		ExecuteTime: oldTime,
 		CreateTime:  oldTime,
 	}
@@ -102,7 +101,7 @@ func TestSQLBackupManager_ArchivesAndDeletesExpiredTasks(t *testing.T) {
 
 	// Insert subtasks
 	_, err = subtaskDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "st-archive", TaskID: "t-archive", TaskName: "archived-subtask", State: "succeeded", Status: 1},
+		{ID: "st-archive", TaskID: "t-archive", TaskName: "archived-subtask", State: "succeeded"},
 	})
 	require.NoError(t, err)
 
@@ -115,7 +114,7 @@ func TestSQLBackupManager_ArchivesAndDeletesExpiredTasks(t *testing.T) {
 
 	// Insert a pending task that should NOT be archived
 	_, err = taskDao.Insert(ctx, &model.Task{
-		ID: "t-pending", TaskName: "pending-task", State: "pending", Status: 1,
+		ID: "t-pending", TaskName: "pending-task", State: "pending",
 		ExecuteTime: oldTime,
 	})
 	require.NoError(t, err)
@@ -177,7 +176,7 @@ func TestSQLBackupManager_RespectsAge(t *testing.T) {
 
 	recent := basic.NewFromTime(time.Now().Add(-1 * time.Minute))
 	_, err := taskDao.Insert(ctx, &model.Task{
-		ID: "t-recent", TaskName: "recent", State: "succeeded", Status: 1,
+		ID: "t-recent", TaskName: "recent", State: "succeeded",
 		ExecuteTime: recent,
 	})
 	require.NoError(t, err)
@@ -221,13 +220,12 @@ func TestSQLBackupManager_RespectsBatchSize(t *testing.T) {
 			ID:          taskID,
 			TaskName:    "batch",
 			State:       "succeeded",
-			Status:      1,
 			ExecuteTime: oldTime,
 		})
 		require.NoError(t, err)
 		// Add a subtask with an edge so archive inserts are not empty
 		_, err = subtaskDao.BatchInsert(ctx, []model.Subtask{
-			{ID: "s-" + taskID, TaskID: taskID, TaskName: "step", State: "succeeded", Status: 1},
+			{ID: "s-" + taskID, TaskID: taskID, TaskName: "step", State: "succeeded"},
 		})
 		require.NoError(t, err)
 		_, err = client.DB.NewInsert().Model(&model.TaskEdge{

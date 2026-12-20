@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	ctotel "github.com/caiflower/common-tools/otel"
@@ -10,6 +11,7 @@ import (
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
+	"github.com/caiflower/dagflow/taskx/backup"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
 )
 
@@ -52,6 +54,14 @@ func (a *App) initDB() {
 			Exec(ctx)
 		if err != nil {
 			logger.Errorf("failed to create table %s: %v", t.name, err.Error())
+		}
+	}
+
+	backupCfg := config.Prop.Backup.TaskxBackupConfig()
+	if backupCfg.PartitionEnabled {
+		partMgr := backup.NewArchivePartitionManager(client, config.Prop.Tables.TaskxTables())
+		if err := partMgr.MaintainPartitions(ctx, backupCfg, time.Now()); err != nil {
+			logger.Errorf("failed to maintain archive table partitions: %v", err)
 		}
 	}
 

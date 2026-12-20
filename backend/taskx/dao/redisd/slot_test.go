@@ -86,12 +86,12 @@ func TestScriptExecutor_ExpirePersistDeleteBundle(t *testing.T) {
 	edgeDAO := NewTaskEdgeDAOWithConfig(client, keyCfg)
 
 	_, err := taskDAO.Insert(ctx, &model.Task{
-		ID: "t-bundle", TaskName: "demo", State: "pending", Status: 1, ShardID: 3,
+		ID: "t-bundle", TaskName: "demo", State: "pending", ShardID: 3,
 		ExecuteTime: basic.NewFromTime(time.Now().Add(-time.Minute)),
 	})
 	require.NoError(t, err)
 	_, err = subDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "s-1", TaskID: "t-bundle", TaskName: "step1", State: "pending", Status: 1},
+		{ID: "s-1", TaskID: "t-bundle", TaskName: "step1", State: "pending"},
 	})
 	require.NoError(t, err)
 	_, err = edgeDAO.BatchInsert(ctx, []model.TaskEdge{
@@ -231,7 +231,7 @@ func TestTaskDAO_SetStateInsideRunInTx_MaintainsZSet(t *testing.T) {
 	// Insert + SetState("succeeded") in the same RunInTx must remove the task from the todo shard ZSET.
 	err := taskDAO.GetStore().RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := taskDAO.Insert(txCtx, &model.Task{
-			ID: "tx-zset-1", TaskName: "demo", State: "pending", Status: 1, ShardID: 5,
+			ID: "tx-zset-1", TaskName: "demo", State: "pending", ShardID: 5,
 			CreateTime: now, ExecuteTime: now,
 		}); err != nil {
 			return err

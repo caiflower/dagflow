@@ -1170,7 +1170,7 @@ func indexOf(slice []string, item string) int {
 
 func TestTask_OldAPICompatibility(t *testing.T) {
 	// 使用旧方式创建 Task 和 Subtask
-	task := NewTask("compat-test").SetInput("test")
+	task := NewTask("compat-test")
 	stp1 := NewSubtask("stp1", noopExec).SetInput("stp1")
 	stp2 := NewSubtask("stp2", noopExec).SetInput("stp2")
 	stp3 := NewSubtask("stp3", noopExec).SetInput("stp3")

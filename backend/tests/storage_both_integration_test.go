@@ -129,14 +129,14 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	require.NoError(t, bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &taskxModel.Task{
 			ID: "both-t-1", RequestID: "req-both-1", TaskName: "demo_flow",
-			State: "pending", Worker: "", Status: 1, ShardID: 3,
+			State: "pending", Worker: "", ShardID: 3,
 			CreateTime: oldTime, ExecuteTime: oldTime,
 		}); err != nil {
 			return err
 		}
 		if _, err := bundle.SubtaskDAO.BatchInsert(txCtx, []taskxModel.Subtask{
-			{ID: "both-s-1", TaskID: "both-t-1", TaskName: "step1", State: "pending", Worker: "", Status: 1},
-			{ID: "both-s-2", TaskID: "both-t-1", TaskName: "step2", State: "pending", Worker: "", Status: 1},
+			{ID: "both-s-1", TaskID: "both-t-1", TaskName: "step1", State: "pending", Worker: ""},
+			{ID: "both-s-2", TaskID: "both-t-1", TaskName: "step2", State: "pending", Worker: ""},
 		}); err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func TestStorageBoth_FullLifecycleWithQueryAndHybridBackup(t *testing.T) {
 	// 2. Verify rolled-back transaction leaves zero dirty keys in Redis.
 	err := bundle.Store.RunInTx(ctx, func(txCtx context.Context) error {
 		if _, err := bundle.TaskDAO.Insert(txCtx, &taskxModel.Task{
-			ID: "both-t-rollback", TaskName: "rb_flow", State: "pending", Status: 1, ShardID: 3,
+			ID: "both-t-rollback", TaskName: "rb_flow", State: "pending", ShardID: 3,
 			CreateTime: oldTime, ExecuteTime: oldTime,
 		}); err != nil {
 			return err
@@ -227,7 +227,7 @@ func TestStorageBoth_RedisOutageDegradeAndWarmupRecovery(t *testing.T) {
 
 	// Insert task-1 while Redis is healthy.
 	_, err := bundle.TaskDAO.Insert(ctx, &taskxModel.Task{
-		ID: "deg-t-1", TaskName: "f1", State: "pending", Status: 1, ShardID: 1,
+		ID: "deg-t-1", TaskName: "f1", State: "pending", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -236,7 +236,7 @@ func TestStorageBoth_RedisOutageDegradeAndWarmupRecovery(t *testing.T) {
 	// Trigger Redis outage: writes and todo scans must succeed via SQL fallback.
 	mr.SetError("ERR redis unavailable")
 	_, err = bundle.TaskDAO.Insert(ctx, &taskxModel.Task{
-		ID: "deg-t-2", TaskName: "f2", State: "pending", Status: 1, ShardID: 1,
+		ID: "deg-t-2", TaskName: "f2", State: "pending", ShardID: 1,
 		CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
@@ -299,7 +299,6 @@ func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
 		NodesJSON:  `[{"id":"start","name":"Start","type":"start"},{"id":"n1","name":"Step1","type":"task","protocol":"local"},{"id":"end","name":"End","type":"end"}]`,
 		EdgesJSON:  `[{"id":"e1","source":"start","target":"n1","type":"control"},{"id":"e2","source":"n1","target":"end","type":"control"}]`,
 		Version:    1,
-		Status:     1,
 		CreateTime: basic.NewFromTime(now),
 		UpdateTime: basic.NewFromTime(now),
 	})
@@ -307,12 +306,11 @@ func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
 
 	// Active task stored in cached DAO (Redis + SQL).
 	_, err = bundle.TaskDAO.Insert(ctx, &taskxModel.Task{
-		ID: "task-both-active", TaskName: "Both Mode Flow", State: string(types.TaskRunning),
-		Status: 1, ShardID: 1, CreateTime: basic.NewFromTime(now), ExecuteTime: basic.NewFromTime(now),
+		ID: "task-both-active", TaskName: "Both Mode Flow", State: string(types.TaskRunning), ShardID: 1, CreateTime: basic.NewFromTime(now), ExecuteTime: basic.NewFromTime(now),
 	})
 	require.NoError(t, err)
 	_, err = bundle.SubtaskDAO.BatchInsert(ctx, []taskxModel.Subtask{{
-		ID: "st-both-1", TaskID: "task-both-active", TaskName: "n1", State: string(types.TaskRunning), Status: 1,
+		ID: "st-both-1", TaskID: "task-both-active", TaskName: "n1", State: string(types.TaskRunning),
 	}})
 	require.NoError(t, err)
 	require.NoError(t, execRecDAO.Insert(ctx, &model.ExecutionRecord{
@@ -323,12 +321,11 @@ func TestStorageBoth_ExecutionGrpcGetAndList(t *testing.T) {
 	taskBakDAO := sqld.NewTaskBakDAOWithConfig(dbClient, tables.TaskBak)
 	subtaskBakDAO := sqld.NewSubtaskBakDAOWithConfig(dbClient, tables.SubtaskBak)
 	_, err = taskBakDAO.BatchInsert(ctx, []taskxModel.TaskBak{{
-		ID: "task-both-archived", TaskName: "Both Mode Flow", State: string(types.TaskSucceeded),
-		Status: 1, LastRunTime: basic.NewFromTime(now),
+		ID: "task-both-archived", TaskName: "Both Mode Flow", State: string(types.TaskSucceeded), LastRunTime: basic.NewFromTime(now),
 	}})
 	require.NoError(t, err)
 	_, err = subtaskBakDAO.BatchInsert(ctx, []taskxModel.SubtaskBak{{
-		ID: "st-both-arch-1", TaskID: "task-both-archived", TaskName: "n1", State: string(types.TaskSucceeded), Status: 1,
+		ID: "st-both-arch-1", TaskID: "task-both-archived", TaskName: "n1", State: string(types.TaskSucceeded),
 	}})
 	require.NoError(t, err)
 	require.NoError(t, execRecDAO.Insert(ctx, &model.ExecutionRecord{

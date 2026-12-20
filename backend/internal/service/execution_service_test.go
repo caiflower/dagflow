@@ -57,10 +57,10 @@ func TestBuildNodeStatuses_TimingAndDuration(t *testing.T) {
 	}
 	subtasks := []taskxModel.Subtask{
 		{ID: "st-val", TaskID: "t-1", TaskName: "validate", State: "succeeded", LastRunTime: basic.NewFromTime(t1)},
-		{ID: "st-ren", TaskID: "t-1", TaskName: "render", PreSubtaskID: "st-val", State: "succeeded", LastRunTime: basic.NewFromTime(t3)},
-		{ID: "st-tts", TaskID: "t-1", TaskName: "tts", PreSubtaskID: "st-val", State: "succeeded", LastRunTime: basic.NewFromTime(t2)},
-		{ID: "st-mrg", TaskID: "t-1", TaskName: "merge", PreSubtaskID: "st-ren,st-tts", State: "succeeded", LastRunTime: basic.NewFromTime(t4)},
-		{ID: "st-wait", TaskID: "t-1", TaskName: "waitingNode", PreSubtaskID: "st-mrg", State: "waiting", LastRunTime: basic.NewFromTime(t4)},
+		{ID: "st-ren", TaskID: "t-1", TaskName: "render", State: "succeeded", LastRunTime: basic.NewFromTime(t3)},
+		{ID: "st-tts", TaskID: "t-1", TaskName: "tts", State: "succeeded", LastRunTime: basic.NewFromTime(t2)},
+		{ID: "st-mrg", TaskID: "t-1", TaskName: "merge", State: "succeeded", LastRunTime: basic.NewFromTime(t4)},
+		{ID: "st-wait", TaskID: "t-1", TaskName: "waitingNode", State: "waiting", LastRunTime: basic.NewFromTime(t4)},
 	}
 
 	statuses := buildNodeStatuses(nodes, edges, subtasks, taskModel)

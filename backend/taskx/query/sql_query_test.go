@@ -87,12 +87,12 @@ func TestSQLTaskQuery_GetTasks_FromMainTable(t *testing.T) {
 
 	ctx := context.Background()
 
-	_, err := taskDao.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "pending", Status: 1})
+	_, err := taskDao.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: "pending"})
 	require.NoError(t, err)
 
 	_, err = subDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "s1", TaskID: "t1", TaskName: "step1", State: "pending", Status: 1},
-		{ID: "s2", TaskID: "t1", TaskName: "step2", State: "pending", Status: 1},
+		{ID: "s1", TaskID: "t1", TaskName: "step1", State: "pending"},
+		{ID: "s2", TaskID: "t1", TaskName: "step2", State: "pending"},
 	})
 	require.NoError(t, err)
 
@@ -121,14 +121,13 @@ func TestSQLTaskQuery_GetTasks_FallbackToArchive(t *testing.T) {
 
 	now := basic.NewFromTime(time.Now())
 	_, err := taskBakDao.Insert(ctx, &model.TaskBak{
-		ID: "t-archived", TaskName: "archived-demo", State: "succeeded",
-		Status: 1, CreateTime: now, LastRunTime: now, ExecuteTime: now,
+		ID: "t-archived", TaskName: "archived-demo", State: "succeeded", CreateTime: now, LastRunTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
 
 	_, err = subtaskBakDao.BatchInsert(ctx, []model.SubtaskBak{
-		{ID: "sa1", TaskID: "t-archived", TaskName: "step1", State: "succeeded", Status: 1},
-		{ID: "sa2", TaskID: "t-archived", TaskName: "step2", State: "succeeded", Status: 1},
+		{ID: "sa1", TaskID: "t-archived", TaskName: "step1", State: "succeeded"},
+		{ID: "sa2", TaskID: "t-archived", TaskName: "step2", State: "succeeded"},
 	})
 	require.NoError(t, err)
 
@@ -159,22 +158,21 @@ func TestSQLTaskQuery_GetTasks_MixedMainAndArchive(t *testing.T) {
 	}
 
 	// Task 1 in main table
-	_, err := taskDao.Insert(ctx, &model.Task{ID: "tm-main", TaskName: "main-task", State: "pending", Status: 1})
+	_, err := taskDao.Insert(ctx, &model.Task{ID: "tm-main", TaskName: "main-task", State: "pending"})
 	require.NoError(t, err)
 	_, err = subDao.BatchInsert(ctx, []model.Subtask{
-		{ID: "sm1", TaskID: "tm-main", TaskName: "step1", State: "pending", Status: 1},
+		{ID: "sm1", TaskID: "tm-main", TaskName: "step1", State: "pending"},
 	})
 	require.NoError(t, err)
 
 	// Task 2 in archive only
 	now := basic.NewFromTime(time.Now())
 	_, err = taskBakDao.Insert(ctx, &model.TaskBak{
-		ID: "tm-arch", TaskName: "arch-task", State: "succeeded",
-		Status: 1, CreateTime: now, LastRunTime: now, ExecuteTime: now,
+		ID: "tm-arch", TaskName: "arch-task", State: "succeeded", CreateTime: now, LastRunTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
 	_, err = subtaskBakDao.BatchInsert(ctx, []model.SubtaskBak{
-		{ID: "sa-arch", TaskID: "tm-arch", TaskName: "step1", State: "succeeded", Status: 1},
+		{ID: "sa-arch", TaskID: "tm-arch", TaskName: "step1", State: "succeeded"},
 	})
 	require.NoError(t, err)
 
@@ -215,9 +213,9 @@ func TestSQLTaskQuery_GetTaskSummaries(t *testing.T) {
 	taskBakDAO := sqld.NewTaskBakDAOWithClient(client)
 
 	ctx := context.Background()
-	_, err := taskDAO.Insert(ctx, &model.Task{ID: "t-main", TaskName: "main", State: "running", Status: 1})
+	_, err := taskDAO.Insert(ctx, &model.Task{ID: "t-main", TaskName: "main", State: "running"})
 	require.NoError(t, err)
-	_, err = taskBakDAO.BatchInsert(ctx, []model.TaskBak{{ID: "t-arch", TaskName: "archived", State: "succeeded", Status: 1}})
+	_, err = taskBakDAO.BatchInsert(ctx, []model.TaskBak{{ID: "t-arch", TaskName: "archived", State: "succeeded"}})
 	require.NoError(t, err)
 
 	// GetTaskSummaries works even with nil SubtaskDao (proving zero subtask lookups) and deduplicates IDs.

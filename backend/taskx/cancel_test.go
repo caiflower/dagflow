@@ -500,7 +500,6 @@ func TestCancelTask_WaitingAsyncSubtaskNotified(t *testing.T) {
 		ID:       taskID,
 		TaskName: "cancel_async_task",
 		State:    string(types.TaskRunning),
-		Status:   1,
 	}
 	subtaskModels := []model.Subtask{
 		{
@@ -509,7 +508,6 @@ func TestCancelTask_WaitingAsyncSubtaskNotified(t *testing.T) {
 			TaskName:      "async_step",
 			State:         string(types.TaskWaiting),
 			CallbackToken: "tok-cancel-1",
-			Status:        1,
 		},
 	}
 	_, err = d.TaskDao.Insert(ctx, taskModel)
@@ -584,7 +582,7 @@ func TestCancelTask_RejectsWhenRollbackInProgress(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			taskID := fmt.Sprintf("t_rb_%d", time.Now().UnixNano())
 			_, err := d.TaskDao.Insert(ctx, &model.Task{
-				ID: taskID, TaskName: "rb_task", State: string(types.TaskRunning), Status: 1,
+				ID: taskID, TaskName: "rb_task", State: string(types.TaskRunning),
 			})
 			require.NoError(t, err)
 			_, err = d.SubtaskDao.BatchInsert(ctx, []model.Subtask{{
@@ -593,7 +591,6 @@ func TestCancelTask_RejectsWhenRollbackInProgress(t *testing.T) {
 				TaskName: "step1",
 				State:    c.subtaskState,
 				Rollback: c.rollbackState,
-				Status:   1,
 			}})
 			require.NoError(t, err)
 
@@ -650,7 +647,6 @@ func TestCancelTask_StaleSnapshotStillNotifiesWaitingAsyncSubtask(t *testing.T) 
 		ID:       taskID,
 		TaskName: "stale_async_task",
 		State:    string(types.TaskRunning),
-		Status:   1,
 	}
 	subtaskModels := []model.Subtask{
 		{
@@ -659,7 +655,6 @@ func TestCancelTask_StaleSnapshotStillNotifiesWaitingAsyncSubtask(t *testing.T) 
 			TaskName:      "async_step",
 			State:         string(types.TaskWaiting),
 			CallbackToken: "tok-stale-1",
-			Status:        1,
 		},
 	}
 	_, err = d.TaskDao.Insert(ctx, taskModel)
@@ -677,7 +672,6 @@ func TestCancelTask_StaleSnapshotStillNotifiesWaitingAsyncSubtask(t *testing.T) 
 			TaskID:   taskID,
 			TaskName: "async_step",
 			State:    string(types.TaskPending),
-			Status:   1,
 		}},
 	}
 
@@ -708,7 +702,7 @@ func TestCancelTask_CASGuardPreventsDispatchRace(t *testing.T) {
 	}) {
 		t.Run(name, func(t *testing.T) {
 			// Case 1: Cancel wins first -> dispatcher CAS cannot transition cancelled subtask to running.
-			s1 := model.Subtask{ID: "st-cas-1-" + name, TaskID: "t-cas-" + name, TaskName: "n1", State: string(types.TaskPending), Status: 1}
+			s1 := model.Subtask{ID: "st-cas-1-" + name, TaskID: "t-cas-" + name, TaskName: "n1", State: string(types.TaskPending)}
 			_, err := subDAO.BatchInsert(ctx, []model.Subtask{s1})
 			require.NoError(t, err)
 
@@ -725,7 +719,7 @@ func TestCancelTask_CASGuardPreventsDispatchRace(t *testing.T) {
 			assert.Equal(t, int64(0), rows, "CASWorkerStateAndInput must reject cancelled subtask")
 
 			// Case 2: Dispatcher wins first -> CASCancelPending returns 0.
-			s2 := model.Subtask{ID: "st-cas-2-" + name, TaskID: "t-cas-" + name, TaskName: "n2", State: string(types.TaskPending), Status: 1}
+			s2 := model.Subtask{ID: "st-cas-2-" + name, TaskID: "t-cas-" + name, TaskName: "n2", State: string(types.TaskPending)}
 			_, err = subDAO.BatchInsert(ctx, []model.Subtask{s2})
 			require.NoError(t, err)
 

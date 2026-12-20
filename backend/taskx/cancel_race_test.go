@@ -46,11 +46,11 @@ func TestCancelTask_RejectsSubtaskFailingAfterSnapshot(t *testing.T) {
 	ctx := context.Background()
 	taskDAO := sqld.NewTaskDAOWithClient(client)
 	subtaskDAO := sqld.NewSubtaskDAOWithClient(client)
-	_, err = taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: string(types.TaskRunning), Status: 1})
+	_, err = taskDAO.Insert(ctx, &model.Task{ID: "t1", TaskName: "demo", State: string(types.TaskRunning)})
 	require.NoError(t, err)
 	_, err = subtaskDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "s1", TaskID: "t1", TaskName: "a", State: string(types.TaskRunning), Rollback: string(types.RollbackPending), Status: 1},
-		{ID: "s2", TaskID: "t1", TaskName: "b", State: string(types.TaskPending), Rollback: string(types.RollbackPending), Status: 1},
+		{ID: "s1", TaskID: "t1", TaskName: "a", State: string(types.TaskRunning), Rollback: string(types.RollbackPending)},
+		{ID: "s2", TaskID: "t1", TaskName: "b", State: string(types.TaskPending), Rollback: string(types.RollbackPending)},
 	})
 	require.NoError(t, err)
 

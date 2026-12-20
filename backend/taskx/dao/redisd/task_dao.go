@@ -94,9 +94,6 @@ func (d *taskDAO) GetByID(ctx context.Context, id string) (*model.Task, error) {
 	if err := fromHash(m, task); err != nil {
 		return nil, fmt.Errorf("task GetByID fromHash: %w", err)
 	}
-	if task.Status == -1 {
-		return nil, nil
-	}
 	return task, nil
 }
 
@@ -122,9 +119,7 @@ func (d *taskDAO) GetByIDs(ctx context.Context, taskIDs []string) ([]model.Task,
 		if err := fromHash(m, task); err != nil {
 			continue
 		}
-		if task.Status > 0 {
-			tasks = append(tasks, *task)
-		}
+		tasks = append(tasks, *task)
 	}
 	return tasks, nil
 }

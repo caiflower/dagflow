@@ -72,7 +72,7 @@ func (d *taskBakDAO) BatchInsert(ctx context.Context, data []model.TaskBak) (int
 
 func (d *taskBakDAO) GetByID(ctx context.Context, id string) (*model.TaskBak, error) {
 	m := new(model.TaskBak)
-	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id = ?", id).Limit(1).Scan(ctx)
+	err := d.client.GetDB().NewSelect().Model(m).ModelTableExpr(d.tableName).ColumnExpr("*").Where("id = ?", id).Limit(1).Scan(ctx)
 	if err != nil {
 		if d.client.ParseErr(err) == nil {
 			return nil, nil
@@ -87,7 +87,7 @@ func (d *taskBakDAO) GetByIDs(ctx context.Context, ids []string) ([]model.TaskBa
 	if len(ids) == 0 {
 		return tasks, nil
 	}
-	err := d.client.GetDB().NewSelect().Model(&tasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("status>0").Where("id IN (?)", bun.In(ids)).Scan(ctx, &tasks)
+	err := d.client.GetDB().NewSelect().Model(&tasks).ModelTableExpr(d.tableName).ColumnExpr("*").Where("id IN (?)", bun.In(ids)).Scan(ctx, &tasks)
 	if err != nil {
 		return nil, err
 	}

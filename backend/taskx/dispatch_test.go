@@ -428,12 +428,9 @@ func emptyStep(ctx context.Context, input map[string]any) (map[string]any, error
 // ===== 测试用例 =====
 
 func submitDemoTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done chan<- struct{}) {
-	var (
-		requestId   = "traceId"
-		description = "description"
-	)
+	requestId := "traceId"
 
-	task := NewTask(taskDemoName).SetRequestID(requestId).SetDescription(description).SetUrgent()
+	task := NewTask(taskDemoName).SetRequestID(requestId).SetUrgent()
 
 	one := NewSubtask(stepOne, executor.NewLocalExecutor(echoInput)).SetInput(map[string]any{"name": stepOne})
 	two := NewSubtask(stepTwo, executor.NewLocalExecutor(echoInput)).SetInput(map[string]any{"name": stepTwo})
@@ -457,14 +454,13 @@ func submitDemoTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done chan<
 	dbTask, dbSubTasks, _ := submitAndWait(t, dispatcher, task)
 
 	assert.Equal(t, requestId, dbTask.RequestID, "check requestId failed")
-	assert.Equal(t, description, dbTask.Description, "check description failed")
 	for _, v := range dbSubTasks {
 		assert.Equal(t, true, isFinished(v.State), "check subtask finished failed")
 	}
 
 	outputs, err := dispatcher.GetTaskOutput(context.TODO(), task.GetID())
 	assert.Nil(t, err, "check task output failed")
-	assert.Equal(t, 6, len(outputs), "check task output failed")
+	assert.Equal(t, 5, len(outputs), "check task output failed")
 
 	done <- struct{}{}
 }
@@ -534,7 +530,6 @@ func submitNonRetryTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done c
 
 func submitAffinityTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done chan struct{}) {
 	task := NewTask(taskDemoName).
-		SetInput("affinity test input").
 		SetAffinityType(types.AffinityForceSameNode)
 
 	subtask := NewSubtask(stepOne, executor.NewLocalExecutor(echoInput)).SetInput(map[string]any{"name": stepOne})
@@ -592,7 +587,7 @@ func submitScheduleTask(t *testing.T, dispatcher *taskDispatcher, done chan<- st
 }
 
 func submitPanicTaskAndCheck(t *testing.T, dispatcher *taskDispatcher, done chan struct{}) {
-	task := NewTask("taskPanic_flow").SetInput("panic test input")
+	task := NewTask("taskPanic_flow")
 	subtask := NewSubtask("panicStep", executor.NewLocalExecutor(panicStep)).SetInput(map[string]any{"name": "panic"})
 	_ = task.AddSubtask(subtask)
 

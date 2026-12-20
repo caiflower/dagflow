@@ -85,12 +85,12 @@ func TestBothTaskQuery_ActiveAndArchiveQueries(t *testing.T) {
 
 	// Seed active task in cached bundle (Redis + SQL).
 	_, err := bundle.TaskDAO.Insert(ctx, &model.Task{
-		ID: "bt-active", TaskName: "active-flow", State: "running", Status: 1, ShardID: 1, CreateTime: now, ExecuteTime: now,
+		ID: "bt-active", TaskName: "active-flow", State: "running", ShardID: 1, CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
 	_, err = bundle.SubtaskDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "bs-1", TaskID: "bt-active", TaskName: "step1", State: "succeeded", Status: 1},
-		{ID: "bs-2", TaskID: "bt-active", TaskName: "step2", State: "running", Status: 1},
+		{ID: "bs-1", TaskID: "bt-active", TaskName: "step1", State: "succeeded"},
+		{ID: "bs-2", TaskID: "bt-active", TaskName: "step2", State: "running"},
 	})
 	require.NoError(t, err)
 	_, err = bundle.TaskEdgeDAO.BatchInsert(ctx, []model.TaskEdge{
@@ -101,11 +101,11 @@ func TestBothTaskQuery_ActiveAndArchiveQueries(t *testing.T) {
 
 	// Seed archived task only in SQL archive tables.
 	_, err = svc.TaskBakDao.BatchInsert(ctx, []model.TaskBak{
-		{ID: "bt-archived", TaskName: "archived-flow", State: "succeeded", Status: 1},
+		{ID: "bt-archived", TaskName: "archived-flow", State: "succeeded"},
 	})
 	require.NoError(t, err)
 	_, err = svc.SubtaskBakDao.BatchInsert(ctx, []model.SubtaskBak{
-		{ID: "bs-arch-1", TaskID: "bt-archived", TaskName: "step1", State: "succeeded", Status: 1},
+		{ID: "bs-arch-1", TaskID: "bt-archived", TaskName: "step1", State: "succeeded"},
 	})
 	require.NoError(t, err)
 
@@ -138,11 +138,11 @@ func TestBothTaskQuery_CacheMissBackfillAndRedisOutageDegrade(t *testing.T) {
 	now := basic.NewFromTime(time.Now())
 
 	_, err := bundle.TaskDAO.Insert(ctx, &model.Task{
-		ID: "bt-miss", TaskName: "miss-flow", State: "running", Status: 1, ShardID: 1, CreateTime: now, ExecuteTime: now,
+		ID: "bt-miss", TaskName: "miss-flow", State: "running", ShardID: 1, CreateTime: now, ExecuteTime: now,
 	})
 	require.NoError(t, err)
 	_, err = bundle.SubtaskDAO.BatchInsert(ctx, []model.Subtask{
-		{ID: "bs-miss-1", TaskID: "bt-miss", TaskName: "step1", State: "running", Status: 1},
+		{ID: "bs-miss-1", TaskID: "bt-miss", TaskName: "step1", State: "running"},
 	})
 	require.NoError(t, err)
 

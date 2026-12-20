@@ -3,7 +3,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -11,9 +10,7 @@ import (
 
 	dagflowpb "github.com/caiflower/dagflow/api/proto/dagflow"
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 )
 
@@ -307,16 +304,10 @@ func (s *SDK) executionClient() (dagflowpb.ExecutionServiceClient, error) {
 	if s.execClient != nil {
 		return s.execClient, nil
 	}
-	if s.config.EngineAddr == "" {
-		return nil, errors.New("sdk EngineAddr is empty")
-	}
-	conn, err := grpc.NewClient(s.config.EngineAddr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	conn, err := s.getEngineConnLocked()
 	if err != nil {
-		return nil, fmt.Errorf("dial engine %s: %w", s.config.EngineAddr, err)
+		return nil, err
 	}
-	s.engineConn = conn
 	s.execClient = dagflowpb.NewExecutionServiceClient(conn)
 	return s.execClient, nil
 }

@@ -54,8 +54,10 @@ type SDK struct {
 	mu             sync.RWMutex
 	server         *grpc.Server
 	engineConn     *grpc.ClientConn
+	registryClient pb.NodeRegistryClient
 	execClient     dagflowpb.ExecutionServiceClient
 	asyncWG        sync.WaitGroup
+	hbWG           sync.WaitGroup
 	nodeSem        chan struct{}
 	asyncSem       chan struct{}
 	activeCount    atomic.Int32
@@ -141,23 +143,23 @@ func (s *SDK) Start(ctx context.Context) error {
 	funcs := s.functionList()
 	if err := s.registerWithEngine(ctx, funcs); err != nil {
 		s.server.Stop()
+		s.closeEngineConn()
 		return fmt.Errorf("register with engine: %w", err)
 	}
 
-	go s.heartbeatLoop(ctx)
+	s.hbWG.Add(1)
+	go func() {
+		defer s.hbWG.Done()
+		s.heartbeatLoop(ctx)
+	}()
 
 	<-ctx.Done()
 	s.server.GracefulStop()
 	// Cancel in-flight async handlers so graceful shutdown does not hang indefinitely.
 	s.shutdownCancel()
 	s.asyncWG.Wait()
-	s.mu.Lock()
-	if s.engineConn != nil {
-		_ = s.engineConn.Close()
-		s.engineConn = nil
-		s.execClient = nil
-	}
-	s.mu.Unlock()
+	s.hbWG.Wait()
+	s.closeEngineConn()
 	return nil
 }
 
@@ -297,16 +299,53 @@ func (s *SDK) acquireSlot(funcName string, isAsync bool) (func(), string) {
 	return release, ""
 }
 
-func (s *SDK) registerWithEngine(ctx context.Context, funcs []string) error {
+func (s *SDK) getEngineConnLocked() (*grpc.ClientConn, error) {
+	if s.engineConn != nil {
+		return s.engineConn, nil
+	}
+	if s.config.EngineAddr == "" {
+		return nil, fmt.Errorf("sdk EngineAddr is empty")
+	}
 	conn, err := grpc.NewClient(s.config.EngineAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	if err != nil {
-		return fmt.Errorf("dial engine %s: %w", s.config.EngineAddr, err)
+		return nil, fmt.Errorf("dial engine %s: %w", s.config.EngineAddr, err)
 	}
-	defer conn.Close()
+	s.engineConn = conn
+	return conn, nil
+}
 
-	client := pb.NewNodeRegistryClient(conn)
+func (s *SDK) nodeRegistryClient() (pb.NodeRegistryClient, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.registryClient != nil {
+		return s.registryClient, nil
+	}
+	conn, err := s.getEngineConnLocked()
+	if err != nil {
+		return nil, err
+	}
+	s.registryClient = pb.NewNodeRegistryClient(conn)
+	return s.registryClient, nil
+}
+
+func (s *SDK) closeEngineConn() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engineConn != nil {
+		_ = s.engineConn.Close()
+		s.engineConn = nil
+		s.registryClient = nil
+		s.execClient = nil
+	}
+}
+
+func (s *SDK) registerWithEngine(ctx context.Context, funcs []string) error {
+	client, err := s.nodeRegistryClient()
+	if err != nil {
+		return err
+	}
 	_, err = client.Register(ctx, &pb.RegisterRequest{
 		NodeId:             s.config.NodeID,
 		Address:            s.config.ListenAddr,
@@ -318,21 +357,21 @@ func (s *SDK) registerWithEngine(ctx context.Context, funcs []string) error {
 }
 
 func (s *SDK) sendHeartbeat(ctx context.Context) {
-	conn, err := grpc.NewClient(s.config.EngineAddr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	client, err := s.nodeRegistryClient()
 	if err != nil {
 		return
 	}
-	client := pb.NewNodeRegistryClient(conn)
-	_, err = client.Heartbeat(ctx, &pb.HeartbeatRequest{
+	hbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	_, err = client.Heartbeat(hbCtx, &pb.HeartbeatRequest{
 		NodeId:           s.config.NodeID,
 		ActiveCount:      s.activeCount.Load(),
 		FuncActiveCounts: s.funcActiveCountsMap(),
 	})
-	conn.Close()
+	cancel()
 	if err != nil && strings.Contains(err.Error(), "not found") {
-		_ = s.registerWithEngine(ctx, s.functionList())
+		regCtx, regCancel := context.WithTimeout(ctx, 5*time.Second)
+		_ = s.registerWithEngine(regCtx, s.functionList())
+		regCancel()
 	}
 }
 

@@ -33,7 +33,8 @@ func TestPlanPartitionsToAdd(t *testing.T) {
 		{Name: "p20261221", Description: "'2026-12-22 00:00:00'", Bound: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC), HasBound: true},
 	}
 
-	toAdd := planPartitionsToAdd(existing, desired)
+	toAdd, hasMax := planPartitionsToAdd(existing, desired)
+	assert.False(t, hasMax)
 	require.Len(t, toAdd, 2)
 	assert.Equal(t, "p20261222", toAdd[0].Name)
 	assert.Equal(t, "p20261223", toAdd[1].Name)
@@ -51,7 +52,9 @@ func TestPlanPartitionsToAdd_SkipsWhenMaxValuePresent(t *testing.T) {
 	existing := []PartitionInfo{
 		{Name: "pmax", Description: "MAXVALUE", HasBound: false},
 	}
-	assert.Empty(t, planPartitionsToAdd(existing, desired))
+	toAdd, hasMax := planPartitionsToAdd(existing, desired)
+	assert.True(t, hasMax)
+	assert.Empty(t, toAdd)
 }
 
 func TestPlanPartitionsToDrop(t *testing.T) {
@@ -69,8 +72,12 @@ func TestPlanPartitionsToDrop(t *testing.T) {
 	toDrop := planPartitionsToDrop(existing, now, 7)
 	assert.Equal(t, []string{"p_init", "p20261211", "p20261212"}, toDrop)
 
-	ddl := buildDropPartitionsSQL("subtask_archive", toDrop)
+	ddl, err := buildDropPartitionsSQL("subtask_archive", toDrop)
+	require.NoError(t, err)
 	assert.Equal(t, "ALTER TABLE `subtask_archive` DROP PARTITION `p_init`, `p20261211`, `p20261212`", ddl)
+
+	_, err = buildDropPartitionsSQL("subtask_archive", []string{"p20261211; DROP TABLE task"})
+	require.Error(t, err)
 }
 
 func TestPlanPartitionsToDrop_AlwaysKeepsAtLeastOnePartition(t *testing.T) {
@@ -100,6 +107,16 @@ func TestIsIgnorablePartitionErr(t *testing.T) {
 	assert.False(t, isIgnorablePartitionErr(errors.New("Error 1045: Access denied")))
 }
 
+func TestBuildInitPartitionSQL_CustomColumn(t *testing.T) {
+	now := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	specs := buildDailyPartitionSpecs(now, 1)
+	ddl := buildInitPartitionSQL("execution_record", "created_at", specs)
+	assert.Equal(t,
+		"ALTER TABLE `execution_record` PARTITION BY RANGE COLUMNS (`created_at`) (PARTITION `p20261220` VALUES LESS THAN ('2026-12-21 00:00:00'), PARTITION `p20261221` VALUES LESS THAN ('2026-12-22 00:00:00'))",
+		ddl,
+	)
+}
+
 func TestArchivePartitionManager_NoOpOnSQLite(t *testing.T) {
 	client := createTestDB(t)
 	defer client.Close()
@@ -108,6 +125,9 @@ func TestArchivePartitionManager_NoOpOnSQLite(t *testing.T) {
 		PartitionEnabled:       true,
 		PartitionRetentionDays: 30,
 		PartitionPreCreateDays: 7,
+		ExtraPartitionTables: []types.PartitionTable{
+			{TableName: "execution_record", ColumnName: "created_at"},
+		},
 	}, time.Now())
 	require.NoError(t, err)
 }

@@ -80,7 +80,7 @@ func (c *executionCache) getFlowTopo(flowID string) ([]topoNodeMeta, bool) {
 	return c.flowTopos.GetIfPresent(flowID)
 }
 
-func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode, edges ...converter.FlowEdge) {
+func (c *executionCache) setFlowTopo(flowID string, sortedNodes []converter.FlowNode, edges []converter.FlowEdge) {
 	if flowID == "" {
 		return
 	}

@@ -131,9 +131,9 @@ func TestTask_ConvertAndRestore(t *testing.T) {
 	fiveID := five.GetID()
 
 	// Step 1: convert2Bean -> initByBean（第一次：所有 subtask 都是 pending）
-	taskBean, subtaskBeans, _ := myTask.convert2Bean()
+	taskBean, subtaskBeans, edgeBeans := myTask.convert2Bean()
 	restoredTask := &Task{em: &executorManager{}}
-	_, err = restoredTask.initByBean(taskBean, subtaskBeans, nil)
+	_, err = restoredTask.initByBean(taskBean, subtaskBeans, edgeBeans)
 	assert.NoError(t, err)
 	assert.Equal(t, 5, restoredTask.Size())
 
@@ -176,7 +176,7 @@ func TestTask_ConvertAndRestore(t *testing.T) {
 	}
 
 	restoredTask2 := &Task{em: &executorManager{}}
-	_, err = restoredTask2.initByBean(taskBean, updatedBeans, nil)
+	_, err = restoredTask2.initByBean(taskBean, updatedBeans, edgeBeans)
 	assert.NoError(t, err)
 
 	// 验证 four 现在是可执行的（one 和 two 都完成了）
@@ -196,7 +196,7 @@ func TestTask_ConvertAndRestore(t *testing.T) {
 	}
 
 	restoredTask3 := &Task{em: &executorManager{}}
-	_, err = restoredTask3.initByBean(taskBean, updatedBeans2, nil)
+	_, err = restoredTask3.initByBean(taskBean, updatedBeans2, edgeBeans)
 	assert.NoError(t, err)
 
 	next = restoredTask3.NextSubTasks()
@@ -215,7 +215,7 @@ func TestTask_ConvertAndRestore(t *testing.T) {
 	}
 
 	restoredTask4 := &Task{em: &executorManager{}}
-	_, err = restoredTask4.initByBean(taskBean, updatedBeans3, nil)
+	_, err = restoredTask4.initByBean(taskBean, updatedBeans3, edgeBeans)
 	assert.NoError(t, err)
 
 	next = restoredTask4.NextSubTasks()
@@ -423,9 +423,8 @@ func TestTask_ProviderExecution(t *testing.T) {
 	assert.True(t, myTask.IsFinished())
 }
 
-// buildRollbackTask creates a compiled Task with subtask beans ready for rollback testing.
-// It goes through the convert2Bean → initByBean cycle so PreSubtaskID is populated.
-// Returns the restored task and a name→ID mapping.
+// buildRollbackTask creates a compiled Task with subtask and edge beans ready for rollback testing.
+// Returns the restored task and a name->ID mapping.
 func buildRollbackTask(taskName string, subtasks []*Subtask, edges [][2]*Subtask) (task *Task, nameToID map[string]string) {
 	t := NewTask(taskName)
 	for _, s := range subtasks {
@@ -436,7 +435,7 @@ func buildRollbackTask(taskName string, subtasks []*Subtask, edges [][2]*Subtask
 	}
 	_, _ = t.Compile()
 
-	taskBean, subtaskBeans, _ := t.convert2Bean()
+	taskBean, subtaskBeans, edgeBeans := t.convert2Bean()
 
 	// Set all subtasks to succeeded state with rollback_pending (rollbackable)
 	for i := range subtaskBeans {
@@ -445,7 +444,7 @@ func buildRollbackTask(taskName string, subtasks []*Subtask, edges [][2]*Subtask
 	}
 
 	restored := &Task{em: &executorManager{}}
-	restored, _ = restored.initByBean(taskBean, subtaskBeans, nil)
+	restored, _ = restored.initByBean(taskBean, subtaskBeans, edgeBeans)
 
 	nameToID = make(map[string]string)
 	for id, s := range restored.subtaskMap {
@@ -516,14 +515,14 @@ func TestTask_LeafRollbackSubtasks_Empty(t *testing.T) {
 	_ = task.AddControlEdge(a, b)
 	_, _ = task.Compile()
 
-	taskBean, subtaskBeans, _ := task.convert2Bean()
+	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
 	// All subtasks pending → no rollbackable
 	for i := range subtaskBeans {
 		subtaskBeans[i].State = string(types.TaskPending)
 		subtaskBeans[i].Rollback = string(types.NoneRollback)
 	}
 	restored := &Task{em: &executorManager{}}
-	restored, _ = restored.initByBean(taskBean, subtaskBeans, nil)
+	restored, _ = restored.initByBean(taskBean, subtaskBeans, edgeBeans)
 
 	leaves := restored.LeafRollbackSubtasks()
 	assert.Empty(t, leaves)
@@ -544,7 +543,7 @@ func TestTask_LeafRollbackSubtasks_MixedDependents(t *testing.T) {
 	_ = task.AddControlEdge(a, c)
 	_, _ = task.Compile()
 
-	taskBean, subtaskBeans, _ := task.convert2Bean()
+	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
 	for i := range subtaskBeans {
 		switch subtaskBeans[i].TaskName {
 		case "a":
@@ -561,7 +560,7 @@ func TestTask_LeafRollbackSubtasks_MixedDependents(t *testing.T) {
 	}
 
 	restored := &Task{em: &executorManager{}}
-	restored, _ = restored.initByBean(taskBean, subtaskBeans, nil)
+	restored, _ = restored.initByBean(taskBean, subtaskBeans, edgeBeans)
 
 	leaves := restored.LeafRollbackSubtasks()
 	leafNames := make(map[string]bool)
@@ -585,7 +584,7 @@ func TestTask_LeafRollbackSubtasks_FailedSubtask(t *testing.T) {
 	_ = task.AddControlEdge(a, b)
 	_, _ = task.Compile()
 
-	taskBean, subtaskBeans, _ := task.convert2Bean()
+	taskBean, subtaskBeans, edgeBeans := task.convert2Bean()
 	nameToID := make(map[string]string)
 	for i := range subtaskBeans {
 		nameToID[subtaskBeans[i].TaskName] = subtaskBeans[i].ID
@@ -600,7 +599,7 @@ func TestTask_LeafRollbackSubtasks_FailedSubtask(t *testing.T) {
 	}
 
 	restored := &Task{em: &executorManager{}}
-	restored, _ = restored.initByBean(taskBean, subtaskBeans, nil)
+	restored, _ = restored.initByBean(taskBean, subtaskBeans, edgeBeans)
 
 	leaves := restored.LeafRollbackSubtasks()
 	assert.Equal(t, 1, len(leaves))

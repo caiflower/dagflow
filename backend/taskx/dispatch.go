@@ -1355,6 +1355,7 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 	activeTasks := make([]*model.Task, 0, len(tasks))
 	activeTaskIDs := make([]string, 0, len(tasks))
 	edgeMissTaskIDs := make([]string, 0)
+	cachedTasks := make(map[string]*Task, len(tasks))
 	for i := range tasks {
 		dbTask := &tasks[i]
 
@@ -1375,7 +1376,9 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 
 		activeTasks = append(activeTasks, dbTask)
 		activeTaskIDs = append(activeTaskIDs, dbTask.ID)
-		if _, ok := t.taskCache.GetIfPresent(dbTask.ID); !ok {
+		if cached, ok := t.taskCache.GetIfPresent(dbTask.ID); ok && cached != nil {
+			cachedTasks[dbTask.ID] = cached
+		} else {
 			edgeMissTaskIDs = append(edgeMissTaskIDs, dbTask.ID)
 		}
 	}
@@ -1394,12 +1397,15 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 		subtasksByTask[st.TaskID] = append(subtasksByTask[st.TaskID], st)
 	}
 
-	// Batch load edges only for cache-miss tasks.
+	// Batch load edges only for cache-miss tasks. If loading fails, skip cache-miss tasks in this
+	// batch rather than building an edge-less DAG that would violate dependency order.
 	var edgesByTask map[string][]model.TaskEdge
+	edgesLoadFailed := false
 	if len(edgeMissTaskIDs) > 0 {
 		allEdges, edgeErr := t.TaskEdgeDao.GetByTaskIDs(ctx, edgeMissTaskIDs)
 		if edgeErr != nil {
-			logger.Warnf("[handleTaskImmediately] batch load edges failed (fallback to pre_subtask_id): %v", edgeErr)
+			edgesLoadFailed = true
+			logger.Errorf("[handleTaskImmediately] batch load edges failed, skipping %d cache-miss tasks: %v", len(edgeMissTaskIDs), edgeErr)
 		} else {
 			edgesByTask = make(map[string][]model.TaskEdge, len(edgeMissTaskIDs))
 			for _, e := range allEdges {
@@ -1421,7 +1427,16 @@ func (t *taskDispatcher) handleTaskImmediately(ctx context.Context, taskIDs []st
 		taskByID[dbTask.ID] = dbTask
 		subtasks := subtasksByTask[dbTask.ID]
 
-		task := t.getOrInitTaskWithEdges(dbTask, subtasks, edgesByTask[dbTask.ID])
+		var task *Task
+		if cached, ok := cachedTasks[dbTask.ID]; ok {
+			t.refreshSubtaskStates(cached, subtasks)
+			task = cached
+		} else {
+			if edgesLoadFailed {
+				continue
+			}
+			task = t.getOrInitTaskWithEdges(dbTask, subtasks, edgesByTask[dbTask.ID])
+		}
 		if task == nil {
 			continue
 		}
@@ -1596,7 +1611,7 @@ func (t *taskDispatcher) refreshSubtaskStates(task *Task, subtasks []model.Subta
 func (t *taskDispatcher) backupTask() {
 	cfg := t.cfg.BackUpConfig
 	if cfg.Age <= 0 {
-		cfg.Age = 168 * time.Hour
+		cfg.Age = 24 * time.Hour
 	}
 	if len(cfg.FinalStates) == 0 {
 		cfg.FinalStates = []string{string(types.TaskFailed), string(types.TaskSucceeded), string(types.TaskCancelled)}
@@ -1605,7 +1620,10 @@ func (t *taskDispatcher) backupTask() {
 		cfg.BatchSize = 100
 	}
 
-	count, err := t.BackupManager.BackupTasks(context.Background(), cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	count, err := t.BackupManager.BackupTasks(ctx, cfg)
 	if err != nil {
 		logger.Errorf("[backupTask] backup failed: %v", err)
 		return

@@ -100,3 +100,27 @@ func TestBuildNodeStatuses_TimingAndDuration(t *testing.T) {
 	assert.Empty(t, wait.EndTime)
 	assert.Zero(t, wait.DurationMs)
 }
+
+func TestBuildNodeStatuses_InferStartTimeByNodeNameFallback(t *testing.T) {
+	t0 := time.Date(2026, 4, 15, 10, 0, 0, 0, time.UTC)
+	t1 := t0.Add(2 * time.Second)
+	t2 := t1.Add(5 * time.Second)
+
+	nodes := []converter.FlowNode{
+		{ID: "n1", Name: "StepOne", Type: "task"},
+		{ID: "n2", Name: "StepTwo", Type: "task"},
+	}
+	edges := []converter.FlowEdge{
+		{ID: "e1", Source: "n1", Target: "n2"},
+	}
+	taskModel := &taskxModel.Task{ID: "t-name", State: "succeeded", CreateTime: basic.NewFromTime(t0)}
+	subtasks := []taskxModel.Subtask{
+		{ID: "st-1", TaskID: "t-name", TaskName: "StepOne", State: "succeeded", LastRunTime: basic.NewFromTime(t1)},
+		{ID: "st-2", TaskID: "t-name", TaskName: "StepTwo", State: "succeeded", LastRunTime: basic.NewFromTime(t2)},
+	}
+
+	statuses := buildNodeStatuses(nodes, edges, subtasks, taskModel)
+	require.Len(t, statuses, 2)
+	assert.Equal(t, basic.NewFromTime(t1).String(), statuses[1].StartTime)
+	assert.Equal(t, int64(5000), statuses[1].DurationMs)
+}

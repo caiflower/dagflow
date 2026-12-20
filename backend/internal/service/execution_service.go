@@ -172,7 +172,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	if execID == "" {
 		execID = tools.GenerateId("exec")
 	}
-	now := time.Now()
+	now := time.Now().UTC().Truncate(time.Second)
 	var idemPtr *string
 	if idemKey != "" {
 		idemPtr = &idemKey
@@ -203,7 +203,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 		FlowID:    flow.ID,
 		FlowName:  flow.Name,
 		State:     "running",
-		StartTime: basic.NewFromTime(now),
+		StartTime: toLocalBasicTime(now),
 		Nodes:     nodes,
 		TaskID:    task.GetID(),
 	}
@@ -356,7 +356,7 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 		if parseErr != nil {
 			logger.Warnf("failed to parse flow %s JSON (skipping topo cache): %v", record.FlowID, parseErr)
 		} else {
-			defaultExecCache.setFlowTopo(record.FlowID, sorted, flowEdges...)
+			defaultExecCache.setFlowTopo(record.FlowID, sorted, flowEdges)
 		}
 	}
 
@@ -496,6 +496,15 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 	}
 
 	weights := resolveProgressWeights(sorted)
+	nodeSubtaskByID := make(map[string]*taskxModel.Subtask, len(sorted))
+	for _, fn := range sorted {
+		if st, ok := subtaskMap[fn.ID]; ok {
+			nodeSubtaskByID[fn.ID] = st
+		} else if st, ok := subtaskMap[fn.Name]; ok {
+			nodeSubtaskByID[fn.ID] = st
+		}
+	}
+
 	nodes := make([]NodeStatus, 0, len(sorted))
 	for _, fn := range sorted {
 		ns := NodeStatus{
@@ -513,11 +522,8 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 		}
 
 		// 从 taskx Subtask 获取状态和详情
-		// subtask TaskName = flow 节点 ID（converter 转换规则）
-		st, ok := subtaskMap[fn.ID]
-		if !ok {
-			st, ok = subtaskMap[fn.Name]
-		}
+		// subtask TaskName = flow 节点 ID（converter 转换规则，兼容按 Name 匹配）
+		st, ok := nodeSubtaskByID[fn.ID]
 		if ok {
 			ns.State = mapTaskxState(st.State)
 			ns.Input = st.Input
@@ -547,7 +553,7 @@ func buildNodeStatusesFromSorted(sorted []topoNodeMeta, subtasks []taskxModel.Su
 			if !st.LastRunTime.IsZero() {
 				if ns.State == "succeeded" || ns.State == "failed" || ns.State == "cancelled" {
 					endTime := st.LastRunTime
-					startTime := inferSubtaskStartTime(fn.PreNodeIDs, subtaskMap, taskModel)
+					startTime := inferSubtaskStartTime(fn.PreNodeIDs, nodeSubtaskByID, taskModel)
 					ns.EndTime = endTime.String()
 					if !startTime.IsZero() && !startTime.Time().After(endTime.Time()) {
 						ns.StartTime = startTime.String()

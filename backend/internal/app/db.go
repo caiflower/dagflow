@@ -13,6 +13,7 @@ import (
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/taskx/backup"
 	taskxModel "github.com/caiflower/dagflow/taskx/dao/model"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 func (a *App) initDB() {
@@ -57,11 +58,14 @@ func (a *App) initDB() {
 		}
 	}
 
-	backupCfg := config.Prop.Backup.TaskxBackupConfig()
+	backupCfg := config.Prop.Backup.TaskxBackupConfig(types.PartitionTable{
+		TableName:  tableCfg.ExecutionRecord,
+		ColumnName: "created_at",
+	})
 	if backupCfg.PartitionEnabled {
 		partMgr := backup.NewArchivePartitionManager(client, config.Prop.Tables.TaskxTables())
 		if err := partMgr.MaintainPartitions(ctx, backupCfg, time.Now()); err != nil {
-			logger.Errorf("failed to maintain archive table partitions: %v", err)
+			panic("failed to maintain MySQL table partitions: " + err.Error())
 		}
 	}
 

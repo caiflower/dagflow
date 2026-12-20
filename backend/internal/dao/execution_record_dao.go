@@ -41,6 +41,8 @@ func (d *ExecutionRecordDAO) GetByID(ctx context.Context, id string) (*model.Exe
 		ModelTableExpr(d.table()).
 		ColumnExpr("*").
 		Where("id = ?", id).
+		Order("created_at ASC").
+		Limit(1).
 		Scan(ctx)
 	if err != nil {
 		return nil, err
@@ -56,6 +58,8 @@ func (d *ExecutionRecordDAO) GetByIdempotencyKey(ctx context.Context, key string
 		ModelTableExpr(d.table()).
 		ColumnExpr("*").
 		Where("idempotency_key = ?", key).
+		Order("created_at ASC").
+		Limit(1).
 		Scan(ctx)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
@@ -24,6 +25,16 @@ type SQLBackupManager struct {
 	TaskEdgeDao    dao.TaskEdgeDAO        `autowired:""`
 	TaskEdgeBakDao dao.TaskEdgeArchiveDAO `autowired:""`
 	Tables         *sqld.TableConfig
+
+	partOnce sync.Once
+	partMgr  *ArchivePartitionManager
+}
+
+func (m *SQLBackupManager) getPartitionManager(tables *sqld.TableConfig) *ArchivePartitionManager {
+	m.partOnce.Do(func() {
+		m.partMgr = NewArchivePartitionManager(m.DBClient, tables)
+	})
+	return m.partMgr
 }
 
 func (m *SQLBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConfig) (int, error) {
@@ -46,10 +57,11 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 	nowUTC := time.Now().UTC().Truncate(time.Second)
 
 	if cfg.PartitionEnabled {
-		partMgr := NewArchivePartitionManager(m.DBClient, tables)
-		if err := partMgr.MaintainPartitions(ctx, cfg, nowUTC); err != nil {
+		partMgr := m.getPartitionManager(tables)
+		if err := partMgr.MaintainPartitionsIfDue(ctx, cfg, nowUTC); err != nil {
+			// Log and continue archiving so a failure on one partition table (e.g. execution_record)
+			// does not block archiving of task tables whose partitions are already ready.
 			logger.Errorf("[SQLBackupManager] maintain archive partitions failed: %v", err)
-			return nil, err
 		}
 	}
 

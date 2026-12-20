@@ -2,6 +2,7 @@ package sqld
 
 import (
 	"context"
+	"time"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/dagflow/taskx/dao"
@@ -44,12 +45,21 @@ func NewSubtaskBakDAOWithConfig(client *dbv1.Client, tableName string) dao.Subta
 func (d *subtaskBakDAO) GetStore() dao.Store { return d.store }
 
 func (d *subtaskBakDAO) Insert(ctx context.Context, data *model.SubtaskBak) (int64, error) {
+	if data != nil && data.ArchiveTime.IsZero() {
+		data.ArchiveTime = time.Now().UTC().Truncate(time.Second)
+	}
 	return d.client.GetRowsAffected(d.db(ctx).NewInsert().Model(data).ModelTableExpr(d.tableName).Exec(ctx))
 }
 
 func (d *subtaskBakDAO) BatchInsert(ctx context.Context, data []model.SubtaskBak) (int64, error) {
 	if len(data) == 0 {
 		return 0, nil
+	}
+	nowUTC := time.Now().UTC().Truncate(time.Second)
+	for i := range data {
+		if data[i].ArchiveTime.IsZero() {
+			data[i].ArchiveTime = nowUTC
+		}
 	}
 	pageNumber := 1
 	batch := 50

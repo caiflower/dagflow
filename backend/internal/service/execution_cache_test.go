@@ -172,7 +172,7 @@ func TestExecutionService_GetStatus_UsesCachesAndSingleFlight(t *testing.T) {
 		{ID: "start", Name: "Start", Type: "start"},
 		{ID: "n1", Name: "Step1", Type: "task", Protocol: "local"},
 		{ID: "end", Name: "End", Type: "end"},
-	})
+	}, nil)
 
 	q := &countingTaskQuery{
 		enterCh:   make(chan struct{}, 1),
@@ -249,7 +249,7 @@ func TestExecutionService_GetStatus_FailedNotCachedAndErrorsPropagate(t *testing
 	})
 	defaultExecCache.setFlowTopo("flow_f1", []converter.FlowNode{
 		{ID: "n1", Name: "Step1", Type: "task", Protocol: "local"},
-	})
+	}, nil)
 
 	// 1. Failed executions must not be cached because Retry can reset them.
 	q := &countingTaskQuery{
@@ -279,7 +279,7 @@ func TestInvalidateFlowTopoCache(t *testing.T) {
 	ResetExecutionCaches()
 	defer ResetExecutionCaches()
 
-	defaultExecCache.setFlowTopo("flow_inv_1", []converter.FlowNode{{ID: "n1", Name: "N1"}})
+	defaultExecCache.setFlowTopo("flow_inv_1", []converter.FlowNode{{ID: "n1", Name: "N1"}}, nil)
 	_, ok := defaultExecCache.getFlowTopo("flow_inv_1")
 	assert.True(t, ok)
 

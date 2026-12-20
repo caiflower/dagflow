@@ -11,21 +11,21 @@ import (
 type Subtask struct {
 	bun.BaseModel `bun:"table:subtask"`
 	ID            string     `bun:"id,pk,notnull" json:"id"`
-	TaskID        string     `bun:"task_id,notnull,default:''" json:"taskID"`
-	TaskName      string     `bun:"task_name,notnull,default:''" json:"taskName"`
-	TriggerMode   string     `bun:"trigger_mode,notnull,default:'all_predecessor'" json:"triggerMode"`
-	Priority      int        `bun:"priority,notnull,default:0" json:"priority"`
-	Timeout       int        `bun:"timeout,notnull,default:0" json:"timeout"`
-	Input         string     `bun:"input" json:"input"`
-	Output        string     `bun:"output" json:"output"`
-	State         string     `bun:"state,notnull,default:''" json:"state"`
-	Worker        string     `bun:"worker,notnull,default:''" json:"worker"`
-	Retry         int8       `bun:"retry,notnull,default:0" json:"retry"`
-	RetryInterval int32      `bun:"retry_interval,notnull,default:0" json:"retryInterval"`
-	Rollback      string     `bun:"rollback,notnull,default:''" json:"rollback"`
+	TaskID        string     `bun:"task_id,notnull" json:"taskID"`
+	TaskName      string     `bun:"task_name,notnull" json:"taskName"`
+	TriggerMode   string     `bun:"trigger_mode,notnull" json:"triggerMode"`
+	Priority      int        `bun:"priority,notnull" json:"priority"`
+	Timeout       int        `bun:"timeout,notnull" json:"timeout"`
+	Input         string     `bun:"input,type:text" json:"input"`
+	Output        string     `bun:"output,type:text" json:"output"`
+	State         string     `bun:"state,notnull" json:"state"`
+	Worker        string     `bun:"worker,notnull" json:"worker"`
+	Retry         int8       `bun:"retry,notnull" json:"retry"`
+	RetryInterval int32      `bun:"retry_interval,notnull" json:"retryInterval"`
+	Rollback      string     `bun:"rollback,notnull" json:"rollback"`
 	LastRunTime   basic.Time `bun:"last_run_time" json:"lastRunTime"`
-	Settings      string     `bun:"settings,notnull,default:''" json:"settings"`
-	CallbackToken string     `bun:"callback_token,notnull,default:''" json:"callbackToken"`
+	Settings      string     `bun:"settings,notnull,type:varchar(4096)" json:"settings"`
+	CallbackToken string     `bun:"callback_token,notnull" json:"callbackToken"`
 }
 
 type SubtaskFilter struct {

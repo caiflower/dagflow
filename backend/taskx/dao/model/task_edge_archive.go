@@ -13,7 +13,7 @@ type TaskEdgeArchive struct {
 	TaskID        string    `bun:"task_id,notnull" json:"taskID"`
 	FromSubtaskID string    `bun:"from_subtask_id,notnull" json:"fromSubtaskID"`
 	ToSubtaskID   string    `bun:"to_subtask_id,notnull" json:"toSubtaskID"`
-	EdgeType      string    `bun:"edge_type,notnull,default:'control+data'" json:"edgeType"`
-	FieldMappings string    `bun:"field_mappings" json:"fieldMappings"`
+	EdgeType      string    `bun:"edge_type,notnull" json:"edgeType"`
+	FieldMappings string    `bun:"field_mappings,type:text" json:"fieldMappings"`
 	ArchiveTime   time.Time `bun:"archive_time,pk,notnull,type:datetime" json:"archiveTime"`
 }

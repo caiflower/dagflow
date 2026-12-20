@@ -168,7 +168,7 @@ func TestScriptExecutor_ClusterModePathsAndChunking(t *testing.T) {
 	for i := 0; i < 260; i++ {
 		k := fmt.Sprintf("taskx:task:{c-%d}", i)
 		keys = append(keys, k)
-		cmds = append(cmds, HSetCmd(k, map[string]string{"id": fmt.Sprintf("c-%d", i), "state": "pending", "status": "1"}))
+		cmds = append(cmds, HSetCmd(k, map[string]string{"id": fmt.Sprintf("c-%d", i), "state": "pending"}))
 	}
 	require.NoError(t, clusterExec.ExecBatch(ctx, cmds))
 
@@ -187,7 +187,7 @@ func TestScriptExecutor_ClusterModePathsAndChunking(t *testing.T) {
 	require.NoError(t, err)
 	batchCmds := append([]RedisCmd{
 		{Key: SubtaskIndexKey(keyCfg.Prefix, "c-0"), Args: []interface{}{"SADD", SubtaskIndexKey(keyCfg.Prefix, "c-0"), "cs-1"}},
-		HSetCmd(SubtaskKey(keyCfg.Prefix, "cs-1"), map[string]string{"id": "cs-1", "taskID": "c-0", "status": "1"}),
+		HSetCmd(SubtaskKey(keyCfg.Prefix, "cs-1"), map[string]string{"id": "cs-1", "taskID": "c-0"}),
 		{Key: TodoShardSetKey(keyCfg.Prefix, 2), Args: []interface{}{"ZADD", TodoShardSetKey(keyCfg.Prefix, 2), "100", "c-0"}},
 	}, edgeCmds...)
 	require.NoError(t, clusterExec.ExecBatch(ctx, batchCmds))

@@ -12,18 +12,18 @@ import (
 type TaskBak struct {
 	bun.BaseModel    `bun:"table:task_archive"`
 	ID               string     `bun:"id,pk,notnull" json:"id"`
-	RequestID        string     `bun:"request_id,notnull,default:''" json:"requestID"`
-	TaskName         string     `bun:"task_name,notnull,default:''" json:"taskName"`
-	Worker           string     `bun:"worker,notnull,default:''" json:"worker"`
-	Urgent           bool       `bun:"urgent,notnull,default:false" json:"urgent"`
-	State            string     `bun:"state,notnull,default:''" json:"state"`
+	RequestID        string     `bun:"request_id,notnull" json:"requestID"`
+	TaskName         string     `bun:"task_name,notnull" json:"taskName"`
+	Worker           string     `bun:"worker,notnull" json:"worker"`
+	Urgent           bool       `bun:"urgent,notnull" json:"urgent"`
+	State            string     `bun:"state,notnull" json:"state"`
 	CreateTime       basic.Time `bun:"create_time" json:"createTime"`
 	LastRunTime      basic.Time `bun:"last_run_time" json:"lastRunTime"`
 	ExecuteTime      basic.Time `bun:"execute_time" json:"executeTime"`
-	AffinityType     string     `bun:"affinity_type,notnull,default:''" json:"affinityType"`
-	PrimaryWorker    string     `bun:"primary_worker,notnull,default:''" json:"primaryWorker"`
-	RollbackStrategy string     `bun:"rollback_strategy,notnull,default:'rollback_all'" json:"rollbackStrategy"`
-	ShardID          int32      `bun:"shard_id,notnull,default:0" json:"shardID"`
+	AffinityType     string     `bun:"affinity_type,notnull" json:"affinityType"`
+	PrimaryWorker    string     `bun:"primary_worker,notnull" json:"primaryWorker"`
+	RollbackStrategy string     `bun:"rollback_strategy,notnull" json:"rollbackStrategy"`
+	ShardID          int32      `bun:"shard_id,notnull" json:"shardID"`
 	ArchiveTime      time.Time  `bun:"archive_time,pk,notnull,type:datetime" json:"archiveTime"`
 }
 

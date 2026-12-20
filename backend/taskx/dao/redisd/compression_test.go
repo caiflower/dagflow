@@ -100,11 +100,11 @@ func TestEdgeStringCompressionRoundTrip(t *testing.T) {
 
 func TestFromHash_ConcurrentTimeFields(t *testing.T) {
 	m := map[string]string{
-		"affinityType": "", "createTime": "2026-12-17 12:43:32", "description": "",
-		"executeTime": "2026-12-17 12:43:32", "id": "000-race-4", "input": "",
-		"lastRunTime": "", "output": "", "primaryWorker": "", "requestID": "",
-		"retry": "0", "retryInterval": "0", "rollbackStrategy": "", "shardID": "0",
-		"state": "pending", "status": "1", "taskName": "race", "urgent": "false", "worker": "",
+		"affinityType": "", "createTime": "2026-12-17 12:43:32",
+		"executeTime": "2026-12-17 12:43:32", "id": "000-race-4",
+		"lastRunTime": "", "primaryWorker": "", "requestID": "",
+		"rollbackStrategy": "", "shardID": "0",
+		"state": "pending", "taskName": "race", "urgent": "false", "worker": "",
 	}
 	const workers = 16
 	errCh := make(chan error, workers)

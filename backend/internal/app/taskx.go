@@ -17,6 +17,7 @@ import (
 	"github.com/caiflower/dagflow/internal/dao/model"
 	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/taskx"
+	"github.com/caiflower/dagflow/taskx/types"
 )
 
 func NewTaskxDaemon() *TaskxDaemon {
@@ -87,6 +88,7 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 		panic("failed to create cluster: " + err.Error())
 	}
 
+	tableCfg := config.Prop.Tables.Normalized()
 	taskx.InitTaskDispatcherWithDB(&taskx.Config{
 		SubtaskWorker:            50,
 		SubtaskQueueSize:         200,
@@ -104,7 +106,10 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 		Tables:                   config.Prop.Tables.TaskxTables(),
 		RedisKeys:                config.Prop.Storage.TaskxRedisKeys(config.Prop.Dispatch.ShardCount),
 		CacheConfig:              config.Prop.Storage.TaskxCacheConfig(),
-		BackUpConfig:             config.Prop.Backup.TaskxBackupConfig(),
+		BackUpConfig: config.Prop.Backup.TaskxBackupConfig(types.PartitionTable{
+			TableName:  tableCfg.ExecutionRecord,
+			ColumnName: "created_at",
+		}),
 	}, dbClient)
 
 	bean.AddBean(c)

@@ -47,15 +47,15 @@ type BackupConfig struct {
 	Age                    time.Duration `yaml:"age" json:"age"`
 	BatchSize              int           `yaml:"batch_size" json:"batch_size"`
 	PartitionEnabled       *bool         `yaml:"partition_enabled" json:"partition_enabled"`
-	PartitionRetentionDays int           `yaml:"partition_retention_days" json:"partition_retention_days"`
+	PartitionRetentionDays *int          `yaml:"partition_retention_days" json:"partition_retention_days"`
 	PartitionPreCreateDays int           `yaml:"partition_pre_create_days" json:"partition_pre_create_days"`
 }
 
 // TaskxBackupConfig converts application backup settings into taskx types.BackupConfig with defaults.
-func (c BackupConfig) TaskxBackupConfig() types.BackupConfig {
+func (c BackupConfig) TaskxBackupConfig(extraTables ...types.PartitionTable) types.BackupConfig {
 	age := c.Age
 	if age <= 0 {
-		age = 168 * time.Hour
+		age = 24 * time.Hour
 	}
 	batchSize := c.BatchSize
 	if batchSize <= 0 {
@@ -65,9 +65,9 @@ func (c BackupConfig) TaskxBackupConfig() types.BackupConfig {
 	if c.PartitionEnabled != nil {
 		partEnabled = *c.PartitionEnabled
 	}
-	retentionDays := c.PartitionRetentionDays
-	if retentionDays == 0 {
-		retentionDays = 30
+	retentionDays := 30
+	if c.PartitionRetentionDays != nil {
+		retentionDays = *c.PartitionRetentionDays
 	}
 	preCreateDays := c.PartitionPreCreateDays
 	if preCreateDays <= 0 {
@@ -79,6 +79,7 @@ func (c BackupConfig) TaskxBackupConfig() types.BackupConfig {
 		PartitionEnabled:       partEnabled,
 		PartitionRetentionDays: retentionDays,
 		PartitionPreCreateDays: preCreateDays,
+		ExtraPartitionTables:   extraTables,
 	}
 }
 

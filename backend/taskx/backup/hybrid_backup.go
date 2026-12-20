@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"sync"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
 	"github.com/caiflower/common-tools/pkg/logger"
@@ -25,21 +26,26 @@ type HybridBackupManager struct {
 	Tables         *sqld.TableConfig
 	RedisClient    v2.RedisClient
 	KeyPrefix      string
+
+	sqlOnce sync.Once
+	sqlMgr  *SQLBackupManager
 }
 
 // BackupTasks archives old terminal tasks via SQLBackupManager and best-effort deletes their Redis keys.
 func (m *HybridBackupManager) BackupTasks(ctx context.Context, cfg types.BackupConfig) (int, error) {
-	sqlMgr := &SQLBackupManager{
-		DBClient:       m.DBClient,
-		TaskDao:        m.TaskDao,
-		TaskBakDao:     m.TaskBakDao,
-		SubtaskDao:     m.SubtaskDao,
-		SubtaskBakDao:  m.SubtaskBakDao,
-		TaskEdgeDao:    m.TaskEdgeDao,
-		TaskEdgeBakDao: m.TaskEdgeBakDao,
-		Tables:         m.Tables,
-	}
-	tasks, err := sqlMgr.backupTasksReturning(ctx, cfg)
+	m.sqlOnce.Do(func() {
+		m.sqlMgr = &SQLBackupManager{
+			DBClient:       m.DBClient,
+			TaskDao:        m.TaskDao,
+			TaskBakDao:     m.TaskBakDao,
+			SubtaskDao:     m.SubtaskDao,
+			SubtaskBakDao:  m.SubtaskBakDao,
+			TaskEdgeDao:    m.TaskEdgeDao,
+			TaskEdgeBakDao: m.TaskEdgeBakDao,
+			Tables:         m.Tables,
+		}
+	})
+	tasks, err := m.sqlMgr.backupTasksReturning(ctx, cfg)
 	if err != nil {
 		return 0, err
 	}

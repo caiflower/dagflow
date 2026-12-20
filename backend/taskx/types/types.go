@@ -7,14 +7,21 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao/model"
 )
 
+// PartitionTable identifies an additional MySQL table managed by daily RANGE COLUMNS partitioning.
+type PartitionTable struct {
+	TableName  string
+	ColumnName string
+}
+
 // BackupConfig configures cold-data archiving and archive table partitioning.
 type BackupConfig struct {
-	Age                    time.Duration // Archive threshold; defaults to 168h
-	BatchSize              int           // Max tasks archived per batch; defaults to 100
-	FinalStates            []string      // Terminal states eligible for archiving
-	PartitionEnabled       bool          // Enable daily MySQL RANGE COLUMNS partitioning on archive tables
-	PartitionRetentionDays int           // Drop archive partitions older than this many days (default 30; <=0 disables auto-drop)
-	PartitionPreCreateDays int           // Number of future daily partitions to pre-create (default 7)
+	Age                    time.Duration    // Archive threshold; defaults to 24h
+	BatchSize              int              // Max tasks archived per batch; defaults to 100
+	FinalStates            []string         // Terminal states eligible for archiving
+	PartitionEnabled       bool             // Enable daily MySQL RANGE COLUMNS partitioning on archive tables
+	PartitionRetentionDays int              // Drop archive partitions older than this many days (default 30; <=0 disables auto-drop)
+	PartitionPreCreateDays int              // Number of future daily partitions to pre-create (default 7)
+	ExtraPartitionTables   []PartitionTable // Additional tables (e.g. execution_record) sharing the same partition lifecycle
 }
 
 // BackupManager 冷数据备份接口，由 MySQL 和 Redis 分别实现

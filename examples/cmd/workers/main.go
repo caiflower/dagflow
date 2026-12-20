@@ -74,9 +74,10 @@ func main() {
 
 func runMediaWorker(ctx context.Context, engineAddr, listenAddr string) {
 	s := sdk.New(sdk.Config{
-		NodeID:     "worker-media-1",
-		EngineAddr: engineAddr,
-		ListenAddr: listenAddr,
+		NodeID:         "worker-media-1",
+		EngineAddr:     engineAddr,
+		ListenAddr:     listenAddr,
+		MaxConcurrency: 16,
 	})
 
 	sdk.Register(s, "validate_script", func(ctx context.Context, in scriptInput) (map[string]any, error) {
@@ -137,6 +138,7 @@ func runRenderWorker(ctx context.Context, engineAddr, listenAddr string) {
 		NodeID:              "worker-render-1",
 		EngineAddr:          engineAddr,
 		ListenAddr:          listenAddr,
+		MaxConcurrency:      8,
 		MaxAsyncConcurrency: 8,
 	})
 
@@ -189,7 +191,7 @@ func runRenderWorker(ctx context.Context, engineAddr, listenAddr string) {
 			"frames":      360,
 			"durationSec": totalSec,
 		}, nil
-	})
+	}, sdk.WithMaxConcurrency(4))
 
 	log.Printf("[worker-render] listening on %s (async func: render_video)", listenAddr)
 	if err := s.Start(ctx); err != nil && ctx.Err() == nil {

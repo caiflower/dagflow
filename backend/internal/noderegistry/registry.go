@@ -22,10 +22,14 @@ const (
 )
 
 type NodeInfo struct {
-	NodeID        string   `json:"nodeId"`
-	Address       string   `json:"address"`
-	Functions     []string `json:"functions"`
-	LastHeartbeat int64    `json:"lastHeartbeat"`
+	NodeID             string           `json:"nodeId"`
+	Address            string           `json:"address"`
+	Functions          []string         `json:"functions"`
+	LastHeartbeat      int64            `json:"lastHeartbeat"`
+	MaxConcurrency     int32            `json:"maxConcurrency,omitempty"`
+	ActiveCount        int32            `json:"activeCount,omitempty"`
+	FuncMaxConcurrency map[string]int32 `json:"funcMaxConcurrency,omitempty"`
+	FuncActiveCounts   map[string]int32 `json:"funcActiveCounts,omitempty"`
 }
 
 type NodeRegistry struct {
@@ -40,11 +44,17 @@ func NewNodeRegistry(client v2.RedisClient) *NodeRegistry {
 
 func (r *NodeRegistry) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
 	now := r.timeFunc().Unix()
+	maxConc := req.GetMaxConcurrency()
+	if maxConc < 0 {
+		maxConc = 0
+	}
 	info := NodeInfo{
-		NodeID:        req.NodeId,
-		Address:       req.Address,
-		Functions:     req.Functions,
-		LastHeartbeat: now,
+		NodeID:             req.NodeId,
+		Address:            req.Address,
+		Functions:          req.Functions,
+		LastHeartbeat:      now,
+		MaxConcurrency:     maxConc,
+		FuncMaxConcurrency: sanitizePositiveMap(req.GetFuncMaxConcurrency()),
 	}
 	data, err := json.Marshal(info)
 	if err != nil {
@@ -98,6 +108,12 @@ func (r *NodeRegistry) Heartbeat(ctx context.Context, req *pb.HeartbeatRequest) 
 	}
 
 	info.LastHeartbeat = r.timeFunc().Unix()
+	active := req.GetActiveCount()
+	if active < 0 {
+		active = 0
+	}
+	info.ActiveCount = active
+	info.FuncActiveCounts = sanitizePositiveMap(req.GetFuncActiveCounts())
 
 	newData, err := json.Marshal(info)
 	if err != nil {
@@ -214,10 +230,30 @@ func toNodeDetail(info NodeInfo, now int64) *pb.NodeDetail {
 		status = "online"
 	}
 	return &pb.NodeDetail{
-		NodeId:        info.NodeID,
-		Address:       info.Address,
-		Functions:     info.Functions,
-		Status:        status,
-		LastHeartbeat: info.LastHeartbeat,
+		NodeId:             info.NodeID,
+		Address:            info.Address,
+		Functions:          info.Functions,
+		Status:             status,
+		LastHeartbeat:      info.LastHeartbeat,
+		MaxConcurrency:     info.MaxConcurrency,
+		ActiveCount:        info.ActiveCount,
+		FuncMaxConcurrency: info.FuncMaxConcurrency,
+		FuncActiveCounts:   info.FuncActiveCounts,
 	}
+}
+
+func sanitizePositiveMap(in map[string]int32) map[string]int32 {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]int32, len(in))
+	for k, v := range in {
+		if v > 0 {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

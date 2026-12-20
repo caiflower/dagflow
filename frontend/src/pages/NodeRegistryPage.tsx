@@ -189,6 +189,7 @@ export default function NodeRegistryPage() {
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Node ID</th>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Address</th>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Functions</th>
+                <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Concurrency</th>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Status</th>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Last Heartbeat</th>
               </tr>
@@ -196,7 +197,7 @@ export default function NodeRegistryPage() {
             <tbody>
               {initialLoad && (
                 <tr>
-                  <td colSpan={5} className="text-center py-16">
+                  <td colSpan={6} className="text-center py-16">
                     <Loader2 className="mx-auto mb-2 animate-spin" size={24} style={{ color: 'var(--accent-primary)' }} />
                     <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading nodes...</p>
                   </td>
@@ -204,7 +205,7 @@ export default function NodeRegistryPage() {
               )}
               {!initialLoad && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="text-center py-16">
+                  <td colSpan={6} className="text-center py-16">
                     <Server className="mx-auto mb-3 opacity-20" size={40} style={{ color: 'var(--text-muted)' }} />
                     <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                       {search ? 'No nodes match your search' : 'No nodes registered yet'}
@@ -227,10 +228,32 @@ export default function NodeRegistryPage() {
                   <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-secondary)' }}>{node.address}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
-                      {node.functions.map((fn) => (
-                        <Badge key={fn} variant="subtle">{fn}</Badge>
-                      ))}
+                      {node.functions.map((fn) => {
+                        const fMax = node.func_max_concurrency?.[fn] ?? 0;
+                        const fAct = node.func_active_counts?.[fn] ?? 0;
+                        const label = fMax > 0 ? `${fn} (${fAct}/${fMax})` : fAct > 0 ? `${fn} (${fAct})` : fn;
+                        return <Badge key={fn} variant="subtle">{label}</Badge>;
+                      })}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {(() => {
+                      const active = node.active_count ?? 0;
+                      const max = node.max_concurrency ?? 0;
+                      if (max <= 0) {
+                        return <span style={{ color: 'var(--text-muted)' }}>{active} / ∞</span>;
+                      }
+                      const pct = Math.min(100, Math.round((active / max) * 100));
+                      const barColor = pct >= 90 ? 'var(--danger)' : pct >= 70 ? 'var(--warning, #f59e0b)' : 'var(--success)';
+                      return (
+                        <div className="flex items-center gap-2 min-w-[110px]">
+                          <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
+                            <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: barColor }} />
+                          </div>
+                          <span style={{ color: 'var(--text-primary)' }}>{active}/{max}</span>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-3">
                     <Badge variant={node.status === 'online' ? 'success' : 'danger'} dot>

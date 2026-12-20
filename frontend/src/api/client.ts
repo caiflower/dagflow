@@ -117,6 +117,10 @@ export interface NodeDetail {
   functions: string[];
   status: 'online' | 'offline';
   last_heartbeat: number;
+  max_concurrency?: number;
+  active_count?: number;
+  func_max_concurrency?: Record<string, number>;
+  func_active_counts?: Record<string, number>;
 }
 
 // Node Registry API

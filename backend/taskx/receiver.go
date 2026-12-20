@@ -81,6 +81,9 @@ type taskReceiver struct {
 	cancelMu        sync.Mutex
 	inflightCancels map[string]context.CancelFunc
 	preCancelled    map[string]time.Time
+
+	busyMu       sync.Mutex
+	busyAttempts map[string]busyState
 }
 
 func (t *taskReceiver) RegisterGRPCService() error {
@@ -270,10 +273,19 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 	}
 
 	if err == nil {
+		t.clearBusyState(subtaskID)
 		if receipt, ok := output.(*executor.AsyncReceipt); ok && receipt != nil {
 			t.enterAsyncWaiting(ctx, bag, receipt, callbackToken)
 			return
 		}
+	}
+
+	if errors.Is(err, ErrWorkerBusy) {
+		if t.requeueBusySubtask(ctx, bag, false, err) {
+			return
+		}
+	} else {
+		t.clearBusyState(subtaskID)
 	}
 
 	t.persistSubtaskOutcome(ctx, bag, output, err)
@@ -366,6 +378,14 @@ func (t *taskReceiver) execSubtaskRollback(bag *SubtaskBag) {
 		bag.task.TaskName, bag.subtask.TaskName,
 		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input, "")
 	cancel()
+
+	if errors.Is(err, ErrWorkerBusy) {
+		if t.requeueBusySubtask(ctx, bag, true, err) {
+			return
+		}
+	} else {
+		t.clearBusyState(subtaskID)
+	}
 
 	t.persistRollbackOutcome(ctx, bag, output, err)
 	t.notifyLeader(taskID)

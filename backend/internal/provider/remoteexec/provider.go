@@ -6,12 +6,17 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/caiflower/dagflow/internal/noderegistry"
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
+	"github.com/caiflower/dagflow/internal/noderegistry"
 	"github.com/caiflower/dagflow/taskx/executor"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-const ProtocolRemoteFunc executor.Protocol = "remoteFunc"
+const (
+	ProtocolRemoteFunc  executor.Protocol = "remoteFunc"
+	maxFailoverAttempts                   = 3
+)
 
 type RemoteFuncProvider struct {
 	FuncName         string
@@ -32,24 +37,49 @@ func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskDat
 		return nil, fmt.Errorf("no available nodes for function %q", p.FuncName)
 	}
 
-	node := nodes[rand.Intn(len(nodes))]
-
-	conn, err := p.Pool.GetConn(node.Address)
-	if err != nil {
-		return nil, fmt.Errorf("get connection to %s: %w", node.Address, err)
+	candidates := p.orderCandidates(nodes)
+	attempts := len(candidates)
+	if attempts > maxFailoverAttempts {
+		attempts = maxFailoverAttempts
 	}
-	defer p.Pool.Release(node.Address)
-
-	client := pb.NewRemoteExecutorClient(conn)
 
 	timeout := p.Timeout
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	var lastBusyMsg string
+	for i := 0; i < attempts; i++ {
+		node := candidates[i]
+		res, busy, busyMsg, execErr := p.invokeNode(callCtx, node, data)
+		if busy {
+			lastBusyMsg = busyMsg
+			if p.Pool != nil {
+				p.Pool.MarkBusy(node.NodeID, p.FuncName)
+			}
+			continue
+		}
+		if execErr != nil {
+			return nil, execErr
+		}
+		return res, nil
+	}
+
+	return nil, fmt.Errorf("%w: function %q (%s)", executor.ErrWorkerBusy, p.FuncName, lastBusyMsg)
+}
+
+func (p *RemoteFuncProvider) invokeNode(ctx context.Context, node noderegistry.NodeInfo, data *executor.TaskData) (res any, busy bool, busyMsg string, err error) {
+	conn, err := p.Pool.GetConn(node.Address)
+	if err != nil {
+		return nil, false, "", fmt.Errorf("get connection to %s: %w", node.Address, err)
+	}
+	defer p.Pool.Release(node.Address)
+
+	client := pb.NewRemoteExecutorClient(conn)
 	input := []byte(data.Input)
+
 	if p.ExecMode == "async" {
 		hbSec := int32(p.HeartbeatTimeout.Seconds())
 		if hbSec <= 0 {
@@ -64,20 +94,30 @@ func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskDat
 			HeartbeatTimeoutSec: hbSec,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("remote submit %q: %w", p.FuncName, err)
+			if status.Code(err) == codes.ResourceExhausted {
+				return nil, true, err.Error(), nil
+			}
+			return nil, false, "", fmt.Errorf("remote submit %q: %w", p.FuncName, err)
+		}
+		if resp.GetBusy() {
+			msg := resp.GetError()
+			if msg == "" {
+				msg = "worker busy"
+			}
+			return nil, true, msg, nil
 		}
 		if resp.Error != "" {
-			return nil, fmt.Errorf("remote submit %q error: %s", p.FuncName, resp.Error)
+			return nil, false, "", fmt.Errorf("remote submit %q error: %s", p.FuncName, resp.Error)
 		}
 		if !resp.Accepted {
-			return nil, fmt.Errorf("remote submit %q was not accepted", p.FuncName)
+			return nil, false, "", fmt.Errorf("remote submit %q was not accepted", p.FuncName)
 		}
 		return &executor.AsyncReceipt{
 			CallbackToken:    data.CallbackToken,
 			HeartbeatTimeout: p.HeartbeatTimeout,
 			Timeout:          p.TaskTimeout,
 			ExternalID:       resp.ExternalId,
-		}, nil
+		}, false, "", nil
 	}
 
 	resp, err := client.Execute(ctx, &pb.ExecuteRequest{
@@ -86,13 +126,107 @@ func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskDat
 		TaskId:   data.TaskId,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("remote execute %q: %w", p.FuncName, err)
+		if status.Code(err) == codes.ResourceExhausted {
+			return nil, true, err.Error(), nil
+		}
+		return nil, false, "", fmt.Errorf("remote execute %q: %w", p.FuncName, err)
+	}
+	if resp.GetBusy() {
+		msg := resp.GetError()
+		if msg == "" {
+			msg = "worker busy"
+		}
+		return nil, true, msg, nil
 	}
 	if resp.Error != "" {
-		return nil, fmt.Errorf("remote function %q error: %s", p.FuncName, resp.Error)
+		return nil, false, "", fmt.Errorf("remote function %q error: %s", p.FuncName, resp.Error)
 	}
 
-	return resp.Output, nil
+	return resp.Output, false, "", nil
+}
+
+type scoredNode struct {
+	info noderegistry.NodeInfo
+	load float64
+}
+
+// orderCandidates partitions nodes into available vs saturated/cooling-down pools and
+// iteratively picks from each pool using Power of Two Choices (P2C) on load ratio.
+func (p *RemoteFuncProvider) orderCandidates(nodes []noderegistry.NodeInfo) []noderegistry.NodeInfo {
+	preferred := make([]scoredNode, 0, len(nodes))
+	fallback := make([]scoredNode, 0)
+
+	for _, n := range nodes {
+		saturated, load := nodeLoadScore(n, p.FuncName)
+		cooling := p.Pool != nil && p.Pool.IsCoolingDown(n.NodeID, p.FuncName)
+		if saturated || cooling {
+			fallback = append(fallback, scoredNode{info: n, load: load})
+		} else {
+			preferred = append(preferred, scoredNode{info: n, load: load})
+		}
+	}
+
+	ordered := make([]noderegistry.NodeInfo, 0, len(nodes))
+	ordered = append(ordered, drainP2C(preferred)...)
+	ordered = append(ordered, drainP2C(fallback)...)
+	return ordered
+}
+
+func drainP2C(pool []scoredNode) []noderegistry.NodeInfo {
+	out := make([]noderegistry.NodeInfo, 0, len(pool))
+	for len(pool) > 0 {
+		idx := 0
+		if len(pool) >= 2 {
+			a := rand.Intn(len(pool))
+			b := rand.Intn(len(pool) - 1)
+			if b >= a {
+				b++
+			}
+			if pool[a].load < pool[b].load {
+				idx = a
+			} else if pool[b].load < pool[a].load {
+				idx = b
+			} else if rand.Intn(2) == 0 {
+				idx = a
+			} else {
+				idx = b
+			}
+		}
+		out = append(out, pool[idx].info)
+		pool[idx] = pool[len(pool)-1]
+		pool = pool[:len(pool)-1]
+	}
+	return out
+}
+
+func nodeLoadScore(n noderegistry.NodeInfo, funcName string) (bool, float64) {
+	var maxLoad float64
+	hasLimit := false
+
+	if n.MaxConcurrency > 0 {
+		hasLimit = true
+		if n.ActiveCount >= n.MaxConcurrency {
+			return true, 1.0
+		}
+		maxLoad = float64(n.ActiveCount) / float64(n.MaxConcurrency)
+	}
+
+	if fMax := n.FuncMaxConcurrency[funcName]; fMax > 0 {
+		hasLimit = true
+		fActive := n.FuncActiveCounts[funcName]
+		if fActive >= fMax {
+			return true, 1.0
+		}
+		fLoad := float64(fActive) / float64(fMax)
+		if fLoad > maxLoad {
+			maxLoad = fLoad
+		}
+	}
+
+	if !hasLimit {
+		return false, 0.1
+	}
+	return false, maxLoad
 }
 
 func (p *RemoteFuncProvider) Protocol() executor.Protocol {

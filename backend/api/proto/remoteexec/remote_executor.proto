@@ -17,6 +17,7 @@ message ExecuteRequest {
 message ExecuteResponse {
   bytes output = 1;
   string error = 2;
+  bool busy = 3;
 }
 
 message SubmitRequest {
@@ -32,6 +33,7 @@ message SubmitResponse {
   bool accepted = 1;
   string external_id = 2;
   string error = 3;
+  bool busy = 4;
 }
 
 message HealthRequest {}
@@ -48,11 +50,17 @@ message RegisterRequest {
   string node_id = 1;
   string address = 2;
   repeated string functions = 3;
+  int32 max_concurrency = 4;
+  map<string, int32> func_max_concurrency = 5;
 }
 
 message RegisterResponse { bool ok = 1; }
 
-message HeartbeatRequest { string node_id = 1; }
+message HeartbeatRequest {
+  string node_id = 1;
+  int32 active_count = 2;
+  map<string, int32> func_active_counts = 3;
+}
 message HeartbeatResponse { bool ok = 1; }
 
 message NodeDetail {
@@ -61,6 +69,10 @@ message NodeDetail {
   repeated string functions = 3;
   string status = 4;
   int64 last_heartbeat = 5;
+  int32 max_concurrency = 6;
+  int32 active_count = 7;
+  map<string, int32> func_max_concurrency = 8;
+  map<string, int32> func_active_counts = 9;
 }
 
 message ListNodesRequest {}

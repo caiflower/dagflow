@@ -2,11 +2,16 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/json"
 )
+
+// ErrWorkerBusy indicates that all candidate remote workers are at concurrency capacity.
+// taskx requeues the subtask with backoff without consuming its business retry budget.
+var ErrWorkerBusy = errors.New("worker busy")
 
 func unmarshalJSON(data []byte, target any) error {
 	return json.Unmarshal(data, target)

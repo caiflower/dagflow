@@ -3,6 +3,7 @@ package remoteexec
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/logger"
@@ -10,18 +11,69 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
+const defaultBusyCooldown = 1500 * time.Millisecond
+
 type connEntry struct {
 	conn *grpc.ClientConn
 	refs int
 }
 
 type ConnPool struct {
-	mu    sync.Mutex
-	conns map[string]*connEntry
+	mu           sync.Mutex
+	conns        map[string]*connEntry
+	busyUntil    map[string]time.Time
+	busyCooldown time.Duration
 }
 
 func NewConnPool() *ConnPool {
-	return &ConnPool{conns: make(map[string]*connEntry)}
+	return &ConnPool{
+		conns:        make(map[string]*connEntry),
+		busyUntil:    make(map[string]time.Time),
+		busyCooldown: defaultBusyCooldown,
+	}
+}
+
+// MarkBusy records a short local cooldown for (nodeID, funcName) after a worker-busy rejection.
+func (p *ConnPool) MarkBusy(nodeID, funcName string) {
+	if p == nil || nodeID == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.busyUntil == nil {
+		p.busyUntil = make(map[string]time.Time)
+	}
+	cd := p.busyCooldown
+	if cd <= 0 {
+		cd = defaultBusyCooldown
+	}
+	p.busyUntil[busyKey(nodeID, funcName)] = time.Now().Add(cd)
+}
+
+// IsCoolingDown reports whether (nodeID, funcName) recently rejected work due to saturation.
+func (p *ConnPool) IsCoolingDown(nodeID, funcName string) bool {
+	if p == nil || nodeID == "" {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.busyUntil == nil {
+		return false
+	}
+	key := busyKey(nodeID, funcName)
+	exp, ok := p.busyUntil[key]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(p.busyUntil, key)
+		return false
+	}
+	return true
+}
+
+func busyKey(nodeID, funcName string) string {
+	return nodeID + "|" + funcName
 }
 
 func (p *ConnPool) GetConn(address string) (*grpc.ClientConn, error) {

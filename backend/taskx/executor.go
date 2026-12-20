@@ -16,6 +16,7 @@ import (
 
 var (
 	ErrNonRetryable = errors.New("non-retryable error")
+	ErrWorkerBusy   = executor.ErrWorkerBusy
 )
 
 // _providerRegistry 全局执行器注册表（集群框架要求，receiver 从数据库读取时查找）

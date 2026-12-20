@@ -350,3 +350,40 @@ func TestReregisterRemovesStaleFuncIndex(t *testing.T) {
 	assert.Empty(t, nodesB)
 	assert.False(t, mr.Exists(keyPrefixFunc+"funcB"))
 }
+
+// TestRegisterAndHeartbeatCapacityLoad verifies node and per-function concurrency metadata round-trips through Redis.
+func TestRegisterAndHeartbeatCapacityLoad(t *testing.T) {
+	reg, _, _ := setupRegistry(t)
+	ctx := context.Background()
+
+	_, err := reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:             "worker-load-1",
+		Address:            "127.0.0.1:19001",
+		Functions:          []string{"render", "validate"},
+		MaxConcurrency:     8,
+		FuncMaxConcurrency: map[string]int32{"render": 2, "validate": 6},
+	})
+	require.NoError(t, err)
+
+	_, err = reg.Heartbeat(ctx, &pb.HeartbeatRequest{
+		NodeId:           "worker-load-1",
+		ActiveCount:      3,
+		FuncActiveCounts: map[string]int32{"render": 2, "validate": 1},
+	})
+	require.NoError(t, err)
+
+	detail, err := reg.GetNode(ctx, &pb.GetNodeRequest{NodeId: "worker-load-1"})
+	require.NoError(t, err)
+	assert.Equal(t, int32(8), detail.Node.GetMaxConcurrency())
+	assert.Equal(t, int32(3), detail.Node.GetActiveCount())
+	assert.Equal(t, map[string]int32{"render": 2, "validate": 6}, detail.Node.GetFuncMaxConcurrency())
+	assert.Equal(t, map[string]int32{"render": 2, "validate": 1}, detail.Node.GetFuncActiveCounts())
+
+	nodes, err := reg.GetNodesForFunc(ctx, "render")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1)
+	assert.Equal(t, int32(8), nodes[0].MaxConcurrency)
+	assert.Equal(t, int32(3), nodes[0].ActiveCount)
+	assert.Equal(t, int32(2), nodes[0].FuncMaxConcurrency["render"])
+	assert.Equal(t, int32(2), nodes[0].FuncActiveCounts["render"])
+}

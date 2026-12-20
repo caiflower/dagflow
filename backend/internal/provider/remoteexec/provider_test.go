@@ -2,7 +2,9 @@ package remoteexec
 
 import (
 	"context"
+	"errors"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,9 +61,15 @@ type mockExecutorServer struct {
 	pb.UnimplementedRemoteExecutorServer
 	output string
 	errMsg string
+	busy   bool
+	calls  atomic.Int32
 }
 
 func (m *mockExecutorServer) Execute(ctx context.Context, req *pb.ExecuteRequest) (*pb.ExecuteResponse, error) {
+	m.calls.Add(1)
+	if m.busy {
+		return &pb.ExecuteResponse{Error: "worker busy", Busy: true}, nil
+	}
 	if m.errMsg != "" {
 		return &pb.ExecuteResponse{Error: m.errMsg}, nil
 	}
@@ -274,4 +282,78 @@ func TestExecuteEmptyInput(t *testing.T) {
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(result.([]byte), &m))
 	assert.NotNil(t, m)
+}
+
+// TestExecuteLoadAwareRoutingAndBusyFailover verifies Engine avoids saturated nodes, fails over on Busy, and returns ErrWorkerBusy when all nodes are saturated.
+func TestExecuteLoadAwareRoutingAndBusyFailover(t *testing.T) {
+	rc, _ := newTestRedisClient(t)
+	reg := noderegistry.NewNodeRegistry(rc)
+	ctx := context.Background()
+
+	busySrv := &mockExecutorServer{busy: true}
+	idleSrv := &mockExecutorServer{output: `{"worker":"idle"}`}
+
+	lisBusy := startMockServer(t, busySrv)
+	lisIdle := startMockServer(t, idleSrv)
+	connBusy := newBufconnClientConn(t, lisBusy)
+	connIdle := newBufconnClientConn(t, lisIdle)
+
+	// Register node-busy as already saturated via heartbeat, and node-idle with free capacity.
+	_, err := reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:         "node-busy",
+		Address:        "bufconn-busy",
+		Functions:      []string{"render"},
+		MaxConcurrency: 2,
+	})
+	require.NoError(t, err)
+	_, err = reg.Heartbeat(ctx, &pb.HeartbeatRequest{
+		NodeId:      "node-busy",
+		ActiveCount: 2,
+	})
+	require.NoError(t, err)
+
+	_, err = reg.Register(ctx, &pb.RegisterRequest{
+		NodeId:         "node-idle",
+		Address:        "bufconn-idle",
+		Functions:      []string{"render"},
+		MaxConcurrency: 4,
+	})
+	require.NoError(t, err)
+	_, err = reg.Heartbeat(ctx, &pb.HeartbeatRequest{
+		NodeId:      "node-idle",
+		ActiveCount: 0,
+	})
+	require.NoError(t, err)
+
+	pool := NewConnPool()
+	preloadPoolConn(t, pool, "bufconn-busy", connBusy)
+	preloadPoolConn(t, pool, "bufconn-idle", connIdle)
+
+	p := &RemoteFuncProvider{
+		FuncName: "render",
+		Timeout:  5 * time.Second,
+		Registry: reg,
+		Pool:     pool,
+	}
+
+	// 1. Saturated node-busy should be skipped in favor of node-idle.
+	res, err := p.Execute(ctx, &executor.TaskData{TaskId: "t1", Input: `{}`})
+	require.NoError(t, err)
+	assert.Equal(t, `{"worker":"idle"}`, string(res.([]byte)))
+	assert.Equal(t, int32(0), busySrv.calls.Load())
+	assert.Equal(t, int32(1), idleSrv.calls.Load())
+
+	// 2. When node-busy looks idle in heartbeat (stale) but rejects with Busy, provider fails over to node-idle and sets cooldown.
+	_, err = reg.Heartbeat(ctx, &pb.HeartbeatRequest{NodeId: "node-busy", ActiveCount: 0})
+	require.NoError(t, err)
+	res, err = p.Execute(ctx, &executor.TaskData{TaskId: "t2", Input: `{}`})
+	require.NoError(t, err)
+	assert.Equal(t, `{"worker":"idle"}`, string(res.([]byte)))
+
+	// 3. When all candidate nodes return Busy, provider returns executor.ErrWorkerBusy.
+	idleSrv.busy = true
+	_, err = p.Execute(ctx, &executor.TaskData{TaskId: "t3", Input: `{}`})
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, executor.ErrWorkerBusy), "expected ErrWorkerBusy, got: %v", err)
+	assert.True(t, pool.IsCoolingDown("node-idle", "render"))
 }

@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,4 +71,96 @@ func TestNewClient(t *testing.T) {
 	assert.NotNil(t, client.Flow)
 	assert.NotNil(t, client.Protocol)
 	assert.NotNil(t, client.Execution)
+}
+
+// TestTwoLevelConcurrencyLimits verifies node-level and per-function concurrency enforcement for sync and mixed calls.
+func TestTwoLevelConcurrencyLimits(t *testing.T) {
+	s := New(Config{
+		NodeID:         "worker-two-level",
+		MaxConcurrency: 2,
+	})
+	s.execClient = newFakeExecutionClient()
+
+	startedHeavy := make(chan struct{}, 2)
+	releaseHeavy := make(chan struct{})
+	Register(s, "heavy", func(ctx context.Context, _ struct{}) (string, error) {
+		startedHeavy <- struct{}{}
+		<-releaseHeavy
+		return "heavy-ok", nil
+	}, WithMaxConcurrency(1))
+
+	startedLight := make(chan struct{}, 2)
+	releaseLight := make(chan struct{})
+	Register(s, "light", func(ctx context.Context, _ struct{}) (string, error) {
+		startedLight <- struct{}{}
+		<-releaseLight
+		return "light-ok", nil
+	}, WithMaxConcurrency(2))
+
+	srv := &ExecutorServer{Sdk: s}
+
+	// 1. Occupy heavy's per-function limit (1/1) and node limit (1/2).
+	heavyDone := make(chan *pb.ExecuteResponse, 1)
+	go func() {
+		resp, _ := srv.Execute(context.Background(), &pb.ExecuteRequest{FuncName: "heavy"})
+		heavyDone <- resp
+	}()
+	<-startedHeavy
+
+	// Second heavy call must be rejected by per-function cap even though node still has 1 free slot.
+	respHeavyBusy, err := srv.Execute(context.Background(), &pb.ExecuteRequest{FuncName: "heavy"})
+	require.NoError(t, err)
+	assert.True(t, respHeavyBusy.GetBusy())
+	assert.Contains(t, respHeavyBusy.GetError(), "heavy")
+
+	// 2. Occupy remaining node slot via light (node 2/2, light 1/2).
+	lightDone := make(chan *pb.ExecuteResponse, 1)
+	go func() {
+		resp, _ := srv.Execute(context.Background(), &pb.ExecuteRequest{FuncName: "light"})
+		lightDone <- resp
+	}()
+	<-startedLight
+
+	// Active counts should reflect 2 total (1 heavy, 1 light).
+	assert.Equal(t, int32(2), s.activeCount.Load())
+	assert.Equal(t, map[string]int32{"heavy": 1, "light": 1}, s.funcActiveCountsMap())
+	assert.Equal(t, map[string]int32{"heavy": 1, "light": 2}, s.funcMaxConcurrencyMap())
+
+	// Second light call must be rejected by node total cap (2/2), and light's per-func slot must not leak.
+	respNodeBusy, err := srv.Execute(context.Background(), &pb.ExecuteRequest{FuncName: "light"})
+	require.NoError(t, err)
+	assert.True(t, respNodeBusy.GetBusy())
+	assert.Contains(t, respNodeBusy.GetError(), "node max concurrency")
+
+	// Async Submit must also be rejected when node total cap is full.
+	respAsyncBusy, err := srv.Submit(context.Background(), &pb.SubmitRequest{
+		FuncName:      "light",
+		TaskId:        "t1",
+		SubtaskId:     "s1",
+		CallbackToken: "tok1",
+	})
+	require.NoError(t, err)
+	assert.False(t, respAsyncBusy.GetAccepted())
+	assert.True(t, respAsyncBusy.GetBusy())
+
+	// 3. Release heavy and light; subsequent calls must succeed and active count must return to 0.
+	close(releaseHeavy)
+	close(releaseLight)
+	select {
+	case r := <-heavyDone:
+		assert.False(t, r.GetBusy())
+		assert.Empty(t, r.GetError())
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for heavy handler")
+	}
+	select {
+	case r := <-lightDone:
+		assert.False(t, r.GetBusy())
+		assert.Empty(t, r.GetError())
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for light handler")
+	}
+
+	assert.Equal(t, int32(0), s.activeCount.Load())
+	assert.Empty(t, s.funcActiveCountsMap())
 }

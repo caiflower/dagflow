@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -20,18 +21,45 @@ type Config struct {
 	NodeID              string
 	EngineAddr          string
 	ListenAddr          string
+	MaxConcurrency      int // optional cap on total concurrent sync+async handlers (0 = unlimited)
 	MaxAsyncConcurrency int // optional cap on concurrent async Submit handlers (0 = unlimited)
+}
+
+// RegisterOption configures per-function handler behavior such as concurrency limits.
+type RegisterOption func(*handlerConfig)
+
+type handlerConfig struct {
+	maxConcurrency int
+}
+
+// WithMaxConcurrency sets a per-function concurrency cap for the registered handler (0 = unlimited).
+func WithMaxConcurrency(n int) RegisterOption {
+	return func(cfg *handlerConfig) {
+		if n > 0 {
+			cfg.maxConcurrency = n
+		}
+	}
+}
+
+type funcLimiter struct {
+	max    int32
+	sem    chan struct{}
+	active atomic.Int32
 }
 
 type SDK struct {
 	config         Config
 	handlers       map[string]HandlerFunc
+	funcLimiters   map[string]*funcLimiter
 	mu             sync.RWMutex
 	server         *grpc.Server
 	engineConn     *grpc.ClientConn
 	execClient     dagflowpb.ExecutionServiceClient
 	asyncWG        sync.WaitGroup
+	nodeSem        chan struct{}
 	asyncSem       chan struct{}
+	activeCount    atomic.Int32
+	hbTrigger      chan struct{}
 	shutdownCtx    context.Context
 	shutdownCancel context.CancelFunc
 }
@@ -40,20 +68,37 @@ type HandlerFunc func(ctx context.Context, raw []byte) ([]byte, error)
 
 func New(cfg Config) *SDK {
 	sCtx, sCancel := context.WithCancel(context.Background())
-	var sem chan struct{}
+	var nodeSem chan struct{}
+	if cfg.MaxConcurrency > 0 {
+		nodeSem = make(chan struct{}, cfg.MaxConcurrency)
+	}
+	var asyncSem chan struct{}
 	if cfg.MaxAsyncConcurrency > 0 {
-		sem = make(chan struct{}, cfg.MaxAsyncConcurrency)
+		asyncSem = make(chan struct{}, cfg.MaxAsyncConcurrency)
 	}
 	return &SDK{
 		config:         cfg,
 		handlers:       make(map[string]HandlerFunc),
-		asyncSem:       sem,
+		funcLimiters:   make(map[string]*funcLimiter),
+		nodeSem:        nodeSem,
+		asyncSem:       asyncSem,
+		hbTrigger:      make(chan struct{}, 1),
 		shutdownCtx:    sCtx,
 		shutdownCancel: sCancel,
 	}
 }
 
-func Register[In, Out any](s *SDK, name string, fn func(ctx context.Context, input In) (Out, error)) {
+func Register[In, Out any](s *SDK, name string, fn func(ctx context.Context, input In) (Out, error), opts ...RegisterOption) {
+	var hcfg handlerConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&hcfg)
+		}
+	}
+	var sem chan struct{}
+	if hcfg.maxConcurrency > 0 {
+		sem = make(chan struct{}, hcfg.maxConcurrency)
+	}
 	wrapper := func(ctx context.Context, raw []byte) ([]byte, error) {
 		var in In
 		if len(raw) > 0 {
@@ -73,6 +118,10 @@ func Register[In, Out any](s *SDK, name string, fn func(ctx context.Context, inp
 	}
 	s.mu.Lock()
 	s.handlers[name] = wrapper
+	s.funcLimiters[name] = &funcLimiter{
+		max: int32(hcfg.maxConcurrency),
+		sem: sem,
+	}
 	s.mu.Unlock()
 }
 
@@ -122,6 +171,132 @@ func (s *SDK) functionList() []string {
 	return funcs
 }
 
+func (s *SDK) funcMaxConcurrencyMap() map[string]int32 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.funcLimiters) == 0 {
+		return nil
+	}
+	out := make(map[string]int32)
+	for name, fl := range s.funcLimiters {
+		if fl != nil && fl.max > 0 {
+			out[name] = fl.max
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s *SDK) funcActiveCountsMap() map[string]int32 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.funcLimiters) == 0 {
+		return nil
+	}
+	out := make(map[string]int32)
+	for name, fl := range s.funcLimiters {
+		if fl != nil {
+			if c := fl.active.Load(); c > 0 {
+				out[name] = c
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s *SDK) triggerHeartbeat() {
+	if s.hbTrigger == nil {
+		return
+	}
+	select {
+	case s.hbTrigger <- struct{}{}:
+	default:
+	}
+}
+
+// acquireSlot enforces per-function, async-subpool, and node-level concurrency limits without blocking.
+func (s *SDK) acquireSlot(funcName string, isAsync bool) (func(), string) {
+	s.mu.RLock()
+	fl := s.funcLimiters[funcName]
+	s.mu.RUnlock()
+
+	if fl != nil && fl.sem != nil {
+		select {
+		case fl.sem <- struct{}{}:
+		default:
+			s.triggerHeartbeat()
+			return nil, fmt.Sprintf("worker busy: function %q max concurrency (%d) reached", funcName, fl.max)
+		}
+	}
+
+	if isAsync && s.asyncSem != nil {
+		select {
+		case s.asyncSem <- struct{}{}:
+		default:
+			if fl != nil && fl.sem != nil {
+				<-fl.sem
+			}
+			s.triggerHeartbeat()
+			return nil, "worker busy: max async concurrency reached"
+		}
+	}
+
+	if s.nodeSem != nil {
+		select {
+		case s.nodeSem <- struct{}{}:
+		default:
+			if isAsync && s.asyncSem != nil {
+				<-s.asyncSem
+			}
+			if fl != nil && fl.sem != nil {
+				<-fl.sem
+			}
+			s.triggerHeartbeat()
+			return nil, fmt.Sprintf("worker busy: node max concurrency (%d) reached", s.config.MaxConcurrency)
+		}
+	}
+
+	activeAfter := s.activeCount.Add(1)
+	var funcActiveAfter int32
+	if fl != nil {
+		funcActiveAfter = fl.active.Add(1)
+	}
+	if (s.config.MaxConcurrency > 0 && int(activeAfter) >= s.config.MaxConcurrency) ||
+		(fl != nil && fl.max > 0 && funcActiveAfter >= fl.max) {
+		s.triggerHeartbeat()
+	}
+
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			prevNode := s.activeCount.Add(-1) + 1
+			var prevFunc int32
+			if fl != nil {
+				prevFunc = fl.active.Add(-1) + 1
+			}
+			if s.nodeSem != nil {
+				<-s.nodeSem
+			}
+			if isAsync && s.asyncSem != nil {
+				<-s.asyncSem
+			}
+			if fl != nil && fl.sem != nil {
+				<-fl.sem
+			}
+			if (s.config.MaxConcurrency > 0 && int(prevNode) >= s.config.MaxConcurrency) ||
+				(fl != nil && fl.max > 0 && prevFunc >= fl.max) {
+				s.triggerHeartbeat()
+			}
+		})
+	}
+	return release, ""
+}
+
 func (s *SDK) registerWithEngine(ctx context.Context, funcs []string) error {
 	conn, err := grpc.NewClient(s.config.EngineAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -133,38 +308,54 @@ func (s *SDK) registerWithEngine(ctx context.Context, funcs []string) error {
 
 	client := pb.NewNodeRegistryClient(conn)
 	_, err = client.Register(ctx, &pb.RegisterRequest{
-		NodeId:    s.config.NodeID,
-		Address:   s.config.ListenAddr,
-		Functions: funcs,
+		NodeId:             s.config.NodeID,
+		Address:            s.config.ListenAddr,
+		Functions:          funcs,
+		MaxConcurrency:     int32(s.config.MaxConcurrency),
+		FuncMaxConcurrency: s.funcMaxConcurrencyMap(),
 	})
 	return err
+}
+
+func (s *SDK) sendHeartbeat(ctx context.Context) {
+	conn, err := grpc.NewClient(s.config.EngineAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		return
+	}
+	client := pb.NewNodeRegistryClient(conn)
+	_, err = client.Heartbeat(ctx, &pb.HeartbeatRequest{
+		NodeId:           s.config.NodeID,
+		ActiveCount:      s.activeCount.Load(),
+		FuncActiveCounts: s.funcActiveCountsMap(),
+	})
+	conn.Close()
+	if err != nil && strings.Contains(err.Error(), "not found") {
+		_ = s.registerWithEngine(ctx, s.functionList())
+	}
 }
 
 func (s *SDK) heartbeatLoop(ctx context.Context) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
+	const minTriggeredInterval = 1 * time.Second
+	var lastSent time.Time
+
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			conn, err := grpc.NewClient(s.config.EngineAddr,
-				grpc.WithTransportCredentials(insecure.NewCredentials()),
-			)
-			if err != nil {
+			s.sendHeartbeat(ctx)
+			lastSent = time.Now()
+		case <-s.hbTrigger:
+			if time.Since(lastSent) < minTriggeredInterval {
 				continue
 			}
-			client := pb.NewNodeRegistryClient(conn)
-			_, err = client.Heartbeat(ctx, &pb.HeartbeatRequest{NodeId: s.config.NodeID})
-			conn.Close()
-			if err != nil {
-				if strings.Contains(err.Error(), "not found") {
-					// Node TTL expired, re-register
-					_ = s.registerWithEngine(ctx, s.functionList())
-				}
-				continue
-			}
+			s.sendHeartbeat(ctx)
+			lastSent = time.Now()
 		}
 	}
 }
@@ -184,6 +375,13 @@ func (s *ExecutorServer) Execute(ctx context.Context, req *pb.ExecuteRequest) (*
 	if !ok {
 		return &pb.ExecuteResponse{Error: fmt.Sprintf("function %q not registered", req.FuncName)}, nil
 	}
+
+	release, busyReason := s.Sdk.acquireSlot(req.FuncName, false)
+	if busyReason != "" {
+		return &pb.ExecuteResponse{Error: busyReason, Busy: true}, nil
+	}
+	defer release()
+
 	output, err := handler(ctx, req.Input)
 	if err != nil {
 		return &pb.ExecuteResponse{Error: err.Error()}, nil

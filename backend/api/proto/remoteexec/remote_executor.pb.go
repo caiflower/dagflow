@@ -85,6 +85,7 @@ type ExecuteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Output        []byte                 `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
 	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Busy          bool                   `protobuf:"varint,3,opt,name=busy,proto3" json:"busy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -131,6 +132,13 @@ func (x *ExecuteResponse) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *ExecuteResponse) GetBusy() bool {
+	if x != nil {
+		return x.Busy
+	}
+	return false
 }
 
 type SubmitRequest struct {
@@ -222,6 +230,7 @@ type SubmitResponse struct {
 	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
 	ExternalId    string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
 	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Busy          bool                   `protobuf:"varint,4,opt,name=busy,proto3" json:"busy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -275,6 +284,13 @@ func (x *SubmitResponse) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *SubmitResponse) GetBusy() bool {
+	if x != nil {
+		return x.Busy
+	}
+	return false
 }
 
 type HealthRequest struct {
@@ -358,12 +374,14 @@ func (x *HealthResponse) GetOk() bool {
 }
 
 type RegisterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Address       string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
-	Functions     []string               `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NodeId             string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Address            string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Functions          []string               `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
+	MaxConcurrency     int32                  `protobuf:"varint,4,opt,name=max_concurrency,json=maxConcurrency,proto3" json:"max_concurrency,omitempty"`
+	FuncMaxConcurrency map[string]int32       `protobuf:"bytes,5,rep,name=func_max_concurrency,json=funcMaxConcurrency,proto3" json:"func_max_concurrency,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RegisterRequest) Reset() {
@@ -417,6 +435,20 @@ func (x *RegisterRequest) GetFunctions() []string {
 	return nil
 }
 
+func (x *RegisterRequest) GetMaxConcurrency() int32 {
+	if x != nil {
+		return x.MaxConcurrency
+	}
+	return 0
+}
+
+func (x *RegisterRequest) GetFuncMaxConcurrency() map[string]int32 {
+	if x != nil {
+		return x.FuncMaxConcurrency
+	}
+	return nil
+}
+
 type RegisterResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -462,10 +494,12 @@ func (x *RegisterResponse) GetOk() bool {
 }
 
 type HeartbeatRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NodeId           string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	ActiveCount      int32                  `protobuf:"varint,2,opt,name=active_count,json=activeCount,proto3" json:"active_count,omitempty"`
+	FuncActiveCounts map[string]int32       `protobuf:"bytes,3,rep,name=func_active_counts,json=funcActiveCounts,proto3" json:"func_active_counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HeartbeatRequest) Reset() {
@@ -503,6 +537,20 @@ func (x *HeartbeatRequest) GetNodeId() string {
 		return x.NodeId
 	}
 	return ""
+}
+
+func (x *HeartbeatRequest) GetActiveCount() int32 {
+	if x != nil {
+		return x.ActiveCount
+	}
+	return 0
+}
+
+func (x *HeartbeatRequest) GetFuncActiveCounts() map[string]int32 {
+	if x != nil {
+		return x.FuncActiveCounts
+	}
+	return nil
 }
 
 type HeartbeatResponse struct {
@@ -550,14 +598,18 @@ func (x *HeartbeatResponse) GetOk() bool {
 }
 
 type NodeDetail struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Address       string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
-	Functions     []string               `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
-	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
-	LastHeartbeat int64                  `protobuf:"varint,5,opt,name=last_heartbeat,json=lastHeartbeat,proto3" json:"last_heartbeat,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NodeId             string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Address            string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Functions          []string               `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
+	Status             string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	LastHeartbeat      int64                  `protobuf:"varint,5,opt,name=last_heartbeat,json=lastHeartbeat,proto3" json:"last_heartbeat,omitempty"`
+	MaxConcurrency     int32                  `protobuf:"varint,6,opt,name=max_concurrency,json=maxConcurrency,proto3" json:"max_concurrency,omitempty"`
+	ActiveCount        int32                  `protobuf:"varint,7,opt,name=active_count,json=activeCount,proto3" json:"active_count,omitempty"`
+	FuncMaxConcurrency map[string]int32       `protobuf:"bytes,8,rep,name=func_max_concurrency,json=funcMaxConcurrency,proto3" json:"func_max_concurrency,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	FuncActiveCounts   map[string]int32       `protobuf:"bytes,9,rep,name=func_active_counts,json=funcActiveCounts,proto3" json:"func_active_counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -623,6 +675,34 @@ func (x *NodeDetail) GetLastHeartbeat() int64 {
 		return x.LastHeartbeat
 	}
 	return 0
+}
+
+func (x *NodeDetail) GetMaxConcurrency() int32 {
+	if x != nil {
+		return x.MaxConcurrency
+	}
+	return 0
+}
+
+func (x *NodeDetail) GetActiveCount() int32 {
+	if x != nil {
+		return x.ActiveCount
+	}
+	return 0
+}
+
+func (x *NodeDetail) GetFuncMaxConcurrency() map[string]int32 {
+	if x != nil {
+		return x.FuncMaxConcurrency
+	}
+	return nil
+}
+
+func (x *NodeDetail) GetFuncActiveCounts() map[string]int32 {
+	if x != nil {
+		return x.FuncActiveCounts
+	}
+	return nil
 }
 
 type ListNodesRequest struct {
@@ -809,10 +889,11 @@ const file_remote_executor_proto_rawDesc = "" +
 	"\x0eExecuteRequest\x12\x1b\n" +
 	"\tfunc_name\x18\x01 \x01(\tR\bfuncName\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\fR\x05input\x12\x17\n" +
-	"\atask_id\x18\x03 \x01(\tR\x06taskId\"?\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\"S\n" +
 	"\x0fExecuteResponse\x12\x16\n" +
 	"\x06output\x18\x01 \x01(\fR\x06output\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xd5\x01\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x12\n" +
+	"\x04busy\x18\x03 \x01(\bR\x04busy\"\xd5\x01\n" +
 	"\rSubmitRequest\x12\x1b\n" +
 	"\tfunc_name\x18\x01 \x01(\tR\bfuncName\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\fR\x05input\x12\x17\n" +
@@ -820,32 +901,53 @@ const file_remote_executor_proto_rawDesc = "" +
 	"\n" +
 	"subtask_id\x18\x04 \x01(\tR\tsubtaskId\x12%\n" +
 	"\x0ecallback_token\x18\x05 \x01(\tR\rcallbackToken\x122\n" +
-	"\x15heartbeat_timeout_sec\x18\x06 \x01(\x05R\x13heartbeatTimeoutSec\"c\n" +
+	"\x15heartbeat_timeout_sec\x18\x06 \x01(\x05R\x13heartbeatTimeoutSec\"w\n" +
 	"\x0eSubmitResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x1f\n" +
 	"\vexternal_id\x18\x02 \x01(\tR\n" +
 	"externalId\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"\x0f\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x12\n" +
+	"\x04busy\x18\x04 \x01(\bR\x04busy\"\x0f\n" +
 	"\rHealthRequest\" \n" +
 	"\x0eHealthResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"b\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xc6\x02\n" +
 	"\x0fRegisterRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1c\n" +
-	"\tfunctions\x18\x03 \x03(\tR\tfunctions\"\"\n" +
+	"\tfunctions\x18\x03 \x03(\tR\tfunctions\x12'\n" +
+	"\x0fmax_concurrency\x18\x04 \x01(\x05R\x0emaxConcurrency\x12r\n" +
+	"\x14func_max_concurrency\x18\x05 \x03(\v2@.dagflow.remote_executor.RegisterRequest.FuncMaxConcurrencyEntryR\x12funcMaxConcurrency\x1aE\n" +
+	"\x17FuncMaxConcurrencyEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\"\n" +
 	"\x10RegisterResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"+\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\x82\x02\n" +
 	"\x10HeartbeatRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"#\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
+	"\factive_count\x18\x02 \x01(\x05R\vactiveCount\x12m\n" +
+	"\x12func_active_counts\x18\x03 \x03(\v2?.dagflow.remote_executor.HeartbeatRequest.FuncActiveCountsEntryR\x10funcActiveCounts\x1aC\n" +
+	"\x15FuncActiveCountsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"#\n" +
 	"\x11HeartbeatResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"\x9c\x01\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xcc\x04\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1c\n" +
 	"\tfunctions\x18\x03 \x03(\tR\tfunctions\x12\x16\n" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12%\n" +
-	"\x0elast_heartbeat\x18\x05 \x01(\x03R\rlastHeartbeat\"\x12\n" +
+	"\x0elast_heartbeat\x18\x05 \x01(\x03R\rlastHeartbeat\x12'\n" +
+	"\x0fmax_concurrency\x18\x06 \x01(\x05R\x0emaxConcurrency\x12!\n" +
+	"\factive_count\x18\a \x01(\x05R\vactiveCount\x12m\n" +
+	"\x14func_max_concurrency\x18\b \x03(\v2;.dagflow.remote_executor.NodeDetail.FuncMaxConcurrencyEntryR\x12funcMaxConcurrency\x12g\n" +
+	"\x12func_active_counts\x18\t \x03(\v29.dagflow.remote_executor.NodeDetail.FuncActiveCountsEntryR\x10funcActiveCounts\x1aE\n" +
+	"\x17FuncMaxConcurrencyEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\x1aC\n" +
+	"\x15FuncActiveCountsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x12\n" +
 	"\x10ListNodesRequest\"d\n" +
 	"\x11ListNodesResponse\x129\n" +
 	"\x05items\x18\x01 \x03(\v2#.dagflow.remote_executor.NodeDetailR\x05items\x12\x14\n" +
@@ -876,7 +978,7 @@ func file_remote_executor_proto_rawDescGZIP() []byte {
 	return file_remote_executor_proto_rawDescData
 }
 
-var file_remote_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_remote_executor_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_remote_executor_proto_goTypes = []any{
 	(*ExecuteRequest)(nil),    // 0: dagflow.remote_executor.ExecuteRequest
 	(*ExecuteResponse)(nil),   // 1: dagflow.remote_executor.ExecuteResponse
@@ -893,29 +995,37 @@ var file_remote_executor_proto_goTypes = []any{
 	(*ListNodesResponse)(nil), // 12: dagflow.remote_executor.ListNodesResponse
 	(*GetNodeRequest)(nil),    // 13: dagflow.remote_executor.GetNodeRequest
 	(*GetNodeResponse)(nil),   // 14: dagflow.remote_executor.GetNodeResponse
+	nil,                       // 15: dagflow.remote_executor.RegisterRequest.FuncMaxConcurrencyEntry
+	nil,                       // 16: dagflow.remote_executor.HeartbeatRequest.FuncActiveCountsEntry
+	nil,                       // 17: dagflow.remote_executor.NodeDetail.FuncMaxConcurrencyEntry
+	nil,                       // 18: dagflow.remote_executor.NodeDetail.FuncActiveCountsEntry
 }
 var file_remote_executor_proto_depIdxs = []int32{
-	10, // 0: dagflow.remote_executor.ListNodesResponse.items:type_name -> dagflow.remote_executor.NodeDetail
-	10, // 1: dagflow.remote_executor.GetNodeResponse.node:type_name -> dagflow.remote_executor.NodeDetail
-	0,  // 2: dagflow.remote_executor.RemoteExecutor.Execute:input_type -> dagflow.remote_executor.ExecuteRequest
-	2,  // 3: dagflow.remote_executor.RemoteExecutor.Submit:input_type -> dagflow.remote_executor.SubmitRequest
-	4,  // 4: dagflow.remote_executor.RemoteExecutor.HealthCheck:input_type -> dagflow.remote_executor.HealthRequest
-	6,  // 5: dagflow.remote_executor.NodeRegistry.Register:input_type -> dagflow.remote_executor.RegisterRequest
-	8,  // 6: dagflow.remote_executor.NodeRegistry.Heartbeat:input_type -> dagflow.remote_executor.HeartbeatRequest
-	11, // 7: dagflow.remote_executor.NodeRegistry.ListNodes:input_type -> dagflow.remote_executor.ListNodesRequest
-	13, // 8: dagflow.remote_executor.NodeRegistry.GetNode:input_type -> dagflow.remote_executor.GetNodeRequest
-	1,  // 9: dagflow.remote_executor.RemoteExecutor.Execute:output_type -> dagflow.remote_executor.ExecuteResponse
-	3,  // 10: dagflow.remote_executor.RemoteExecutor.Submit:output_type -> dagflow.remote_executor.SubmitResponse
-	5,  // 11: dagflow.remote_executor.RemoteExecutor.HealthCheck:output_type -> dagflow.remote_executor.HealthResponse
-	7,  // 12: dagflow.remote_executor.NodeRegistry.Register:output_type -> dagflow.remote_executor.RegisterResponse
-	9,  // 13: dagflow.remote_executor.NodeRegistry.Heartbeat:output_type -> dagflow.remote_executor.HeartbeatResponse
-	12, // 14: dagflow.remote_executor.NodeRegistry.ListNodes:output_type -> dagflow.remote_executor.ListNodesResponse
-	14, // 15: dagflow.remote_executor.NodeRegistry.GetNode:output_type -> dagflow.remote_executor.GetNodeResponse
-	9,  // [9:16] is the sub-list for method output_type
-	2,  // [2:9] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	15, // 0: dagflow.remote_executor.RegisterRequest.func_max_concurrency:type_name -> dagflow.remote_executor.RegisterRequest.FuncMaxConcurrencyEntry
+	16, // 1: dagflow.remote_executor.HeartbeatRequest.func_active_counts:type_name -> dagflow.remote_executor.HeartbeatRequest.FuncActiveCountsEntry
+	17, // 2: dagflow.remote_executor.NodeDetail.func_max_concurrency:type_name -> dagflow.remote_executor.NodeDetail.FuncMaxConcurrencyEntry
+	18, // 3: dagflow.remote_executor.NodeDetail.func_active_counts:type_name -> dagflow.remote_executor.NodeDetail.FuncActiveCountsEntry
+	10, // 4: dagflow.remote_executor.ListNodesResponse.items:type_name -> dagflow.remote_executor.NodeDetail
+	10, // 5: dagflow.remote_executor.GetNodeResponse.node:type_name -> dagflow.remote_executor.NodeDetail
+	0,  // 6: dagflow.remote_executor.RemoteExecutor.Execute:input_type -> dagflow.remote_executor.ExecuteRequest
+	2,  // 7: dagflow.remote_executor.RemoteExecutor.Submit:input_type -> dagflow.remote_executor.SubmitRequest
+	4,  // 8: dagflow.remote_executor.RemoteExecutor.HealthCheck:input_type -> dagflow.remote_executor.HealthRequest
+	6,  // 9: dagflow.remote_executor.NodeRegistry.Register:input_type -> dagflow.remote_executor.RegisterRequest
+	8,  // 10: dagflow.remote_executor.NodeRegistry.Heartbeat:input_type -> dagflow.remote_executor.HeartbeatRequest
+	11, // 11: dagflow.remote_executor.NodeRegistry.ListNodes:input_type -> dagflow.remote_executor.ListNodesRequest
+	13, // 12: dagflow.remote_executor.NodeRegistry.GetNode:input_type -> dagflow.remote_executor.GetNodeRequest
+	1,  // 13: dagflow.remote_executor.RemoteExecutor.Execute:output_type -> dagflow.remote_executor.ExecuteResponse
+	3,  // 14: dagflow.remote_executor.RemoteExecutor.Submit:output_type -> dagflow.remote_executor.SubmitResponse
+	5,  // 15: dagflow.remote_executor.RemoteExecutor.HealthCheck:output_type -> dagflow.remote_executor.HealthResponse
+	7,  // 16: dagflow.remote_executor.NodeRegistry.Register:output_type -> dagflow.remote_executor.RegisterResponse
+	9,  // 17: dagflow.remote_executor.NodeRegistry.Heartbeat:output_type -> dagflow.remote_executor.HeartbeatResponse
+	12, // 18: dagflow.remote_executor.NodeRegistry.ListNodes:output_type -> dagflow.remote_executor.ListNodesResponse
+	14, // 19: dagflow.remote_executor.NodeRegistry.GetNode:output_type -> dagflow.remote_executor.GetNodeResponse
+	13, // [13:20] is the sub-list for method output_type
+	6,  // [6:13] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_remote_executor_proto_init() }
@@ -929,7 +1039,7 @@ func file_remote_executor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_remote_executor_proto_rawDesc), len(file_remote_executor_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

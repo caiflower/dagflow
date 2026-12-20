@@ -203,6 +203,6 @@
 
 | Key 模板 | 类型 | 内容与作用 | TTL |
 | :--- | :--- | :--- | :--- |
-| `dagflow:node:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`），记录在线远程执行器节点 | `5m`（心跳超时阈值 `30s`） |
+| `dagflow:node:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`、`maxConcurrency`、`activeCount`、`funcMaxConcurrency`、`funcActiveCounts`），记录在线远程执行器节点及两级并发容量/实时负载 | `5m`（心跳超时阈值 `30s`） |
 | `dagflow:func:{funcName}` | Set | 注册了该远程函数的所有 `nodeID` 集合，用于按函数名发现可用执行节点 | 无 TTL（随注册/注销维护） |
 | `dagflow:submit:idem:{key}` | String | 异步提交幂等分布式锁（写入执行 ID / 占位值），防止 Kafka 重投或并发请求重复创建执行记录 | `idempotency_ttl`（默认由提交配置控制） |

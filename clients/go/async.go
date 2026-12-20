@@ -106,11 +106,11 @@ func (r *ProgressReporter) KeepAlive(ctx context.Context) (bool, error) {
 }
 
 // RegisterAsync registers a typed handler that receives a ProgressReporter for reporting long-task progress.
-func RegisterAsync[In, Out any](s *SDK, name string, fn func(ctx context.Context, input In, reporter *ProgressReporter) (Out, error)) {
+func RegisterAsync[In, Out any](s *SDK, name string, fn func(ctx context.Context, input In, reporter *ProgressReporter) (Out, error), opts ...RegisterOption) {
 	Register(s, name, func(ctx context.Context, in In) (Out, error) {
 		reporter, _ := ProgressFromContext(ctx)
 		return fn(ctx, in, reporter)
-	})
+	}, opts...)
 }
 
 // Submit handles asynchronous remoteFunc invocations: it immediately acknowledges acceptance,
@@ -134,22 +134,18 @@ func (s *ExecutorServer) Submit(ctx context.Context, req *pb.SubmitRequest) (*pb
 		}, nil
 	}
 
-	if s.Sdk.asyncSem != nil {
-		select {
-		case s.Sdk.asyncSem <- struct{}{}:
-		default:
-			return &pb.SubmitResponse{
-				Accepted: false,
-				Error:    "worker busy: max async concurrency reached",
-			}, nil
-		}
+	release, busyReason := s.Sdk.acquireSlot(req.FuncName, true)
+	if busyReason != "" {
+		return &pb.SubmitResponse{
+			Accepted: false,
+			Error:    busyReason,
+			Busy:     true,
+		}, nil
 	}
 
 	execClient, err := s.Sdk.executionClient()
 	if err != nil {
-		if s.Sdk.asyncSem != nil {
-			<-s.Sdk.asyncSem
-		}
+		release()
 		return &pb.SubmitResponse{
 			Accepted: false,
 			Error:    fmt.Sprintf("connect engine for async callback: %v", err),
@@ -172,9 +168,7 @@ func (s *ExecutorServer) Submit(ctx context.Context, req *pb.SubmitRequest) (*pb
 	s.Sdk.asyncWG.Add(1)
 	go func() {
 		defer s.Sdk.asyncWG.Done()
-		if s.Sdk.asyncSem != nil {
-			defer func() { <-s.Sdk.asyncSem }()
-		}
+		defer release()
 		s.runAsyncHandler(execClient, handler, reporter, taskID, subtaskID, callbackToken, inputCopy, hbInterval)
 	}()
 

@@ -9,6 +9,7 @@ import (
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
 )
 
 const DefaultTableNameOfSubtask = "subtask"
@@ -117,18 +118,33 @@ func (d *subtaskDAO) GetByTaskIDs(ctx context.Context, taskIDs []string) ([]mode
 	return subtasks, nil
 }
 
+func (d *subtaskDAO) setInitialRunTimes(q *bun.UpdateQuery, nowStr string) *bun.UpdateQuery {
+	if d.client.GetDB().Dialect().Name() == dialect.MySQL {
+		return q.Set("ready_time = COALESCE(ready_time, ?)", nowStr).
+			Set("start_time = COALESCE(start_time, ?)", nowStr)
+	}
+	return q.Set("ready_time = CASE WHEN ready_time IS NULL OR ready_time = '' OR ready_time LIKE '0001-%' THEN ? ELSE ready_time END", nowStr).
+		Set("start_time = CASE WHEN start_time IS NULL OR start_time = '' OR start_time LIKE '0001-%' THEN ? ELSE start_time END", nowStr)
+}
+
 func (d *subtaskDAO) CASWorkerAndState(ctx context.Context, id string, worker, state string, oldWorker string) (int64, error) {
+	q := d.db(ctx).NewUpdate().Table(d.tableName).
+		Set("worker = ?", worker).Set("state = ?", state)
+	if state == "running" {
+		q = d.setInitialRunTimes(q, basic.NewFromTime(time.Now()).DBString())
+	}
 	return d.client.GetRowsAffected(
-		d.db(ctx).NewUpdate().Table(d.tableName).
-			Set("worker = ?", worker).Set("state = ?", state).
-			Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
+		q.Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
 }
 
 func (d *subtaskDAO) CASWorkerStateAndInput(ctx context.Context, id string, worker, state, input string, oldWorker string) (int64, error) {
+	q := d.db(ctx).NewUpdate().Table(d.tableName).
+		Set("worker = ?", worker).Set("state = ?", state).Set("input = ?", input)
+	if state == "running" {
+		q = d.setInitialRunTimes(q, basic.NewFromTime(time.Now()).DBString())
+	}
 	return d.client.GetRowsAffected(
-		d.db(ctx).NewUpdate().Table(d.tableName).
-			Set("worker = ?", worker).Set("state = ?", state).Set("input = ?", input).
-			Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
+		q.Where("id = ?", id).Where("worker = ?", oldWorker).Where("state != ?", "cancelled").Exec(ctx))
 }
 
 func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker, rollback string, oldWorker string) (int64, error) {
@@ -139,10 +155,14 @@ func (d *subtaskDAO) CASWorkerAndRollback(ctx context.Context, id string, worker
 }
 
 func (d *subtaskDAO) SetOutputAndState(ctx context.Context, id string, output, state string) error {
+	nowStr := basic.NewFromTime(time.Now()).DBString()
 	q := d.db(ctx).NewUpdate().Table(d.tableName).
 		Set("output = ?", output).Set("state = ?", state).
-		Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+		Set("last_run_time = ?", nowStr).
 		Where("id = ?", id)
+	if state == "succeeded" || state == "failed" || state == "skipped" || state == "cancelled" {
+		q = q.Set("finish_time = ?", nowStr)
+	}
 	if state == "succeeded" || state == "failed" {
 		q = q.Where("state != ?", "cancelled")
 	}
@@ -201,12 +221,14 @@ func (d *subtaskDAO) SetWaiting(ctx context.Context, id, callbackToken string) (
 }
 
 func (d *subtaskDAO) CASCompleteAsync(ctx context.Context, id, callbackToken, output, state string) (int64, error) {
+	nowStr := basic.NewFromTime(time.Now()).DBString()
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("output = ?", output).
 			Set("state = ?", state).
 			Set("callback_token = ?", "").
-			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Set("last_run_time = ?", nowStr).
+			Set("finish_time = ?", nowStr).
 			Where("id = ?", id).
 			Where("state IN (?)", bun.In([]string{"running", "waiting"})).
 			Where("callback_token = ?", callbackToken).
@@ -228,22 +250,26 @@ func (d *subtaskDAO) CASRetryAsync(ctx context.Context, id, callbackToken, outpu
 }
 
 func (d *subtaskDAO) CASCancelPending(ctx context.Context, id, output string) (int64, error) {
+	nowStr := basic.NewFromTime(time.Now()).DBString()
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("output = ?", output).
 			Set("state = ?", "cancelled").
-			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Set("last_run_time = ?", nowStr).
+			Set("finish_time = ?", nowStr).
 			Where("id = ?", id).
 			Where("state = ?", "pending").
 			Exec(ctx))
 }
 
 func (d *subtaskDAO) CASCancelActive(ctx context.Context, id, output string) (int64, error) {
+	nowStr := basic.NewFromTime(time.Now()).DBString()
 	return d.client.GetRowsAffected(
 		d.db(ctx).NewUpdate().Table(d.tableName).
 			Set("output = ?", output).
 			Set("state = ?", "cancelled").
-			Set("last_run_time = ?", basic.NewFromTime(time.Now()).DBString()).
+			Set("last_run_time = ?", nowStr).
+			Set("finish_time = ?", nowStr).
 			Where("id = ?", id).
 			Where("state IN (?)", bun.In([]string{"pending", "running", "waiting"})).
 			Exec(ctx))

@@ -21,35 +21,26 @@ export default function ProtocolPage() {
   }, [loadProtocols]);
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8">
+    <div className="max-w-[1440px] mx-auto px-8 py-7">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-          协议管理
+      <div className="mb-7">
+        <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+          协议注册
         </h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-          查看和管理可用的执行协议
+        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+          查看和管理引擎支持的节点执行协议与配置 Schema
         </p>
       </div>
 
       {/* Protocol Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {protocols.map((p) => {
           const Icon = protocolIcons[p.name] || Settings;
           const supportsAsync = p.config_schema.fields.some((f) => f.name === 'execMode');
           return (
             <div
               key={p.name}
-              className="rounded-[var(--radius-lg)] p-5 transition-all duration-200"
-              style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-default)';
-                e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-subtle)';
-                e.currentTarget.style.boxShadow = '';
-              }}
+              className="surface-card-interactive p-5"
             >
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div className="flex items-center gap-3">

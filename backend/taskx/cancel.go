@@ -10,6 +10,7 @@ import (
 	golocalv1 "github.com/caiflower/common-tools/pkg/golocal/v1"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/proto"
 	"github.com/caiflower/dagflow/taskx/types"
@@ -178,6 +179,8 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 		return nil, fmt.Errorf("%w: task %s is in %s state", ErrTaskAlreadyFinished, taskID, stateStr)
 	}
 	t.deleteTaskCache(taskID)
+	task.State = string(types.TaskCancelled)
+	recordTaskFinishedMetric(task)
 	if t.Cluster != nil {
 		router := t.getRouter()
 		if !router.IsOwner(task.ShardID) {
@@ -218,6 +221,9 @@ func (t *taskDispatcher) CancelTask(ctx context.Context, taskID string) (*Cancel
 				continue
 			}
 			cancelledCount++
+			if st.State == string(types.TaskWaiting) {
+				metrics.Default().AddSubtaskConcurrency(task.TaskName, st.TaskName, "waiting", -1)
+			}
 			// Worker and callbackToken are frozen once the subtask is cancelled, so re-reading after the CAS
 			// reveals whether it transitioned to running/waiting concurrently with the update.
 			after, readErr := t.SubtaskDao.GetByID(ctx, st.ID)

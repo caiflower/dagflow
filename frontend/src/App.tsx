@@ -10,6 +10,7 @@ const FlowEditorPage = lazy(() => import('./pages/FlowEditorPage'));
 const ExecutionPage = lazy(() => import('./pages/ExecutionPage'));
 const ProtocolPage = lazy(() => import('./pages/ProtocolPage'));
 const NodeRegistryPage = lazy(() => import('./pages/NodeRegistryPage'));
+const MonitorPage = lazy(() => import('./pages/MonitorPage'));
 
 function PageFallback() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
                 <Route path="/executions" element={<ExecutionPage />} />
                 <Route path="/protocols" element={<ProtocolPage />} />
                 <Route path="/nodes" element={<NodeRegistryPage />} />
+                <Route path="/monitor" element={<MonitorPage />} />
                 <Route path="*" element={<Navigate to="/flows" replace />} />
               </Route>
             </Routes>

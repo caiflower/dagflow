@@ -37,7 +37,13 @@
    # 如需覆盖重建：
    ./examples/seed-flows.sh --reset
    ```
-4. **打开前端查看与运行**：
+4. **生成监控中心演示数据（可选，配合 `monitor.provider: "builtin"` 开箱即用）**：
+   ```bash
+   ./examples/seed-monitor-data.sh
+   # 可指定生成的历史分钟数（默认 90 分钟）：
+   ./examples/seed-monitor-data.sh 180
+   ```
+5. **打开前端查看与运行**：
    - 在「节点管理」页可看到 `worker-media-1` 与 `worker-render-1` 在线。
    - 在「Flow 列表」打开 **AIGC 视频制作流水线 (本地调试)** 查看画布与异步参数配置。
    - 点击「运行」或在「执行记录」页触发执行，实时观察两个并行长任务的 `waiting` 状态与进度条推进。

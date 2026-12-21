@@ -384,22 +384,19 @@ export default function ExecutionPage() {
     : null;
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8">
+    <div className="max-w-[1440px] mx-auto px-8 py-7">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+      <div className="mb-7">
+        <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
           执行记录
         </h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-          运行和追踪你的工作流
+        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+          触发运行、实时追踪节点进度与排查执行状态
         </p>
       </div>
 
       {/* Run Section */}
-      <div
-        className="rounded-[var(--radius-lg)] p-4 mb-6"
-        style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
-      >
+      <div className="surface-card p-5 mb-6">
         <div className="flex items-center gap-3">
           <Play size={15} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
           <select

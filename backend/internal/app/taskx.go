@@ -104,7 +104,7 @@ func RegisterTaskxDaemons(dbClient *dbv1.Client, redisClient v2.RedisClient) {
 		StorageBackend:           config.Prop.Storage.Backend,
 		RedisClient:              redisClient,
 		Tables:                   config.Prop.Tables.TaskxTables(),
-		RedisKeys:                config.Prop.Storage.TaskxRedisKeys(config.Prop.Dispatch.ShardCount),
+		RedisKeys:                config.Prop.TaskxRedisKeys(config.Prop.Dispatch.ShardCount),
 		CacheConfig:              config.Prop.Storage.TaskxCacheConfig(),
 		BackUpConfig: config.Prop.Backup.TaskxBackupConfig(types.PartitionTable{
 			TableName:  tableCfg.ExecutionRecord,

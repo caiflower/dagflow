@@ -979,6 +979,19 @@ func (t *Task) convert2Bean() (*model.Task, []model.Subtask, []model.TaskEdge) {
 		}
 	}
 
+	hasPredecessor := make(map[string]struct{}, len(t.dag.edges))
+	for _, edge := range t.dag.edges {
+		hasPredecessor[edge.to] = struct{}{}
+	}
+	rootReadyAt := time.Now()
+	if !task.CreateTime.Time().IsZero() && task.CreateTime.Time().After(rootReadyAt) {
+		rootReadyAt = task.CreateTime.Time()
+	}
+	if !task.ExecuteTime.Time().IsZero() && task.ExecuteTime.Time().After(rootReadyAt) {
+		rootReadyAt = task.ExecuteTime.Time()
+	}
+	rootReady := basic.NewFromTime(rootReadyAt)
+
 	subtaskBeans := make([]model.Subtask, 0, len(t.subtaskMap))
 	for _, subtask := range t.subtaskMap {
 		bean := *subtask.getModel()
@@ -986,6 +999,9 @@ func (t *Task) convert2Bean() (*model.Task, []model.Subtask, []model.TaskEdge) {
 		bean.TriggerMode = subtask.triggerMode.toDBString()
 		bean.Priority = subtask.priority
 		bean.Timeout = int(subtask.timeout.Seconds())
+		if _, hasPre := hasPredecessor[bean.ID]; !hasPre && bean.ReadyTime.Time().IsZero() {
+			bean.ReadyTime = rootReady
+		}
 		// Serialize branch config to settings JSON (only for legacy parent subtasks)
 		// New branch subtasks already have Settings.BranchConfig populated in AddBranch()
 		if bean.Settings == "" {

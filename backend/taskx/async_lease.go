@@ -14,6 +14,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
 	v2 "github.com/caiflower/common-tools/redis/v2"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/dao/redisd"
 	"github.com/caiflower/dagflow/taskx/types"
@@ -600,6 +601,13 @@ func (t *taskDispatcher) ReportResult(ctx context.Context, req AsyncResultReport
 		return ErrInvalidCallbackToken
 	}
 
+	resolveTaskName := func() string {
+		if parentTask, terr := t.TaskDao.GetByID(ctx, sub.TaskID); terr == nil && parentTask != nil && parentTask.TaskName != "" {
+			return parentTask.TaskName
+		}
+		return "unknown"
+	}
+
 	out := &Output{}
 	_ = tools.Unmarshal([]byte(sub.Output), out)
 	if req.State == string(types.TaskFailed) {
@@ -610,6 +618,9 @@ func (t *taskDispatcher) ReportResult(ctx context.Context, req AsyncResultReport
 			}
 			if rows == 0 {
 				return ErrInvalidCallbackToken
+			}
+			if sub.State == string(types.TaskWaiting) {
+				metrics.Default().AddSubtaskConcurrency(resolveTaskName(), sub.TaskName, "waiting", -1)
 			}
 			getAsyncLeaseStore().Delete(ctx, sub.TaskID, sub.ID)
 			t.notifyOwnerHandleTaskImmediately(ctx, sub.TaskID)
@@ -630,6 +641,22 @@ func (t *taskDispatcher) ReportResult(ctx context.Context, req AsyncResultReport
 	}
 	if rows == 0 {
 		return ErrInvalidCallbackToken
+	}
+
+	taskName := resolveTaskName()
+	if sub.State == string(types.TaskWaiting) {
+		metrics.Default().AddSubtaskConcurrency(taskName, sub.TaskName, "waiting", -1)
+	}
+	protoName := "unknown"
+	if p := getProvider(taskName, sub.TaskName); p != nil && p.Protocol() != "" {
+		protoName = string(p.Protocol())
+	}
+	startAt := sub.StartTime.Time()
+	if startAt.IsZero() {
+		startAt = sub.LastRunTime.Time()
+	}
+	if !startAt.IsZero() {
+		metrics.Default().ObserveSubtaskExec(taskName, sub.TaskName, protoName, "async_wait", req.State, time.Since(startAt))
 	}
 
 	getAsyncLeaseStore().Delete(ctx, sub.TaskID, sub.ID)

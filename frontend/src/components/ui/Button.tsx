@@ -11,13 +11,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<Variant, string> = {
   primary:
-    'bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] active:brightness-90 shadow-[var(--shadow-sm)]',
+    'bg-[var(--accent-primary)] text-[var(--accent-on-primary)] hover:bg-[var(--accent-hover)] active:brightness-95 cursor-pointer',
   secondary:
-    'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-tertiary)] active:brightness-95',
+    'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-hover)] active:brightness-95 cursor-pointer',
   ghost:
-    'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] active:brightness-95',
+    'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:brightness-95 cursor-pointer',
   danger:
-    'bg-[var(--danger)] text-white hover:brightness-110 active:brightness-90',
+    'bg-[var(--danger)] text-white hover:brightness-110 active:brightness-95 cursor-pointer',
 };
 
 const sizeStyles: Record<Size, string> = {

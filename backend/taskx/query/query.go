@@ -164,7 +164,8 @@ func taskBakToTask(bak *model.TaskBak) model.Task {
 		ID: bak.ID, RequestID: bak.RequestID, TaskName: bak.TaskName,
 		Worker: bak.Worker, Urgent: bak.Urgent, State: bak.State,
 		CreateTime: bak.CreateTime, LastRunTime: bak.LastRunTime,
-		ExecuteTime: bak.ExecuteTime, AffinityType: bak.AffinityType,
+		ExecuteTime: bak.ExecuteTime, FirstRunTime: bak.FirstRunTime,
+		FinishTime: bak.FinishTime, AffinityType: bak.AffinityType,
 		PrimaryWorker: bak.PrimaryWorker, RollbackStrategy: bak.RollbackStrategy,
 		ShardID: bak.ShardID,
 	}
@@ -177,6 +178,7 @@ func subtaskBakToSubtask(bak *model.SubtaskBak) model.Subtask {
 		Input: bak.Input, Output: bak.Output, State: bak.State,
 		Worker: bak.Worker, Retry: bak.Retry, RetryInterval: bak.RetryInterval,
 		Rollback: bak.Rollback, LastRunTime: bak.LastRunTime,
+		ReadyTime: bak.ReadyTime, StartTime: bak.StartTime, FinishTime: bak.FinishTime,
 		Settings: bak.Settings, CallbackToken: bak.CallbackToken,
 	}
 }

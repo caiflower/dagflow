@@ -25,6 +25,7 @@ import (
 
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"github.com/caiflower/dagflow/taskx/types"
@@ -74,6 +75,7 @@ func (t *taskReceiver) enqueueSubtask(bag *SubtaskBag, rollback bool) error {
 	}
 	select {
 	case queue <- bag:
+		metrics.Default().SetReceiverQueue(qname, float64(len(queue)), float64(cap(queue)))
 		return nil
 	default:
 		t.subtaskInflight.DeleteString(bag.subtask.ID)

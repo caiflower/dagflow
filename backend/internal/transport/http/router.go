@@ -25,6 +25,7 @@ import (
 
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	remote_executor "github.com/caiflower/dagflow/api/proto/remoteexec"
+	"github.com/caiflower/dagflow/internal/monitor"
 	"github.com/caiflower/dagflow/internal/noderegistry"
 	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 )
@@ -35,6 +36,7 @@ type Handlers struct {
 	Protocol     *grpctransport.ProtocolGrpcService
 	Execution    *grpctransport.ExecutionGrpcService
 	NodeRegistry *noderegistry.NodeRegistry
+	Monitor      *monitor.Handler
 }
 
 // RegisterRoutes 注册所有 API 路由（统一 gRPC handler 方式）
@@ -70,6 +72,14 @@ func RegisterRoutes(engine *web.Engine, h Handlers) {
 	// ===== Node Registry Service =====
 	v1.GRPC("GET", "/nodes", remote_executor.NodeRegistry_ListNodes_Handler, h.NodeRegistry)
 	v1.GRPC("GET", "/nodes/:id", remote_executor.NodeRegistry_GetNode_Handler, h.NodeRegistry)
+
+	// ===== Monitor Center (Grafana / Pluggable Query Provider) =====
+	if h.Monitor != nil {
+		v1.GET("/monitor/config", h.Monitor.GetConfig)
+		v1.GET("/monitor/tasks", h.Monitor.GetTaskMetrics)
+		v1.GET("/monitor/subtasks", h.Monitor.GetSubtaskMetrics)
+		v1.GET("/monitor/workers", h.Monitor.GetWorkerMetrics)
+	}
 
 	// 健康检查
 	v1.GET("/health", healthCheck)

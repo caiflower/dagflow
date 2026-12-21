@@ -33,13 +33,68 @@ var DefaultConfig globalconfig.DefaultConfig
 type Config struct {
 	GoMaxProcs    int            `yaml:"go_max_procs" json:"go_max_procs"`
 	RedisEmbedded bool           `yaml:"redis_embedded" json:"redis_embedded"`
-	GRPC          GRPCConfig     `yaml:"grpc" json:"grpc"`
-	Tables        TablesConfig   `yaml:"tables" json:"tables"`
-	Retry         RetryConfig    `yaml:"retry" json:"retry"`
+	GRPC          GRPCConfig        `yaml:"grpc" json:"grpc"`
+	Tables        TablesConfig      `yaml:"tables" json:"tables"`
+	RedisKeys     RedisKeysConfig   `yaml:"redis_keys" json:"redis_keys"`
+	Retry         RetryConfig       `yaml:"retry" json:"retry"`
 	Dispatch      DispatchConfig    `yaml:"dispatch" json:"dispatch"`
 	Storage       StorageConfig     `yaml:"storage" json:"storage"`
 	Backup        BackupConfig      `yaml:"backup" json:"backup"`
 	KafkaSubmit   KafkaSubmitConfig `yaml:"kafka_submit" json:"kafka_submit"`
+	Monitor       MonitorConfig     `yaml:"monitor" json:"monitor"`
+}
+
+// MonitorConfig configures observability metrics export and backend dashboard query proxy.
+type MonitorConfig struct {
+	Enabled          bool                 `yaml:"enabled" json:"enabled"`
+	Provider         string               `yaml:"provider" json:"provider"` // "grafana" (default) | "builtin"
+	SnapshotInterval time.Duration        `yaml:"snapshot_interval" json:"snapshot_interval"`
+	Grafana          GrafanaMonitorConfig `yaml:"grafana" json:"grafana"`
+	Builtin          BuiltinMonitorConfig `yaml:"builtin" json:"builtin"`
+}
+
+// BuiltinMonitorConfig configures the zero-TSDB in-memory + SQL 1-minute rollup storage.
+type BuiltinMonitorConfig struct {
+	Enabled       bool          `yaml:"enabled" json:"enabled"`
+	FlushInterval time.Duration `yaml:"flush_interval" json:"flush_interval"`
+	RetentionDays int           `yaml:"retention_days" json:"retention_days"`
+}
+
+// GrafanaMonitorConfig configures server-side Grafana /api/ds/query proxy settings.
+type GrafanaMonitorConfig struct {
+	BaseURL       string            `yaml:"base_url" json:"base_url"`
+	Token         string            `yaml:"token" json:"token"`
+	DatasourceUID string            `yaml:"datasource_uid" json:"datasource_uid"`
+	ExtraLabels   map[string]string `yaml:"extra_labels" json:"extra_labels"`
+	Timeout       time.Duration     `yaml:"timeout" json:"timeout"`
+	CacheTTL      time.Duration     `yaml:"cache_ttl" json:"cache_ttl"`
+}
+
+// Normalized returns a copy of MonitorConfig with defaults populated.
+func (c MonitorConfig) Normalized() MonitorConfig {
+	res := c
+	if res.Provider == "" {
+		res.Provider = "grafana"
+	}
+	if res.SnapshotInterval <= 0 {
+		res.SnapshotInterval = 15 * time.Second
+	}
+	if res.Grafana.Timeout <= 0 {
+		res.Grafana.Timeout = 10 * time.Second
+	}
+	if res.Grafana.CacheTTL <= 0 {
+		res.Grafana.CacheTTL = 10 * time.Second
+	}
+	if res.Provider == "builtin" {
+		res.Builtin.Enabled = true
+	}
+	if res.Builtin.FlushInterval <= 0 {
+		res.Builtin.FlushInterval = 10 * time.Second
+	}
+	if res.Builtin.RetentionDays <= 0 {
+		res.Builtin.RetentionDays = 7
+	}
+	return res
 }
 
 // BackupConfig configures cold-data archiving and archive table partition lifecycle.
@@ -121,6 +176,84 @@ type StorageConfig struct {
 	WarmupBatchSize int           `yaml:"warmup_batch_size" json:"warmup_batch_size"`
 }
 
+// TaskxRedisKeys resolves taskx Redis key settings using unified RedisKeysConfig,
+// falling back to legacy Storage.RedisKeyPrefix when RedisKeys.Taskx is unset.
+func (c Config) TaskxRedisKeys(shardCount int) *redisd.KeyConfig {
+	rk := c.RedisKeys.Normalized(c.Storage.RedisKeyPrefix)
+	return (&redisd.KeyConfig{
+		Prefix:     rk.Taskx,
+		ShardCount: shardCount,
+	}).Normalize()
+}
+
+// ResolvedRedisKeys returns normalized Redis key prefixes across all modules.
+func (c Config) ResolvedRedisKeys() RedisKeysConfig {
+	return c.RedisKeys.Normalized(c.Storage.RedisKeyPrefix)
+}
+
+// RedisKeysConfig configures Redis key prefixes for all DAGFlow modules.
+// Prefix is prepended as a namespace to any empty sub-prefix field.
+type RedisKeysConfig struct {
+	Prefix     string `yaml:"prefix" json:"prefix"`
+	Taskx      string `yaml:"taskx" json:"taskx"`
+	Node       string `yaml:"node" json:"node"`
+	Func       string `yaml:"func" json:"func"`
+	SubmitIdem string `yaml:"submit_idem" json:"submit_idem"`
+}
+
+// Normalized resolves all Redis key prefixes by applying Prefix (and optional legacyTaskxPrefix)
+// to empty fields, trimming leading/trailing colons.
+func (c RedisKeysConfig) Normalized(legacyTaskxPrefix ...string) RedisKeysConfig {
+	trimColons := func(s string) string {
+		for len(s) > 0 && s[0] == ':' {
+			s = s[1:]
+		}
+		for len(s) > 0 && s[len(s)-1] == ':' {
+			s = s[:len(s)-1]
+		}
+		return s
+	}
+
+	res := RedisKeysConfig{
+		Prefix:     trimColons(c.Prefix),
+		Taskx:      trimColons(c.Taskx),
+		Node:       trimColons(c.Node),
+		Func:       trimColons(c.Func),
+		SubmitIdem: trimColons(c.SubmitIdem),
+	}
+
+	var legacyTaskx string
+	if len(legacyTaskxPrefix) > 0 {
+		legacyTaskx = trimColons(legacyTaskxPrefix[0])
+	}
+
+	if res.Taskx == "" {
+		switch {
+		case legacyTaskx != "":
+			res.Taskx = legacyTaskx
+		case res.Prefix != "":
+			res.Taskx = res.Prefix + ":taskx"
+		default:
+			res.Taskx = redisd.DefaultKeyPrefix
+		}
+	}
+
+	appPrefix := res.Prefix
+	if appPrefix == "" {
+		appPrefix = "dagflow"
+	}
+	if res.Node == "" {
+		res.Node = appPrefix + ":node"
+	}
+	if res.Func == "" {
+		res.Func = appPrefix + ":func"
+	}
+	if res.SubmitIdem == "" {
+		res.SubmitIdem = appPrefix + ":submit:idem"
+	}
+	return res
+}
+
 // TaskxRedisKeys converts storage Redis key settings into redisd.KeyConfig.
 func (c StorageConfig) TaskxRedisKeys(shardCount int) *redisd.KeyConfig {
 	return (&redisd.KeyConfig{
@@ -155,15 +288,18 @@ type RetryConfig struct {
 
 // TablesConfig configures physical SQL table names with an optional shared prefix.
 type TablesConfig struct {
-	Prefix          string `yaml:"prefix" json:"prefix"`
-	Flow            string `yaml:"flow" json:"flow"`
-	ExecutionRecord string `yaml:"execution_record" json:"execution_record"`
-	Task            string `yaml:"task" json:"task"`
-	Subtask         string `yaml:"subtask" json:"subtask"`
-	TaskBak         string `yaml:"task_bak" json:"task_bak"`
-	SubtaskBak      string `yaml:"subtask_bak" json:"subtask_bak"`
-	TaskEdge        string `yaml:"task_edge" json:"task_edge"`
-	TaskEdgeArchive string `yaml:"task_edge_archive" json:"task_edge_archive"`
+	Prefix               string `yaml:"prefix" json:"prefix"`
+	Flow                 string `yaml:"flow" json:"flow"`
+	ExecutionRecord      string `yaml:"execution_record" json:"execution_record"`
+	Task                 string `yaml:"task" json:"task"`
+	Subtask              string `yaml:"subtask" json:"subtask"`
+	TaskBak              string `yaml:"task_bak" json:"task_bak"`
+	SubtaskBak           string `yaml:"subtask_bak" json:"subtask_bak"`
+	TaskEdge             string `yaml:"task_edge" json:"task_edge"`
+	TaskEdgeArchive      string `yaml:"task_edge_archive" json:"task_edge_archive"`
+	MonitorTaskBucket    string `yaml:"monitor_task_bucket" json:"monitor_task_bucket"`
+	MonitorSubtaskBucket string `yaml:"monitor_subtask_bucket" json:"monitor_subtask_bucket"`
+	MonitorWorkerBucket  string `yaml:"monitor_worker_bucket" json:"monitor_worker_bucket"`
 }
 
 // Normalized resolves all physical table names by applying Prefix to empty fields.
@@ -182,6 +318,15 @@ func (c TablesConfig) Normalized() TablesConfig {
 	res.SubtaskBak = taskxTables.SubtaskBak
 	res.TaskEdge = taskxTables.TaskEdge
 	res.TaskEdgeArchive = taskxTables.TaskEdgeArchive
+	if res.MonitorTaskBucket == "" {
+		res.MonitorTaskBucket = res.Prefix + "monitor_task_bucket"
+	}
+	if res.MonitorSubtaskBucket == "" {
+		res.MonitorSubtaskBucket = res.Prefix + "monitor_subtask_bucket"
+	}
+	if res.MonitorWorkerBucket == "" {
+		res.MonitorWorkerBucket = res.Prefix + "monitor_worker_bucket"
+	}
 	return res
 }
 

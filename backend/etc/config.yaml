@@ -7,8 +7,28 @@ redis_embedded: true
 grpc:
   port: 50051
 
+# MySQL/SQLite 物理表统一前缀（对全部 11 张表生效，也可按表名单独覆写）
 tables:
   prefix: ""
+  # flow: ""
+  # execution_record: ""
+  # task: ""
+  # subtask: ""
+  # task_bak: ""
+  # subtask_bak: ""
+  # task_edge: ""
+  # task_edge_archive: ""
+  # monitor_task_bucket: ""
+  # monitor_subtask_bucket: ""
+  # monitor_worker_bucket: ""
+
+# Redis Key 统一前缀（对 taskx 缓存/异步租约、noderegistry、提交幂等锁生效，也可按模块单独覆写）
+redis_keys:
+  prefix: "dagflow"
+  # taskx: ""         # 默认 "{prefix}:taskx"（prefix 为空时默认 "taskx"）
+  # node: ""          # 默认 "{prefix}:node"
+  # func: ""          # 默认 "{prefix}:func"
+  # submit_idem: ""   # 默认 "{prefix}:submit:idem"
 
 retry:
   default_retry: 3
@@ -22,7 +42,6 @@ dispatch:
 
 storage:
   backend: "sql"          # sql | both (pure redis is no longer supported)
-  redis_key_prefix: "taskx"
   terminal_ttl: 5m
   degrade_cooldown: 5s
   warmup_lock_ttl: 30s
@@ -42,3 +61,19 @@ kafka_submit:
   dlq_topic: "dagflow.task.submit.dlq"
   idempotency_ttl: 30s
   handle_timeout: 30s
+
+monitor:
+  enabled: true
+  provider: "builtin"     # grafana | builtin (zero-TSDB SQL 1m rollup)
+  snapshot_interval: 15s
+  grafana:
+    base_url: ""          # e.g. "https://grafana.example.com"
+    token: "${DAGFLOW_GRAFANA_TOKEN}"
+    datasource_uid: ""    # Prometheus datasource UID in Grafana
+    extra_labels: {}      # e.g. { env: "prod", job: "dagflow" }
+    timeout: 10s
+    cache_ttl: 10s
+  builtin:
+    enabled: false        # automatically enabled when provider is "builtin"
+    flush_interval: 10s
+    retention_days: 7

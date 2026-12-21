@@ -19,6 +19,8 @@ type Task struct {
 	CreateTime       basic.Time `bun:"create_time" json:"createTime"`
 	LastRunTime      basic.Time `bun:"last_run_time" json:"lastRunTime"`
 	ExecuteTime      basic.Time `bun:"execute_time" json:"executeTime"`
+	FirstRunTime     basic.Time `bun:"first_run_time" json:"firstRunTime"`
+	FinishTime       basic.Time `bun:"finish_time" json:"finishTime"`
 	AffinityType     string     `bun:"affinity_type,notnull" json:"affinityType"`
 	PrimaryWorker    string     `bun:"primary_worker,notnull" json:"primaryWorker"`
 	RollbackStrategy string     `bun:"rollback_strategy,notnull" json:"rollbackStrategy"`

@@ -318,7 +318,35 @@ func TestGetNodesForFuncCleansStaleIndex(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, nodes)
 
-	assert.False(t, mr.Exists(keyPrefixFunc+"funcA"))
+	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"funcA"))
+}
+
+// TestNodeRegistryCustomPrefix verifies custom node and func Redis key prefixes isolate keys from defaults.
+func TestNodeRegistryCustomPrefix(t *testing.T) {
+	reg, mr, _ := setupRegistry(t)
+	custom := NewNodeRegistryWithPrefix(reg.redis, "env1:node", "env1:func")
+	ctx := context.Background()
+
+	_, err := custom.Register(ctx, &pb.RegisterRequest{
+		NodeId:    "node-custom",
+		Address:   "localhost:50059",
+		Functions: []string{"fnCustom"},
+	})
+	require.NoError(t, err)
+
+	assert.True(t, mr.Exists("env1:node:node-custom"))
+	assert.True(t, mr.Exists("env1:func:fnCustom"))
+	assert.False(t, mr.Exists(defaultKeyPrefixNode+"node-custom"))
+
+	nodes, err := custom.GetNodesForFunc(ctx, "fnCustom")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1)
+	assert.Equal(t, "node-custom", nodes[0].NodeID)
+
+	listResp, err := custom.ListNodes(ctx, &pb.ListNodesRequest{})
+	require.NoError(t, err)
+	require.Len(t, listResp.Items, 1)
+	assert.Equal(t, "node-custom", listResp.Items[0].NodeId)
 }
 
 // TestReregisterRemovesStaleFuncIndex verifies re-registering with fewer functions cleans old func indexes.
@@ -348,7 +376,7 @@ func TestReregisterRemovesStaleFuncIndex(t *testing.T) {
 	nodesB, err := reg.GetNodesForFunc(ctx, "funcB")
 	require.NoError(t, err)
 	assert.Empty(t, nodesB)
-	assert.False(t, mr.Exists(keyPrefixFunc+"funcB"))
+	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"funcB"))
 }
 
 // TestRegisterAndHeartbeatCapacityLoad verifies node and per-function concurrency metadata round-trips through Redis.

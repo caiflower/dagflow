@@ -90,7 +90,8 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 			ID: task.ID, RequestID: task.RequestID, TaskName: task.TaskName,
 			Worker: task.Worker, Urgent: task.Urgent, State: task.State,
 			CreateTime: task.CreateTime, LastRunTime: task.LastRunTime,
-			ExecuteTime: task.ExecuteTime, AffinityType: task.AffinityType,
+			ExecuteTime: task.ExecuteTime, FirstRunTime: task.FirstRunTime,
+			FinishTime: task.FinishTime, AffinityType: task.AffinityType,
 			PrimaryWorker: task.PrimaryWorker, RollbackStrategy: task.RollbackStrategy,
 			ShardID: task.ShardID, ArchiveTime: nowUTC,
 		}
@@ -116,7 +117,8 @@ func (m *SQLBackupManager) backupTasksReturning(ctx context.Context, cfg types.B
 				TriggerMode: s.TriggerMode, Priority: s.Priority, Timeout: s.Timeout,
 				Input: s.Input, Output: s.Output, State: s.State, Worker: s.Worker,
 				Retry: s.Retry, RetryInterval: s.RetryInterval, Rollback: s.Rollback,
-				LastRunTime: s.LastRunTime, Settings: s.Settings,
+				LastRunTime: s.LastRunTime, ReadyTime: s.ReadyTime,
+				StartTime: s.StartTime, FinishTime: s.FinishTime, Settings: s.Settings,
 				CallbackToken: s.CallbackToken, ArchiveTime: nowUTC,
 			}
 		}

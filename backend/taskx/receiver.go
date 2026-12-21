@@ -29,6 +29,7 @@ import (
 	"github.com/caiflower/common-tools/pkg/inflight"
 	"github.com/caiflower/common-tools/pkg/logger"
 	"github.com/caiflower/common-tools/pkg/tools"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/model"
 	"github.com/caiflower/dagflow/taskx/executor"
@@ -196,6 +197,7 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 
 	subtaskID := bag.subtask.ID
 	taskID := bag.task.ID
+	metrics.Default().SetReceiverQueue("subtask", float64(len(t.subtaskQueue)), float64(cap(t.subtaskQueue)))
 
 	if !t.prepareSubtaskRun(ctx, bag, false, subtaskID, taskID) {
 		return
@@ -234,6 +236,23 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 		return
 	}
 
+	protoName := string(provider.Protocol())
+	if protoName == "" {
+		protoName = "unknown"
+	}
+	readyAt := bag.subtask.ReadyTime.Time()
+	if readyAt.IsZero() {
+		readyAt = bag.task.ExecuteTime.Time()
+	}
+	if readyAt.IsZero() {
+		readyAt = bag.task.CreateTime.Time()
+	}
+	if !readyAt.IsZero() {
+		metrics.Default().ObserveSubtaskQueue(bag.task.TaskName, bag.subtask.TaskName, protoName, time.Since(readyAt))
+	}
+	metrics.Default().AddSubtaskConcurrency(bag.task.TaskName, bag.subtask.TaskName, "running", 1)
+	defer metrics.Default().AddSubtaskConcurrency(bag.task.TaskName, bag.subtask.TaskName, "running", -1)
+
 	callbackToken := ""
 	if ap, ok := provider.(executor.AsyncCapableProvider); ok && ap.IsAsync() {
 		callbackToken = generateCallbackToken()
@@ -259,9 +278,11 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 		logger.Debugf("[execSubtask] subtask %s was pre-cancelled before execution", subtaskID)
 		return
 	}
+	execStart := time.Now()
 	output, err := t.runExecutor(runCtx, provider,
 		bag.task.TaskName, bag.subtask.TaskName,
 		taskID, subtaskID, bag.task.RequestID, bag.subtask.Input, callbackToken)
+	execDur := time.Since(execStart)
 	wasCancelled := runCtx.Err() == context.Canceled && execCtx.Err() == nil
 	t.unregisterCancel(subtaskID)
 	runCancel()
@@ -275,16 +296,24 @@ func (t *taskReceiver) execSubtask(bag *SubtaskBag) {
 	if err == nil {
 		t.clearBusyState(subtaskID)
 		if receipt, ok := output.(*executor.AsyncReceipt); ok && receipt != nil {
+			metrics.Default().ObserveSubtaskExec(bag.task.TaskName, bag.subtask.TaskName, protoName, "async_submit", "waiting", execDur)
 			t.enterAsyncWaiting(ctx, bag, receipt, callbackToken)
 			return
 		}
+		metrics.Default().ObserveSubtaskExec(bag.task.TaskName, bag.subtask.TaskName, protoName, "sync", string(types.TaskSucceeded), execDur)
 	}
 
 	if errors.Is(err, ErrWorkerBusy) {
+		funcName := extractRemoteFuncName(bag.subtask.Settings, bag.subtask.TaskName)
+		metrics.Default().IncSubtaskBusyRequeue(bag.task.TaskName, bag.subtask.TaskName, funcName)
 		if t.requeueBusySubtask(ctx, bag, false, err) {
 			return
 		}
+		metrics.Default().ObserveSubtaskExec(bag.task.TaskName, bag.subtask.TaskName, protoName, "sync", string(types.TaskFailed), execDur)
 	} else {
+		if err != nil {
+			metrics.Default().ObserveSubtaskExec(bag.task.TaskName, bag.subtask.TaskName, protoName, "sync", string(types.TaskFailed), execDur)
+		}
 		t.clearBusyState(subtaskID)
 	}
 
@@ -338,6 +367,7 @@ func (t *taskReceiver) enterAsyncWaiting(ctx context.Context, bag *SubtaskBag, r
 		logger.Debugf("[execSubtask] subtask %s already converged before SetWaiting", subtaskID)
 		return
 	}
+	metrics.Default().AddSubtaskConcurrency(bag.task.TaskName, bag.subtask.TaskName, "waiting", 1)
 
 	if store := getAsyncLeaseStore(); store != nil {
 		if err := store.Register(ctx, taskID, subtaskID, token, hbTimeout, deadline, leaseExpireAt); err != nil {
@@ -362,6 +392,7 @@ func (t *taskReceiver) execSubtaskRollback(bag *SubtaskBag) {
 
 	subtaskID := bag.subtask.ID
 	taskID := bag.task.ID
+	metrics.Default().SetReceiverQueue("subtaskRollback", float64(len(t.subtaskRollbackQueue)), float64(cap(t.subtaskRollbackQueue)))
 
 	if !t.prepareSubtaskRun(ctx, bag, true, subtaskID, taskID) {
 		return

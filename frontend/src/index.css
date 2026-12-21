@@ -30,6 +30,29 @@ pre,
   font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ========== Elevated Surfaces (Google AI Studio M3) ========== */
+.surface-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.surface-card-interactive {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-card-hover);
+}
+
 /* ========== Scrollbar ========== */
 ::-webkit-scrollbar {
   width: 6px;

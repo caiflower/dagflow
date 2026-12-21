@@ -18,6 +18,9 @@ func TestTablesConfigNormalizedDefaults(t *testing.T) {
 	assert.Equal(t, "subtask_archive", cfg.SubtaskBak)
 	assert.Equal(t, "task_edge", cfg.TaskEdge)
 	assert.Equal(t, "task_edge_archive", cfg.TaskEdgeArchive)
+	assert.Equal(t, "monitor_task_bucket", cfg.MonitorTaskBucket)
+	assert.Equal(t, "monitor_subtask_bucket", cfg.MonitorSubtaskBucket)
+	assert.Equal(t, "monitor_worker_bucket", cfg.MonitorWorkerBucket)
 }
 
 // TestTablesConfigNormalizedPrefixAndOverride verifies Prefix applies to empty fields while explicit overrides win.
@@ -36,6 +39,41 @@ func TestTablesConfigNormalizedPrefixAndOverride(t *testing.T) {
 	assert.Equal(t, "dagflow_subtask_archive", cfg.SubtaskBak)
 	assert.Equal(t, "dagflow_task_edge", cfg.TaskEdge)
 	assert.Equal(t, "dagflow_task_edge_archive", cfg.TaskEdgeArchive)
+	assert.Equal(t, "dagflow_monitor_task_bucket", cfg.MonitorTaskBucket)
+	assert.Equal(t, "dagflow_monitor_subtask_bucket", cfg.MonitorSubtaskBucket)
+	assert.Equal(t, "dagflow_monitor_worker_bucket", cfg.MonitorWorkerBucket)
+}
+
+// TestRedisKeysConfigNormalized verifies default, unified prefix, per-module override, and legacy fallback behavior.
+func TestRedisKeysConfigNormalized(t *testing.T) {
+	def := (RedisKeysConfig{}).Normalized()
+	assert.Equal(t, "taskx", def.Taskx)
+	assert.Equal(t, "dagflow:node", def.Node)
+	assert.Equal(t, "dagflow:func", def.Func)
+	assert.Equal(t, "dagflow:submit:idem", def.SubmitIdem)
+
+	prefixed := (RedisKeysConfig{Prefix: ":prod_env:"}).Normalized()
+	assert.Equal(t, "prod_env:taskx", prefixed.Taskx)
+	assert.Equal(t, "prod_env:node", prefixed.Node)
+	assert.Equal(t, "prod_env:func", prefixed.Func)
+	assert.Equal(t, "prod_env:submit:idem", prefixed.SubmitIdem)
+
+	override := (RedisKeysConfig{
+		Prefix: "prod_env",
+		Taskx:  "legacy_taskx",
+		Node:   "custom:node:",
+	}).Normalized("ignored_legacy")
+	assert.Equal(t, "legacy_taskx", override.Taskx)
+	assert.Equal(t, "custom:node", override.Node)
+	assert.Equal(t, "prod_env:func", override.Func)
+	assert.Equal(t, "prod_env:submit:idem", override.SubmitIdem)
+
+	legacy := (Config{
+		Storage:   StorageConfig{RedisKeyPrefix: "old_taskx"},
+		RedisKeys: RedisKeysConfig{Prefix: "env_a"},
+	})
+	assert.Equal(t, "old_taskx", legacy.TaskxRedisKeys(16).Prefix)
+	assert.Equal(t, "env_a:node", legacy.ResolvedRedisKeys().Node)
 }
 
 // TestBackupConfigDefaultsAndExplicitZeroRetention verifies 24h default age and explicit 0 retention disables auto-drop.

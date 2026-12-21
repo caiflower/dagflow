@@ -22,7 +22,7 @@ web:
   - name: dagflow
     addr: "0.0.0.0:8080"
     enable_pprof: true
-    enable_metrics: false
+    enable_metrics: true
 
 database:
   - name: dagflow

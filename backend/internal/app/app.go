@@ -28,6 +28,7 @@ import (
 	"github.com/caiflower/common-tools/web"
 	webconfig "github.com/caiflower/common-tools/web/app/server/config"
 	"github.com/caiflower/dagflow/internal/config"
+	"github.com/caiflower/dagflow/internal/monitor"
 	"github.com/caiflower/dagflow/internal/noderegistry"
 	"github.com/caiflower/dagflow/internal/provider"
 	"github.com/caiflower/dagflow/internal/provider/remoteexec"
@@ -35,7 +36,9 @@ import (
 	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 	httptransport "github.com/caiflower/dagflow/internal/transport/http"
 	kafkatransport "github.com/caiflower/dagflow/internal/transport/kafka"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx"
+	"github.com/uptrace/bun"
 )
 
 // App owns the assembled DAGFlow server components and their startup wiring.
@@ -105,12 +108,42 @@ func (a *App) initServices() {
 	execGrpcSvc := grpctransport.NewExecutionGrpcService(execSvc)
 
 	a.redisClient = initRedis()
-	taskx.SetAsyncRedisClient(a.redisClient, config.Prop.Storage.RedisKeyPrefix)
+	redisKeys := config.Prop.ResolvedRedisKeys()
+	taskx.SetAsyncRedisClient(a.redisClient, redisKeys.Taskx)
 
-	a.nodeReg = noderegistry.NewNodeRegistry(a.redisClient)
+	a.nodeReg = noderegistry.NewNodeRegistryWithPrefix(a.redisClient, redisKeys.Node, redisKeys.Func)
 	provider.SetNodeRegistry(a.nodeReg)
 	service.SetExecutionRedisClient(a.redisClient)
+	service.SetExecutionIdempotencyKeyPrefix(redisKeys.SubmitIdem)
 	bean.AddBean(a.nodeReg)
+
+	monCfg := config.Prop.Monitor.Normalized()
+	tableCfg := config.Prop.Tables.Normalized()
+	monTables := monitor.BuiltinTableConfig{
+		TaskBucket:    tableCfg.MonitorTaskBucket,
+		SubtaskBucket: tableCfg.MonitorSubtaskBucket,
+		WorkerBucket:  tableCfg.MonitorWorkerBucket,
+	}
+	var monDB = (*bun.DB)(nil)
+	if a.dbClient != nil {
+		monDB = a.dbClient.GetDB()
+	}
+	if monCfg.Enabled {
+		recorders := []metrics.MetricsRecorder{metrics.NewPrometheusRecorder(nil)}
+		if monCfg.Builtin.Enabled && monDB != nil {
+			builtinRec := monitor.NewBuiltInRecorderWithTables(monDB, "", monCfg.Builtin.FlushInterval, monCfg.Builtin.RetentionDays, monTables)
+			recorders = append(recorders, builtinRec)
+			global.DefaultResourceManger.AddDaemon(builtinRec)
+		}
+		if len(recorders) == 1 {
+			metrics.SetDefault(recorders[0])
+		} else {
+			metrics.SetDefault(metrics.NewMultiRecorder(recorders...))
+		}
+		collector := monitor.NewSnapshotCollector(a.nodeReg, monCfg.SnapshotInterval)
+		global.DefaultResourceManger.AddDaemon(collector)
+	}
+	monHandler := monitor.NewHandler(monCfg, monitor.NewQueryProvider(monCfg, monDB, monTables), flowSvc, a.nodeReg)
 
 	a.grpcServer.SetServices(grpctransport.ServerDeps{
 		Flow:         flowGrpcSvc,
@@ -123,6 +156,7 @@ func (a *App) initServices() {
 		Protocol:     protoGrpcSvc,
 		Execution:    execGrpcSvc,
 		NodeRegistry: a.nodeReg,
+		Monitor:      monHandler,
 	}
 }
 
@@ -137,6 +171,7 @@ func (a *App) initWeb() {
 		webconfig.WithAddr(webCfg.Addr),
 		webconfig.WithEnablePprof(webCfg.EnablePprof),
 		webconfig.WithEnableSwagger(webCfg.EnableSwagger),
+		webconfig.WithMetrics(webCfg.EnableMetrics),
 	)
 
 	httptransport.RegisterRoutes(a.engine, a.httpHandlers)

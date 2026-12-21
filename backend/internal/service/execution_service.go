@@ -27,15 +27,16 @@ import (
 )
 
 const (
-	defaultIdempotencyTTL   = 30 * time.Second
-	idempotencyRedisKeyPref = "dagflow:submit:idem:"
-	insertRecordMaxAttempts = 3
-	releaseLockLuaScript    = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
+	defaultIdempotencyTTL          = 30 * time.Second
+	defaultIdempotencyRedisKeyPref = "dagflow:submit:idem:"
+	insertRecordMaxAttempts        = 3
+	releaseLockLuaScript           = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
 )
 
 var (
-	execRedisMu     sync.RWMutex
-	execRedisClient v2.RedisClient
+	execRedisMu          sync.RWMutex
+	execRedisClient      v2.RedisClient
+	execIdempotencyPref  = defaultIdempotencyRedisKeyPref
 )
 
 // SetExecutionRedisClient configures the shared Redis client used for submission idempotency locks.
@@ -45,11 +46,30 @@ func SetExecutionRedisClient(c v2.RedisClient) {
 	execRedisMu.Unlock()
 }
 
+// SetExecutionIdempotencyKeyPrefix configures the Redis key prefix used for submission idempotency locks.
+func SetExecutionIdempotencyKeyPrefix(prefix string) {
+	p := strings.Trim(prefix, ":")
+	execRedisMu.Lock()
+	if p == "" {
+		execIdempotencyPref = defaultIdempotencyRedisKeyPref
+	} else {
+		execIdempotencyPref = p + ":"
+	}
+	execRedisMu.Unlock()
+}
+
 func getExecutionRedisClient() v2.RedisClient {
 	execRedisMu.RLock()
 	c := execRedisClient
 	execRedisMu.RUnlock()
 	return c
+}
+
+func getExecutionIdempotencyKeyPrefix() string {
+	execRedisMu.RLock()
+	p := execIdempotencyPref
+	execRedisMu.RUnlock()
+	return p
 }
 
 // Execution 执行记录
@@ -254,7 +274,7 @@ func (s *ExecutionService) acquireIdempotencyLock(ctx context.Context, lockKey s
 	if ttl <= 0 {
 		ttl = defaultIdempotencyTTL
 	}
-	fullKey := rc.Cmd().Key(idempotencyRedisKeyPref + lockKey)
+	fullKey := rc.Cmd().Key(getExecutionIdempotencyKeyPrefix() + lockKey)
 	token := tools.GenerateId("lock")
 	acquired, err := rc.Cmd().SetNX(ctx, fullKey, token, ttl).Result()
 	if err != nil {

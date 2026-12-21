@@ -28,6 +28,7 @@ import (
 
 	"github.com/caiflower/common-tools/pkg/basic"
 	"github.com/caiflower/common-tools/pkg/inflight"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/backup"
 	"github.com/caiflower/dagflow/taskx/dao"
 	"github.com/caiflower/dagflow/taskx/dao/cached"
@@ -732,6 +733,7 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 				_, _ = t.TaskDao.SetState(ctx, task.GetID(), string(types.TaskSucceeded))
 				task.task.State = string(types.TaskSucceeded)
 			}
+			recordTaskFinishedMetric(&task.task)
 			logger.Debugf("[analysisTask] task=%s finished, state=%s", task.GetID(), task.getState())
 			// Task finished (rollback finished), remove from cache to prevent memory leaks
 			t.deleteTaskCache(task.GetID())
@@ -779,6 +781,7 @@ func (t *taskDispatcher) analysisTask(ctx context.Context, task *Task, subtaskMa
 		logger.Debugf("[analysisTask] task=%s rollbacks finished, marking failed", task.GetID())
 		_, _ = t.TaskDao.SetState(ctx, task.GetID(), string(types.TaskFailed))
 		task.task.State = string(types.TaskFailed)
+		recordTaskFinishedMetric(&task.task)
 		// Task completed (rollback finished), remove from cache to prevent memory leaks
 		t.deleteTaskCache(task.GetID())
 		return
@@ -1010,6 +1013,23 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		return t.TaskDao.CASWorkerAndState(ctx, runningTasks[i].ID, nodeName, string(types.TaskRunning), runningTasks[i].Worker)
 	}, nil, func(i int, nodeName string) {
 		taskAllocatedWorker[runningTasks[i].ID] = nodeName
+		if runningTasks[i].FirstRunTime.Time().IsZero() {
+			now := time.Now()
+			runningTasks[i].FirstRunTime = basic.NewFromTime(now)
+			if parent := taskByID[runningTasks[i].ID]; parent != nil {
+				parent.FirstRunTime = runningTasks[i].FirstRunTime
+			}
+			if cachedTask, ok := t.taskCache.GetIfPresent(runningTasks[i].ID); ok {
+				cachedTask.task.FirstRunTime = runningTasks[i].FirstRunTime
+			}
+			scheduledAt := runningTasks[i].CreateTime.Time()
+			if execAt := runningTasks[i].ExecuteTime.Time(); !execAt.IsZero() && execAt.After(scheduledAt) {
+				scheduledAt = execAt
+			}
+			if !scheduledAt.IsZero() {
+				metrics.Default().ObserveTaskQueue(runningTasks[i].TaskName, runningTasks[i].Urgent, now.Sub(scheduledAt))
+			}
+		}
 	}, getAffinity)
 
 	// Allocate subtask execution nodes
@@ -1063,6 +1083,9 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		st := runningSubtasks[i]
 		st.Worker = nodeName
 		st.State = string(types.TaskRunning)
+		if st.ReadyTime.Time().IsZero() {
+			st.ReadyTime = basic.NewFromTime(time.Now())
+		}
 		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
 			st.Input = input
 			if cachedTask, ok := t.taskCache.GetIfPresent(st.TaskID); ok {

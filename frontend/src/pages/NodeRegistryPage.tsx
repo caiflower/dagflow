@@ -86,21 +86,21 @@ export default function NodeRegistryPage() {
   const offlineCount = nodes.length - onlineCount;
 
   return (
-    <div className="p-6 space-y-5 animate-fade-in">
+    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-            Node Registry
+          <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            节点管理
           </h1>
           <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            Registered remote function nodes
+            查看已注册的 RemoteFunc 执行器节点、在线心跳与两级并发容量
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Auto-refresh
+              自动刷新
             </label>
             <label className="relative inline-flex items-center cursor-pointer">
               <input
@@ -115,11 +115,12 @@ export default function NodeRegistryPage() {
             <select
               value={refreshInterval}
               onChange={(e) => setRefreshInterval(Number(e.target.value))}
-              className="text-xs rounded-md px-2 py-1 outline-none"
+              className="text-xs rounded-lg px-2.5 py-1.5 outline-none"
               style={{
-                background: 'var(--bg-input)',
+                background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-default)',
                 color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-sm)',
               }}
             >
               <option value={5}>5s</option>
@@ -131,37 +132,41 @@ export default function NodeRegistryPage() {
           <button
             onClick={fetchNodes}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all duration-150"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150"
             style={{
               background: 'var(--bg-secondary)',
               color: 'var(--text-primary)',
-              border: '1px solid var(--border-subtle)',
+              border: '1px solid var(--border-default)',
+              boxShadow: 'var(--shadow-sm)',
               opacity: loading ? 0.7 : 1,
               cursor: loading ? 'not-allowed' : 'pointer',
             }}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            刷新
           </button>
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="flex gap-6 text-sm">
-        <span style={{ color: 'var(--text-secondary)' }}>
-          Total: <strong style={{ color: 'var(--text-primary)' }}>{nodes.length}</strong>
-        </span>
-        <span style={{ color: 'var(--success)' }}>
-          Online: <strong>{onlineCount}</strong>
-        </span>
-        <span style={{ color: 'var(--danger)' }}>
-          Offline: <strong>{offlineCount}</strong>
-        </span>
+      {/* Stats Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="surface-card px-5 py-4">
+          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>已注册节点</div>
+          <div className="text-2xl font-bold mt-1.5 tabular-nums" style={{ color: 'var(--text-primary)' }}>{nodes.length}</div>
+        </div>
+        <div className="surface-card px-5 py-4">
+          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>在线节点</div>
+          <div className="text-2xl font-bold mt-1.5 tabular-nums" style={{ color: 'var(--success)' }}>{onlineCount}</div>
+        </div>
+        <div className="surface-card px-5 py-4">
+          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>离线节点</div>
+          <div className="text-2xl font-bold mt-1.5 tabular-nums" style={{ color: offlineCount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{offlineCount}</div>
+        </div>
       </div>
 
       {/* Search */}
       <Input
-        placeholder="Search by node ID, address, or function name..."
+        placeholder="按节点 ID、地址或函数名搜索..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />

@@ -6,7 +6,8 @@
 
 ## 1. 命名规范与前缀配置
 
-- **`taskx` DAO 层所有 Key**均以 `{prefix}` 为前缀，默认值为 `taskx`，可通过 `backend/etc/config.yaml` 中的 `storage.redis_key_prefix`（或 `taskx.Config.RedisKeys.Prefix`）自定义。
+- **统一前缀配置**：全部 Redis Key 的命名空间由 `backend/etc/config.yaml` 中的 `redis_keys` 统一管理（`redis_keys.prefix` 默认为 `dagflow`，自动派生 `taskx` / `node` / `func` / `submit_idem` 四组子前缀，也支持按模块单独覆写；旧版 `storage.redis_key_prefix` 仍保留作为向后兼容回退）。
+- **`taskx` DAO 与异步租约 Key**均以 `{taskx_prefix}`（下文简写 `{prefix}`）为前缀：当 `redis_keys.prefix: "dagflow"` 且未覆写 `redis_keys.taskx` 时默认为 `dagflow:taskx`（若 `redis_keys.prefix` 为空则默认 `taskx`），也可通过 `redis_keys.taskx` 或 `taskx.Config.RedisKeys.Prefix` 自定义。
 - **实体与任务索引 Key** 采用 Redis Cluster Hash Tag（`{id}`），保证同一 `taskID` 下的 `task:{taskID}`、`task:{taskID}:subtasks`、`task:{taskID}:edges` 落在同一 Hash Slot。
 - **存储模式差异**：
   - `storage.backend: "sql"`：不使用 `taskx` DAO 缓存 Key；若主服务配置了 Redis，仍会使用 `{prefix}:async:*` 托管异步长任务的租约与实时进度。
@@ -28,9 +29,9 @@
 | `{prefix}:cache:warmup:lock` | String | 集群预热分布式互斥锁 | `both` | `warmup_lock_ttl`（默认 `30s`）；预热结束由 Lua 校验 owner 后释放 |
 | `{prefix}:async:lease` | ZSet | 异步长任务租约过期索引（按过期时间排序） | 全部模式（配置 Redis 时） | 无 TTL；`ReportProgress` 续期 `ZADD`，终态/超时 `ZREM` |
 | `{prefix}:async:meta:{subtaskID}` | Hash | 异步长任务元数据、实时进度与取消标记 | 全部模式（配置 Redis 时） | `deadline + 10m`（至少 `10m`）；终态/超时主动 `DEL` |
-| `dagflow:node:{nodeID}` | String | 远程执行器节点注册信息（`noderegistry`） | 全部模式 | `5m`（心跳续期） |
-| `dagflow:func:{funcName}` | Set | 函数名到注册节点 ID 的映射（`noderegistry`） | 全部模式 | 随节点注册/反注册维护 |
-| `dagflow:submit:idem:{key}` | String | 异步提交幂等锁（`execution_service`） | 全部模式 | `idempotency_ttl`（防并发重复提交） |
+| `{node_prefix}:{nodeID}` | String | 远程执行器节点注册信息（`noderegistry`，默认 `dagflow:node:{nodeID}`） | 全部模式 | `5m`（心跳续期） |
+| `{func_prefix}:{funcName}` | Set | 函数名到注册节点 ID 的映射（`noderegistry`，默认 `dagflow:func:{funcName}`） | 全部模式 | 随节点注册/反注册维护 |
+| `{submit_idem_prefix}:{key}` | String | 异步提交幂等锁（`execution_service`，默认 `dagflow:submit:idem:{key}`） | 全部模式 | `idempotency_ttl`（防并发重复提交） |
 
 ---
 
@@ -199,10 +200,10 @@
 
 ## 8. 附录：非 `taskx` 模块的 Redis Key（`noderegistry` / `execution_service`）
 
-主服务中的远程执行器注册中心（`backend/internal/noderegistry/registry.go`）与异步提交幂等控制（`backend/internal/service/execution_service.go`）使用独立前缀 `dagflow:`，与 `taskx` 互不冲突：
+主服务中的远程执行器注册中心（`backend/internal/noderegistry/registry.go`）与异步提交幂等控制（`backend/internal/service/execution_service.go`）同样通过 `redis_keys` 统一配置（默认前缀基于 `redis_keys.prefix: "dagflow"` 派生，也可通过 `redis_keys.node`、`redis_keys.func`、`redis_keys.submit_idem` 分别覆写）：
 
 | Key 模板 | 类型 | 内容与作用 | TTL |
 | :--- | :--- | :--- | :--- |
-| `dagflow:node:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`、`maxConcurrency`、`activeCount`、`funcMaxConcurrency`、`funcActiveCounts`），记录在线远程执行器节点及两级并发容量/实时负载 | `5m`（心跳超时阈值 `30s`） |
-| `dagflow:func:{funcName}` | Set | 注册了该远程函数的所有 `nodeID` 集合，用于按函数名发现可用执行节点 | 无 TTL（随注册/注销维护） |
-| `dagflow:submit:idem:{key}` | String | 异步提交幂等分布式锁（写入执行 ID / 占位值），防止 Kafka 重投或并发请求重复创建执行记录 | `idempotency_ttl`（默认由提交配置控制） |
+| `{node_prefix}:{nodeID}` | String | JSON 序列化的 `NodeInfo`（`nodeId`、`address`、`functions`、`lastHeartbeat`、`maxConcurrency`、`activeCount`、`funcMaxConcurrency`、`funcActiveCounts`），记录在线远程执行器节点及两级并发容量/实时负载 | `5m`（心跳超时阈值 `30s`） |
+| `{func_prefix}:{funcName}` | Set | 注册了该远程函数的所有 `nodeID` 集合，用于按函数名发现可用执行节点 | 无 TTL（随注册/注销维护） |
+| `{submit_idem_prefix}:{key}` | String | 异步提交幂等分布式锁（写入执行 ID / 占位值），防止 Kafka 重投或并发请求重复创建执行记录 | `idempotency_ttl`（默认由提交配置控制） |

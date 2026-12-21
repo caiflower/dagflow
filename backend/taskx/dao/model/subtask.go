@@ -24,6 +24,9 @@ type Subtask struct {
 	RetryInterval int32      `bun:"retry_interval,notnull" json:"retryInterval"`
 	Rollback      string     `bun:"rollback,notnull" json:"rollback"`
 	LastRunTime   basic.Time `bun:"last_run_time" json:"lastRunTime"`
+	ReadyTime     basic.Time `bun:"ready_time" json:"readyTime"`
+	StartTime     basic.Time `bun:"start_time" json:"startTime"`
+	FinishTime    basic.Time `bun:"finish_time" json:"finishTime"`
 	Settings      string     `bun:"settings,notnull,type:varchar(4096)" json:"settings"`
 	CallbackToken string     `bun:"callback_token,notnull" json:"callbackToken"`
 }

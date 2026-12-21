@@ -8,6 +8,7 @@ import (
 
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
 	"github.com/caiflower/dagflow/internal/noderegistry"
+	"github.com/caiflower/dagflow/pkg/metrics"
 	"github.com/caiflower/dagflow/taskx/executor"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -50,11 +51,20 @@ func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskDat
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	execMode := p.ExecMode
+	if execMode == "" {
+		execMode = "sync"
+	}
+
 	var lastBusyMsg string
 	for i := 0; i < attempts; i++ {
 		node := candidates[i]
+		callStart := time.Now()
 		res, busy, busyMsg, execErr := p.invokeNode(callCtx, node, data)
+		callDur := time.Since(callStart)
 		if busy {
+			metrics.Default().ObserveRemoteFuncCall(node.NodeID, p.FuncName, execMode, "busy", callDur)
+			metrics.Default().IncRemoteFuncFailover(p.FuncName, "busy_retry")
 			lastBusyMsg = busyMsg
 			if p.Pool != nil {
 				p.Pool.MarkBusy(node.NodeID, p.FuncName)
@@ -62,11 +72,17 @@ func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskDat
 			continue
 		}
 		if execErr != nil {
+			metrics.Default().ObserveRemoteFuncCall(node.NodeID, p.FuncName, execMode, "error", callDur)
 			return nil, execErr
+		}
+		metrics.Default().ObserveRemoteFuncCall(node.NodeID, p.FuncName, execMode, "ok", callDur)
+		if i > 0 {
+			metrics.Default().IncRemoteFuncFailover(p.FuncName, "failover_ok")
 		}
 		return res, nil
 	}
 
+	metrics.Default().IncRemoteFuncFailover(p.FuncName, "exhausted")
 	return nil, fmt.Errorf("%w: function %q (%s)", executor.ErrWorkerBusy, p.FuncName, lastBusyMsg)
 }
 

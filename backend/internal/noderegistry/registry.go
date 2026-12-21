@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/caiflower/common-tools/pkg/json"
@@ -15,10 +16,10 @@ import (
 )
 
 const (
-	keyPrefixNode      = "dagflow:node:"
-	keyPrefixFunc      = "dagflow:func:"
-	nodeTTL            = 5 * time.Minute
-	heartbeatThreshold = 30 * time.Second
+	defaultKeyPrefixNode = "dagflow:node:"
+	defaultKeyPrefixFunc = "dagflow:func:"
+	nodeTTL              = 5 * time.Minute
+	heartbeatThreshold   = 30 * time.Second
 )
 
 type NodeInfo struct {
@@ -34,12 +35,32 @@ type NodeInfo struct {
 
 type NodeRegistry struct {
 	pb.UnimplementedNodeRegistryServer
-	redis    v2.RedisClient
-	timeFunc func() time.Time
+	redis         v2.RedisClient
+	timeFunc      func() time.Time
+	nodeKeyPrefix string
+	funcKeyPrefix string
+}
+
+func normalizeKeyPrefix(prefix, fallback string) string {
+	p := strings.Trim(prefix, ":")
+	if p == "" {
+		return fallback
+	}
+	return p + ":"
 }
 
 func NewNodeRegistry(client v2.RedisClient) *NodeRegistry {
-	return &NodeRegistry{redis: client, timeFunc: time.Now}
+	return NewNodeRegistryWithPrefix(client, "", "")
+}
+
+// NewNodeRegistryWithPrefix creates a NodeRegistry with custom Redis key prefixes for node and func keys.
+func NewNodeRegistryWithPrefix(client v2.RedisClient, nodePrefix, funcPrefix string) *NodeRegistry {
+	return &NodeRegistry{
+		redis:         client,
+		timeFunc:      time.Now,
+		nodeKeyPrefix: normalizeKeyPrefix(nodePrefix, defaultKeyPrefixNode),
+		funcKeyPrefix: normalizeKeyPrefix(funcPrefix, defaultKeyPrefixFunc),
+	}
 }
 
 func (r *NodeRegistry) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -61,7 +82,7 @@ func (r *NodeRegistry) Register(ctx context.Context, req *pb.RegisterRequest) (*
 		return nil, fmt.Errorf("marshal node info: %w", err)
 	}
 
-	nodeKey := keyPrefixNode + req.NodeId
+	nodeKey := r.nodeKeyPrefix + req.NodeId
 	var oldFunctions []string
 	if prevData, err := r.redis.Cmd().Get(ctx, nodeKey).Bytes(); err == nil {
 		var prevInfo NodeInfo
@@ -77,14 +98,14 @@ func (r *NodeRegistry) Register(ctx context.Context, req *pb.RegisterRequest) (*
 	newFuncSet := make(map[string]struct{}, len(req.Functions))
 	for _, fn := range req.Functions {
 		newFuncSet[fn] = struct{}{}
-		funcKey := keyPrefixFunc + fn
+		funcKey := r.funcKeyPrefix + fn
 		if err := r.redis.Cmd().SAdd(ctx, funcKey, req.NodeId).Err(); err != nil {
 			return nil, fmt.Errorf("redis sadd func index: %w", err)
 		}
 	}
 	for _, oldFn := range oldFunctions {
 		if _, exists := newFuncSet[oldFn]; !exists {
-			_ = r.redis.Cmd().SRem(ctx, keyPrefixFunc+oldFn, req.NodeId).Err()
+			_ = r.redis.Cmd().SRem(ctx, r.funcKeyPrefix+oldFn, req.NodeId).Err()
 		}
 	}
 
@@ -92,7 +113,7 @@ func (r *NodeRegistry) Register(ctx context.Context, req *pb.RegisterRequest) (*
 }
 
 func (r *NodeRegistry) Heartbeat(ctx context.Context, req *pb.HeartbeatRequest) (*pb.HeartbeatResponse, error) {
-	nodeKey := keyPrefixNode + req.NodeId
+	nodeKey := r.nodeKeyPrefix + req.NodeId
 
 	data, err := r.redis.Cmd().Get(ctx, nodeKey).Bytes()
 	if err != nil {
@@ -132,7 +153,7 @@ func (r *NodeRegistry) ListNodes(ctx context.Context, _ *pb.ListNodesRequest) (*
 	seen := make(map[string]struct{})
 	var cursor uint64
 	for {
-		batch, nextCursor, err := r.redis.Cmd().Scan(ctx, cursor, keyPrefixNode+"*", 100).Result()
+		batch, nextCursor, err := r.redis.Cmd().Scan(ctx, cursor, r.nodeKeyPrefix+"*", 100).Result()
 		if err != nil {
 			return nil, fmt.Errorf("redis scan nodes: %w", err)
 		}
@@ -167,7 +188,7 @@ func (r *NodeRegistry) ListNodes(ctx context.Context, _ *pb.ListNodesRequest) (*
 }
 
 func (r *NodeRegistry) GetNode(ctx context.Context, req *pb.GetNodeRequest) (*pb.GetNodeResponse, error) {
-	nodeKey := keyPrefixNode + req.NodeId
+	nodeKey := r.nodeKeyPrefix + req.NodeId
 
 	data, err := r.redis.Cmd().Get(ctx, nodeKey).Bytes()
 	if err != nil {
@@ -188,7 +209,7 @@ func (r *NodeRegistry) GetNode(ctx context.Context, req *pb.GetNodeRequest) (*pb
 }
 
 func (r *NodeRegistry) GetNodesForFunc(ctx context.Context, funcName string) ([]NodeInfo, error) {
-	funcKey := keyPrefixFunc + funcName
+	funcKey := r.funcKeyPrefix + funcName
 	nodeIDs, err := r.redis.Cmd().SMembers(ctx, funcKey).Result()
 	if err != nil {
 		return nil, fmt.Errorf("redis smembers func index: %w", err)
@@ -197,7 +218,7 @@ func (r *NodeRegistry) GetNodesForFunc(ctx context.Context, funcName string) ([]
 	now := r.timeFunc().Unix()
 	var nodes []NodeInfo
 	for _, nodeID := range nodeIDs {
-		nodeKey := keyPrefixNode + nodeID
+		nodeKey := r.nodeKeyPrefix + nodeID
 		data, err := r.redis.Cmd().Get(ctx, nodeKey).Bytes()
 		if err != nil {
 			if errors.Is(err, redis.Nil) {

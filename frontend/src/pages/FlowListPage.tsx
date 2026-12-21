@@ -82,15 +82,15 @@ export default function FlowListPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8">
+    <div className="max-w-[1440px] mx-auto px-8 py-7">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-end justify-between mb-7">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-            Flows
+          <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            Flows 编排
           </h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            管理和编排你的工作流
+          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+            管理和编排你的 DAG 工作流拓扑与节点配置
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -133,26 +133,12 @@ export default function FlowListPage() {
           加载中...
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {flows.map((flow) => (
             <div
               key={flow.id}
-              className="group rounded-[var(--radius-lg)] p-4 cursor-pointer transition-all duration-200"
-              style={{
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-subtle)',
-              }}
+              className="group surface-card-interactive p-5 cursor-pointer"
               onClick={() => navigate(`/flows/${flow.id}`)}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--accent-primary)';
-                e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-                e.currentTarget.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-subtle)';
-                e.currentTarget.style.boxShadow = '';
-                e.currentTarget.style.transform = '';
-              }}
             >
               <div className="flex items-start justify-between">
                 <div className="flex items-start gap-3">

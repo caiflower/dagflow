@@ -68,8 +68,11 @@ func TestAllocateWorker_SubtaskFollowsReallocatedTaskWorker(t *testing.T) {
 		allocateWorkerInflight: inflight.NewInFlight(),
 		randSource:             rand.New(rand.NewSource(1)),
 	}
+	d.taskCache = d.newTaskCache()
 
 	task := &model.Task{ID: "task-1", Worker: "node-a", State: "running"}
+	cachedTask := &Task{task: *task}
+	d.taskCache.Set(task.ID, cachedTask)
 	const subtaskCount = 20
 	subtasks := make([]*model.Subtask, 0, subtaskCount)
 	for i := 0; i < subtaskCount; i++ {
@@ -80,6 +83,7 @@ func TestAllocateWorker_SubtaskFollowsReallocatedTaskWorker(t *testing.T) {
 
 	newWorker := taskDAO.workers[task.ID]
 	require.Contains(t, []string{"node-b", "node-c"}, newWorker, "task should move off the dead worker")
+	assert.False(t, cachedTask.task.FirstRunTime.Time().IsZero(), "firstRunTime should sync to taskCache")
 	require.Len(t, subtaskDAO.workers, subtaskCount)
 	for id, w := range subtaskDAO.workers {
 		assert.Equal(t, newWorker, w, "subtask %s should follow the task's new worker", id)

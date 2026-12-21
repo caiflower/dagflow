@@ -1019,8 +1019,10 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 			if parent := taskByID[runningTasks[i].ID]; parent != nil {
 				parent.FirstRunTime = runningTasks[i].FirstRunTime
 			}
-			if cachedTask, ok := t.taskCache.GetIfPresent(runningTasks[i].ID); ok {
-				cachedTask.task.FirstRunTime = runningTasks[i].FirstRunTime
+			if t.taskCache != nil {
+				if cachedTask, ok := t.taskCache.GetIfPresent(runningTasks[i].ID); ok && cachedTask != nil {
+					cachedTask.task.FirstRunTime = runningTasks[i].FirstRunTime
+				}
 			}
 			scheduledAt := runningTasks[i].CreateTime.Time()
 			if execAt := runningTasks[i].ExecuteTime.Time(); !execAt.IsZero() && execAt.After(scheduledAt) {
@@ -1088,9 +1090,11 @@ func (t *taskDispatcher) allocateWorker(ctx context.Context, _runningTasks []*mo
 		}
 		if input, hasPendingInput := pendingInputs[st.ID]; hasPendingInput {
 			st.Input = input
-			if cachedTask, ok := t.taskCache.GetIfPresent(st.TaskID); ok {
-				if cachedSub, ok := cachedTask.subtaskMap[st.ID]; ok {
-					cachedSub.subtask.Input = input
+			if t.taskCache != nil {
+				if cachedTask, ok := t.taskCache.GetIfPresent(st.TaskID); ok && cachedTask != nil {
+					if cachedSub, ok := cachedTask.subtaskMap[st.ID]; ok {
+						cachedSub.subtask.Input = input
+					}
 				}
 			}
 		}

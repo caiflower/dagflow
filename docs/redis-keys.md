@@ -1,16 +1,40 @@
 # DAGFlow Redis Key 设计与内容说明
 
-本文档完整说明 DAGFlow 中所有 Redis Key 的命名规范、数据结构、存储内容、生命周期（TTL / 清理策略）以及在不同存储模式（`redis` / `both`）下的行为差异，便于开发排障与线上运维。
+本文档完整说明 DAGFlow 中所有 Redis Key 的命名规范、统一前缀配置、数据结构、存储内容、生命周期（TTL / 清理策略）以及在不同存储模式（`sql` / `both`）下的行为差异，便于开发排障与线上运维。
 
 ---
 
-## 1. 命名规范与前缀配置
+## 1. 命名规范与统一前缀配置
 
-- **统一前缀配置**：全部 Redis Key 的命名空间由 `backend/etc/config.yaml` 中的 `redis_keys` 统一管理（`redis_keys.prefix` 默认为 `dagflow`，自动派生 `taskx` / `node` / `func` / `submit_idem` 四组子前缀，也支持按模块单独覆写；旧版 `storage.redis_key_prefix` 仍保留作为向后兼容回退）。
-- **`taskx` DAO 与异步租约 Key**均以 `{taskx_prefix}`（下文简写 `{prefix}`）为前缀：当 `redis_keys.prefix: "dagflow"` 且未覆写 `redis_keys.taskx` 时默认为 `dagflow:taskx`（若 `redis_keys.prefix` 为空则默认 `taskx`），也可通过 `redis_keys.taskx` 或 `taskx.Config.RedisKeys.Prefix` 自定义。
+### 1.1 配置文件统一管理
+
+全部 Redis Key 的命名空间由 `backend/etc/config.yaml` 中的 `redis_keys` 统一管理，多环境共享同一 Redis 实例时只需修改 `redis_keys.prefix` 即可隔离全部 12 类 Key，同时支持按模块单独覆写：
+
+```yaml
+redis_keys:
+  prefix: "dagflow"
+  # 以下子前缀均为可选，留空时基于 prefix 自动派生（首尾多余冒号会自动裁剪）：
+  # taskx: ""         # 默认 "{prefix}:taskx"（prefix 为空时默认 "taskx"）
+  # node: ""          # 默认 "{prefix}:node"（prefix 为空时默认 "dagflow:node"）
+  # func: ""          # 默认 "{prefix}:func"（prefix 为空时默认 "dagflow:func"）
+  # submit_idem: ""   # 默认 "{prefix}:submit:idem"（prefix 为空时默认 "dagflow:submit:idem"）
+```
+
+**派生与兼容优先级：**
+
+| 模块 | 配置项 | 生效优先级与默认值 |
+| :--- | :--- | :--- |
+| `taskx` DAO 缓存 & 异步租约 | `redis_keys.taskx` | `redis_keys.taskx` > 旧字段 `storage.redis_key_prefix` > `"{redis_keys.prefix}:taskx"` > `"taskx"` |
+| `noderegistry` 节点信息 | `redis_keys.node` | `redis_keys.node` > `"{redis_keys.prefix}:node"`（`prefix` 为空时为 `"dagflow:node"`） |
+| `noderegistry` 函数索引 | `redis_keys.func` | `redis_keys.func` > `"{redis_keys.prefix}:func"`（`prefix` 为空时为 `"dagflow:func"`） |
+| `execution_service` 提交幂等锁 | `redis_keys.submit_idem` | `redis_keys.submit_idem` > `"{redis_keys.prefix}:submit:idem"`（`prefix` 为空时为 `"dagflow:submit:idem"`） |
+
+### 1.2 命名规范与存储模式差异
+
+- **`taskx` DAO 与异步租约 Key**均以 `{taskx_prefix}`（下文简写 `{prefix}`）为前缀，默认值为 `dagflow:taskx`（当 `redis_keys.prefix: "dagflow"` 且未覆写 `redis_keys.taskx` 时）。
 - **实体与任务索引 Key** 采用 Redis Cluster Hash Tag（`{id}`），保证同一 `taskID` 下的 `task:{taskID}`、`task:{taskID}:subtasks`、`task:{taskID}:edges` 落在同一 Hash Slot。
 - **存储模式差异**：
-  - `storage.backend: "sql"`：不使用 `taskx` DAO 缓存 Key；若主服务配置了 Redis，仍会使用 `{prefix}:async:*` 托管异步长任务的租约与实时进度。
+  - `storage.backend: "sql"`：不使用 `taskx` DAO 缓存 Key；若主服务配置了 Redis，仍会使用 `{prefix}:async:*`、`{node_prefix}:*`、`{func_prefix}:*`、`{submit_idem_prefix}:*`。
   - `storage.backend: "redis"`：已下线，配置后启动时直接报错。纯 Redis 无法在取消任务时原子地检查子任务状态，请改用 `"sql"` 或 `"both"`。
   - `storage.backend: "both"`：SQL 作为持久化真源，Redis 作为 Write-Through 缓存层；仅缓存活跃表（`Task` / `Subtask` / `TaskEdge`），归档表（`*_archive`）直连 SQL；任务进入终态后由 `TerminalTTL` 自动过期，并由 `HybridBackupManager` 归档时顺带清理残留 Key。
 
@@ -20,11 +44,11 @@
 
 | Key 模板 | 类型 | 用途 | 适用模式 | TTL / 清理策略 |
 | :--- | :--- | :--- | :--- | :--- |
-| `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `redis` / `both` | 活跃期无 TTL；`both` 终态设 `terminal_ttl`（默认 `5m`）；归档时删除 |
-| `{prefix}:subtask:{subtaskID}` | Hash | 单个子任务节点详情 | `redis` / `both` | 同所属任务 |
-| `{prefix}:todo:shard:{shardID}` | ZSet | 分片待调度队列（按执行时间排序） | `redis` / `both` | 无 TTL；终态 `ZREM`，重试重新 `ZADD` |
-| `{prefix}:task:{taskID}:subtasks` | Set | 任务到子任务 ID 的关联索引 | `redis` / `both` | 同所属任务 |
-| `{prefix}:task:{taskID}:edges` | String | 任务的全部 DAG 边列表（JSON 数组，空边为 `"[]"`） | `redis` / `both` | 同所属任务 |
+| `{prefix}:task:{taskID}` | Hash | 单个 DAG 任务实体详情 | `both` | 活跃期无 TTL；终态设 `terminal_ttl`（默认 `5m`）；归档时删除 |
+| `{prefix}:subtask:{subtaskID}` | Hash | 单个子任务节点详情 | `both` | 同所属任务 |
+| `{prefix}:todo:shard:{shardID}` | ZSet | 分片待调度队列（按执行时间排序） | `both` | 无 TTL；终态 `ZREM`，重试重新 `ZADD` |
+| `{prefix}:task:{taskID}:subtasks` | Set | 任务到子任务 ID 的关联索引 | `both` | 同所属任务 |
+| `{prefix}:task:{taskID}:edges` | String | 任务的全部 DAG 边列表（JSON 数组，空边为 `"[]"`） | `both` | 同所属任务 |
 | `{prefix}:cache:warmed` | String | 缓存预热完成哨兵与时间戳 | `both` | 无 TTL；Redis 重启/清空后消失并触发自动预热 |
 | `{prefix}:cache:warmup:lock` | String | 集群预热分布式互斥锁 | `both` | `warmup_lock_ttl`（默认 `30s`）；预热结束由 Lua 校验 owner 后释放 |
 | `{prefix}:async:lease` | ZSet | 异步长任务租约过期索引（按过期时间排序） | 全部模式（配置 Redis 时） | 无 TTL；`ReportProgress` 续期 `ZADD`，终态/超时 `ZREM` |
@@ -55,10 +79,12 @@
 | `retry` | int8 | 剩余重试次数 |
 | `retryInterval` | int32 | 重试间隔（秒） |
 | `urgent` | bool | 是否紧急任务（`"true"` / `"false"`） |
-| `state` | string | 任务状态：`pending` / `running` / `succeeded` / `failed` |
+| `state` | string | 任务状态：`pending` / `running` / `succeeded` / `failed` / `cancelled` |
 | `description` | string | 任务描述 |
 | `createTime` | string | 创建时间（`basic.Time` 序列化字符串） |
+| `firstRunTime` | string | 首次开始执行时间（监控指标以 SQL 为准，不参与 Redis CAS 增量写） |
 | `lastRunTime` | string | 最后执行时间 |
+| `finishTime` | string | 任务进入终态时间（监控指标以 SQL 为准，不参与 Redis CAS 增量写） |
 | `executeTime` | string | 计划执行时间（用于计算 ZSet Score） |
 | `status` | int8 | 逻辑状态：`1` 启用、`0` 禁用、`-1` 软删除（读时过滤 `status <= 0`） |
 | `affinityType` | string | 节点亲和性策略：`SameNode` / `ForceSameNode` / `Random` |
@@ -80,12 +106,15 @@
 | `timeout` | int | 执行超时时间（秒） |
 | `input` | string | 子任务输入参数 |
 | `output` | string | 子任务输出结果 |
-| `state` | string | 子任务状态：`pending` / `running` / `waiting` / `succeeded` / `failed` / `skipped` |
+| `state` | string | 子任务状态：`pending` / `running` / `waiting` / `succeeded` / `failed` / `skipped` / `cancelled` |
 | `worker` | string | 当前抢占执行该子任务的节点名（CAS 比较字段） |
 | `retry` | int8 | 剩余重试次数 |
 | `retryInterval` | int32 | 重试间隔（秒） |
 | `rollback` | string | 回滚状态 / 策略 |
+| `readyTime` | string | 前置依赖就绪时间（监控指标以 SQL 为准，不参与 Redis CAS 增量写） |
+| `startTime` | string | 首次开始执行时间（监控指标以 SQL 为准，不参与 Redis CAS 增量写） |
 | `lastRunTime` | string | 最后执行时间（更新时写入 `2006-01-02 15:04:05`） |
+| `finishTime` | string | 子任务进入终态时间（监控指标以 SQL 为准，不参与 Redis CAS 增量写） |
 | `status` | int8 | 逻辑状态：`1` 启用、`0` 禁用、`-1` 软删除 |
 | `settings` | string | 扩展配置 JSON（如 `branch_config`、`protocol`、`protocolConfig`） |
 | `callbackToken` | string | 异步长任务回调 Fencing Token（仅异步执行期间有效，终态/重试时清空） |

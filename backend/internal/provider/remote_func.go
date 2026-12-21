@@ -51,8 +51,10 @@ func (f *RemoteFuncFactory) Create(config map[string]any) (executor.ExecutorProv
 	if execMode != "sync" && execMode != "async" {
 		return nil, fmt.Errorf("remoteFunc provider invalid execMode %q: must be 'sync' or 'async'", execMode)
 	}
+	groupID, _ := config["_groupId"].(string)
 	return &remoteexec.RemoteFuncProvider{
 		FuncName:         funcName,
+		GroupID:          groupID,
 		Timeout:          timeout,
 		ExecMode:         execMode,
 		TaskTimeout:      parseDurationFieldSeconds(config, "taskTimeout", 30*time.Minute),

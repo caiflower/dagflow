@@ -6,6 +6,7 @@ import { useFlowStore } from '../store';
 import { ApiError } from '../api/client';
 import { parseImportedFlowJSON } from '../utils/flowSerializer';
 import Button from '../components/ui/Button';
+import PageHeader from '../components/layout/PageHeader';
 import Modal from '../components/ui/Modal';
 import Input, { TextArea } from '../components/ui/Input';
 import Badge from '../components/ui/Badge';
@@ -82,47 +83,50 @@ export default function FlowListPage() {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7">
-      {/* Header */}
-      <div className="flex items-end justify-between mb-7">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-            Flows 编排
-          </h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            管理和编排你的 DAG 工作流拓扑与节点配置
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => setShowImport(true)} size="md">
-            <Upload size={15} /> 导入 JSON
-          </Button>
-          <Button onClick={() => setShowCreate(true)} size="md">
-            <Plus size={16} /> 新建 Flow
-          </Button>
-        </div>
-      </div>
+    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
+      <PageHeader
+        eyebrow="编排"
+        title="Flows"
+        description="管理和编排你的 DAG 工作流拓扑与节点配置"
+        bottomBorder
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setShowImport(true)} size="md">
+              <Upload size={14} /> 导入 JSON
+            </Button>
+            <Button onClick={() => setShowCreate(true)} size="md">
+              <Plus size={15} /> 新建 Flow
+            </Button>
+          </>
+        }
+      />
 
       {/* Search */}
-      <div className="relative mb-6">
+      <div className="relative max-w-md">
         <Search
-          size={16}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          size={15}
+          className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
           style={{ color: 'var(--text-muted)' }}
         />
         <input
           type="text"
-          placeholder="搜索 Flow..."
+          placeholder="按名称搜索 Flow..."
           value={searchName}
           onChange={(e) => setSearchName(e.target.value)}
-          className="w-full pl-10 pr-4 py-2.5 text-sm rounded-[var(--radius-md)] border outline-none transition-all"
+          className="w-full h-9 pl-9 pr-3.5 text-xs rounded-lg border outline-none transition-all"
           style={{
-            background: 'var(--bg-input)',
-            borderColor: 'var(--border-default)',
+            background: 'var(--bg-sidebar)',
+            borderColor: 'var(--border-subtle)',
             color: 'var(--text-primary)',
           }}
-          onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
-          onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
+          onFocus={(e) => {
+            e.currentTarget.style.borderColor = 'var(--accent-primary)';
+            e.currentTarget.style.background = 'var(--bg-input)';
+          }}
+          onBlur={(e) => {
+            e.currentTarget.style.borderColor = 'var(--border-subtle)';
+            e.currentTarget.style.background = 'var(--bg-sidebar)';
+          }}
         />
       </div>
 

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
+	"github.com/caiflower/dagflow/internal/auth"
 )
 
 // testRedisClient is a minimal v2.RedisClient adapter for testing.
@@ -318,7 +319,7 @@ func TestGetNodesForFuncCleansStaleIndex(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, nodes)
 
-	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"funcA"))
+	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"default:funcA"))
 }
 
 // TestNodeRegistryCustomPrefix verifies custom node and func Redis key prefixes isolate keys from defaults.
@@ -334,9 +335,9 @@ func TestNodeRegistryCustomPrefix(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	assert.True(t, mr.Exists("env1:node:node-custom"))
-	assert.True(t, mr.Exists("env1:func:fnCustom"))
-	assert.False(t, mr.Exists(defaultKeyPrefixNode+"node-custom"))
+	assert.True(t, mr.Exists("env1:node:default:node-custom"))
+	assert.True(t, mr.Exists("env1:func:default:fnCustom"))
+	assert.False(t, mr.Exists(defaultKeyPrefixNode+"default:node-custom"))
 
 	nodes, err := custom.GetNodesForFunc(ctx, "fnCustom")
 	require.NoError(t, err)
@@ -347,6 +348,50 @@ func TestNodeRegistryCustomPrefix(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, listResp.Items, 1)
 	assert.Equal(t, "node-custom", listResp.Items[0].NodeId)
+}
+
+// TestNodeRegistryGroupIsolation verifies workers in different groups are isolated even with identical node/function names.
+func TestNodeRegistryGroupIsolation(t *testing.T) {
+	reg, _, _ := setupRegistry(t)
+	ctxA := auth.WithPrincipal(context.Background(), &auth.Principal{
+		Kind:          auth.PrincipalKindAKSK,
+		GroupIDs:      []string{"grp-a"},
+		ActiveGroupID: "grp-a",
+	})
+	ctxB := auth.WithPrincipal(context.Background(), &auth.Principal{
+		Kind:          auth.PrincipalKindAKSK,
+		GroupIDs:      []string{"grp-b"},
+		ActiveGroupID: "grp-b",
+	})
+
+	_, err := reg.Register(ctxA, &pb.RegisterRequest{
+		NodeId:    "worker-1",
+		Address:   "10.0.0.1:50051",
+		Functions: []string{"send_email"},
+	})
+	require.NoError(t, err)
+
+	_, err = reg.Register(ctxB, &pb.RegisterRequest{
+		NodeId:    "worker-1",
+		Address:   "10.0.0.2:50051",
+		Functions: []string{"send_email"},
+	})
+	require.NoError(t, err)
+
+	nodesA, err := reg.GetNodesForFuncInGroup(context.Background(), "grp-a", "send_email")
+	require.NoError(t, err)
+	require.Len(t, nodesA, 1)
+	assert.Equal(t, "10.0.0.1:50051", nodesA[0].Address)
+
+	nodesB, err := reg.GetNodesForFuncInGroup(context.Background(), "grp-b", "send_email")
+	require.NoError(t, err)
+	require.Len(t, nodesB, 1)
+	assert.Equal(t, "10.0.0.2:50051", nodesB[0].Address)
+
+	listA, err := reg.ListNodes(ctxA, &pb.ListNodesRequest{})
+	require.NoError(t, err)
+	require.Len(t, listA.Items, 1)
+	assert.Equal(t, "10.0.0.1:50051", listA.Items[0].Address)
 }
 
 // TestReregisterRemovesStaleFuncIndex verifies re-registering with fewer functions cleans old func indexes.
@@ -376,7 +421,7 @@ func TestReregisterRemovesStaleFuncIndex(t *testing.T) {
 	nodesB, err := reg.GetNodesForFunc(ctx, "funcB")
 	require.NoError(t, err)
 	assert.Empty(t, nodesB)
-	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"funcB"))
+	assert.False(t, mr.Exists(defaultKeyPrefixFunc+"default:funcB"))
 }
 
 // TestRegisterAndHeartbeatCapacityLoad verifies node and per-function concurrency metadata round-trips through Redis.

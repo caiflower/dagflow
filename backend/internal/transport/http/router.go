@@ -25,27 +25,61 @@ import (
 
 	pb "github.com/caiflower/dagflow/api/proto/dagflow"
 	remote_executor "github.com/caiflower/dagflow/api/proto/remoteexec"
+	"github.com/caiflower/dagflow/internal/auth"
 	"github.com/caiflower/dagflow/internal/monitor"
 	"github.com/caiflower/dagflow/internal/noderegistry"
 	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 )
 
-// Handlers groups the gRPC service implementations exposed via HTTP routes.
+// Handlers groups the service implementations exposed via HTTP routes.
 type Handlers struct {
 	Flow         *grpctransport.FlowGrpcService
 	Protocol     *grpctransport.ProtocolGrpcService
 	Execution    *grpctransport.ExecutionGrpcService
 	NodeRegistry *noderegistry.NodeRegistry
 	Monitor      *monitor.Handler
+	AuthService  *auth.Service
+	AuthHandler  *auth.Handler
 }
 
-// RegisterRoutes 注册所有 API 路由（统一 gRPC handler 方式）
+// RegisterRoutes registers all HTTP API routes and middlewares.
 func RegisterRoutes(engine *web.Engine, h Handlers) {
 	engine.Use(corsMiddleware)
 	engine.Use(ctotel.NewWebMiddleware())
 	engine.Use(requestLogMiddleware)
+	engine.Use(auth.HTTPAuthMiddleware(h.AuthService))
 
 	v1 := engine.Group("/api/v1")
+
+	// ===== Auth & RBAC Service =====
+	if h.AuthHandler != nil {
+		v1.GET("/auth/config", h.AuthHandler.GetConfig)
+		v1.POST("/auth/login", h.AuthHandler.Login)
+		v1.POST("/auth/logout", h.AuthHandler.Logout)
+		v1.GET("/auth/me", h.AuthHandler.Me)
+		v1.GET("/auth/sso/start", h.AuthHandler.SSOStart)
+		v1.POST("/auth/sso/callback", h.AuthHandler.SSOCallback)
+		v1.POST("/auth/sso/header", h.AuthHandler.SSOHeaderLogin)
+
+		v1.GET("/auth/groups", h.AuthHandler.ListGroups)
+		v1.POST("/auth/groups", h.AuthHandler.CreateGroup)
+		v1.PUT("/auth/groups/:id", h.AuthHandler.UpdateGroup)
+		v1.DELETE("/auth/groups/:id", h.AuthHandler.DeleteGroup)
+
+		v1.GET("/auth/roles", h.AuthHandler.ListRoles)
+		v1.POST("/auth/roles", h.AuthHandler.CreateRole)
+		v1.PUT("/auth/roles/:id", h.AuthHandler.UpdateRole)
+		v1.DELETE("/auth/roles/:id", h.AuthHandler.DeleteRole)
+
+		v1.GET("/auth/users", h.AuthHandler.ListUsers)
+		v1.PUT("/auth/users/:id/status", h.AuthHandler.UpdateUserStatus)
+		v1.PUT("/auth/users/:id/groups", h.AuthHandler.SetUserGroups)
+
+		v1.GET("/auth/access-keys", h.AuthHandler.ListAccessKeys)
+		v1.POST("/auth/access-keys", h.AuthHandler.CreateAccessKey)
+		v1.PUT("/auth/access-keys/:id/status", h.AuthHandler.UpdateAccessKeyStatus)
+		v1.DELETE("/auth/access-keys/:id", h.AuthHandler.DeleteAccessKey)
+	}
 
 	// ===== Flow Service =====
 	v1.GRPC("POST", "/flows", pb.Flow_Create_Handler, h.Flow)

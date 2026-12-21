@@ -6,6 +6,7 @@ import (
 
 	ctotel "github.com/caiflower/common-tools/otel"
 	"github.com/caiflower/common-tools/pkg/logger"
+	"github.com/caiflower/dagflow/internal/auth"
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/noderegistry"
 	dagflowpb "github.com/caiflower/dagflow/api/proto/dagflow"
@@ -19,6 +20,7 @@ type ServerDeps struct {
 	Protocol     *ProtocolGrpcService
 	Execution    *ExecutionGrpcService
 	NodeRegistry *noderegistry.NodeRegistry
+	AuthService  *auth.Service
 }
 
 // GrpcServer wraps a gRPC server hosting all DAGFlow services as a daemon resource.
@@ -57,7 +59,10 @@ func (g *GrpcServer) Start() error {
 	}
 
 	s := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(ctotel.NewGRPCUnaryServerInterceptor()),
+		grpc.ChainUnaryInterceptor(
+			ctotel.NewGRPCUnaryServerInterceptor(),
+			auth.GRPCUnaryInterceptor(g.deps.AuthService),
+		),
 		grpc.ChainStreamInterceptor(ctotel.NewGRPCStreamServerInterceptor()),
 	)
 

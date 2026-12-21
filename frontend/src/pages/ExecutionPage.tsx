@@ -6,6 +6,7 @@ import { useFlowStore } from '../store';
 import { flowApi, executionApi, ApiError } from '../api/client';
 import type { FlowNode, NodeInput, Execution, NodeStatus } from '../types';
 import Button from '../components/ui/Button';
+import PageHeader from '../components/layout/PageHeader';
 import Badge from '../components/ui/Badge';
 import { TextArea } from '../components/ui/Input';
 import { stateBadgeVariant } from '../utils/stateColor';
@@ -384,19 +385,16 @@ export default function ExecutionPage() {
     : null;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7">
-      {/* Header */}
-      <div className="mb-7">
-        <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-          执行记录
-        </h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          触发运行、实时追踪节点进度与排查执行状态
-        </p>
-      </div>
+    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
+      <PageHeader
+        eyebrow="编排"
+        title="执行记录"
+        description="触发运行、实时追踪节点进度与排查执行状态"
+        bottomBorder
+      />
 
       {/* Run Section */}
-      <div className="surface-card p-5 mb-6">
+      <div className="surface-card p-5">
         <div className="flex items-center gap-3">
           <Play size={15} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
           <select

@@ -2,9 +2,14 @@ package sdk
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +17,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 
 	dagflowpb "github.com/caiflower/dagflow/api/proto/dagflow"
 	pb "github.com/caiflower/dagflow/api/proto/remoteexec"
@@ -21,8 +27,10 @@ type Config struct {
 	NodeID              string
 	EngineAddr          string
 	ListenAddr          string
-	MaxConcurrency      int // optional cap on total concurrent sync+async handlers (0 = unlimited)
-	MaxAsyncConcurrency int // optional cap on concurrent async Submit handlers (0 = unlimited)
+	AccessKey           string // optional AK for group-scoped engine auth
+	SecretKey           string // optional SK paired with AccessKey
+	MaxConcurrency      int    // optional cap on total concurrent sync+async handlers (0 = unlimited)
+	MaxAsyncConcurrency int    // optional cap on concurrent async Submit handlers (0 = unlimited)
 }
 
 // RegisterOption configures per-function handler behavior such as concurrency limits.
@@ -306,14 +314,40 @@ func (s *SDK) getEngineConnLocked() (*grpc.ClientConn, error) {
 	if s.config.EngineAddr == "" {
 		return nil, fmt.Errorf("sdk EngineAddr is empty")
 	}
-	conn, err := grpc.NewClient(s.config.EngineAddr,
+	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	}
+	if s.config.AccessKey != "" && s.config.SecretKey != "" {
+		opts = append(opts, grpc.WithUnaryInterceptor(akskUnaryClientInterceptor(s.config.AccessKey, s.config.SecretKey)))
+	}
+	conn, err := grpc.NewClient(s.config.EngineAddr, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial engine %s: %w", s.config.EngineAddr, err)
 	}
 	s.engineConn = conn
 	return conn, nil
+}
+
+func akskUnaryClientInterceptor(accessKey, secretKey string) grpc.UnaryClientInterceptor {
+	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		nonceBytes := make([]byte, 8)
+		_, _ = rand.Read(nonceBytes)
+		nonce := hex.EncodeToString(nonceBytes)
+
+		payload := "GRPC\n" + method + "\n" + ts + "\n" + nonce
+		mac := hmac.New(sha256.New, []byte(secretKey))
+		mac.Write([]byte(payload))
+		sig := hex.EncodeToString(mac.Sum(nil))
+
+		ctx = metadata.AppendToOutgoingContext(ctx,
+			"x-access-key", accessKey,
+			"x-timestamp", ts,
+			"x-nonce", nonce,
+			"x-signature", sig,
+		)
+		return invoker(ctx, method, req, reply, cc, opts...)
+	}
 }
 
 func (s *SDK) nodeRegistryClient() (pb.NodeRegistryClient, error) {
@@ -442,11 +476,20 @@ type Client struct {
 	Execution dagflowpb.ExecutionServiceClient
 }
 
-// NewClient creates a new DAGFlow gRPC client connected to the engine address.
+// NewClient creates a new DAGFlow gRPC client connected to the engine address without auth credentials.
 func NewClient(engineAddr string) (*Client, error) {
-	conn, err := grpc.NewClient(engineAddr,
+	return NewClientWithAuth(engineAddr, "", "")
+}
+
+// NewClientWithAuth creates a new DAGFlow gRPC client with optional AK/SK HMAC authentication.
+func NewClientWithAuth(engineAddr, accessKey, secretKey string) (*Client, error) {
+	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	}
+	if accessKey != "" && secretKey != "" {
+		opts = append(opts, grpc.WithUnaryInterceptor(akskUnaryClientInterceptor(accessKey, secretKey)))
+	}
+	conn, err := grpc.NewClient(engineAddr, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial engine %s: %w", engineAddr, err)
 	}

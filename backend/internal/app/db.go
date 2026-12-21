@@ -53,6 +53,8 @@ func (a *App) initDB() {
 			model: (*model.Flow)(nil),
 			name:  tableCfg.Flow,
 			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.Flow, "idx_group_status", "group_status"), Columns: []string{"group_id", "status"}},
+				{Name: idxName(tableCfg.Flow, "idx_group_name", "group_name"), Columns: []string{"group_id", "name"}},
 				{Name: idxName(tableCfg.Flow, "idx_name", "name"), Columns: []string{"name"}},
 				{Name: idxName(tableCfg.Flow, "idx_status", "status"), Columns: []string{"status"}},
 			},
@@ -61,9 +63,60 @@ func (a *App) initDB() {
 			model: (*model.ExecutionRecord)(nil),
 			name:  tableCfg.ExecutionRecord,
 			indexes: []dbutil.IndexSpec{
-				{Name: idxName(tableCfg.ExecutionRecord, "idx_idempotency_key", "idempotency_key"), Columns: []string{"idempotency_key"}},
+				{Name: idxName(tableCfg.ExecutionRecord, "idx_group_idempotency", "group_idempotency"), Columns: []string{"group_id", "idempotency_key"}},
+				{Name: idxName(tableCfg.ExecutionRecord, "idx_group_created", "group_created"), Columns: []string{"group_id", "created_at"}},
 				{Name: idxName(tableCfg.ExecutionRecord, "idx_flow_created", "flow_created"), Columns: []string{"flow_id", "created_at"}},
 				{Name: idxName(tableCfg.ExecutionRecord, "idx_created_at", "created_at"), Columns: []string{"created_at"}},
+			},
+		},
+		{
+			model: (*model.SysUser)(nil),
+			name:  tableCfg.SysUser,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysUser, "uk_username", "username"), Columns: []string{"username"}, Unique: true},
+				{Name: idxName(tableCfg.SysUser, "uk_sso_identity", "sso_identity"), Columns: []string{"sso_provider", "sso_subject"}, Unique: true},
+				{Name: idxName(tableCfg.SysUser, "idx_status", "status"), Columns: []string{"status"}},
+			},
+		},
+		{
+			model: (*model.SysGroup)(nil),
+			name:  tableCfg.SysGroup,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysGroup, "uk_code", "code"), Columns: []string{"code"}, Unique: true},
+				{Name: idxName(tableCfg.SysGroup, "idx_status", "status"), Columns: []string{"status"}},
+			},
+		},
+		{
+			model: (*model.SysRole)(nil),
+			name:  tableCfg.SysRole,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysRole, "uk_group_role_code", "group_role_code"), Columns: []string{"group_id", "code"}, Unique: true},
+				{Name: idxName(tableCfg.SysRole, "idx_group_id", "group_id"), Columns: []string{"group_id"}},
+			},
+		},
+		{
+			model: (*model.SysRoleMenu)(nil),
+			name:  tableCfg.SysRoleMenu,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysRoleMenu, "uk_role_menu", "role_menu"), Columns: []string{"role_id", "menu_key"}, Unique: true},
+				{Name: idxName(tableCfg.SysRoleMenu, "idx_menu_key", "menu_key"), Columns: []string{"menu_key"}},
+			},
+		},
+		{
+			model: (*model.SysUserGroup)(nil),
+			name:  tableCfg.SysUserGroup,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysUserGroup, "uk_user_group", "user_group"), Columns: []string{"user_id", "group_id"}, Unique: true},
+				{Name: idxName(tableCfg.SysUserGroup, "idx_group_id", "group_id"), Columns: []string{"group_id"}},
+				{Name: idxName(tableCfg.SysUserGroup, "idx_role_id", "role_id"), Columns: []string{"role_id"}},
+			},
+		},
+		{
+			model: (*model.SysAccessKey)(nil),
+			name:  tableCfg.SysAccessKey,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.SysAccessKey, "uk_access_key", "access_key"), Columns: []string{"access_key"}, Unique: true},
+				{Name: idxName(tableCfg.SysAccessKey, "idx_group_status", "group_status"), Columns: []string{"group_id", "status"}},
 			},
 		},
 		{
@@ -144,6 +197,14 @@ func (a *App) initDB() {
 
 	dao.InitWithTable(tableCfg.Flow)
 	dao.InitExecutionRecordWithTable(tableCfg.ExecutionRecord)
+	dao.InitAuthWithTables(dao.AuthTableNames{
+		SysUser:      tableCfg.SysUser,
+		SysGroup:     tableCfg.SysGroup,
+		SysRole:      tableCfg.SysRole,
+		SysRoleMenu:  tableCfg.SysRoleMenu,
+		SysUserGroup: tableCfg.SysUserGroup,
+		SysAccessKey: tableCfg.SysAccessKey,
+	})
 
 	logger.Info("database initialized successfully")
 }

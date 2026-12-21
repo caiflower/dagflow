@@ -67,6 +67,23 @@ func (d *ExecutionRecordDAO) GetByIdempotencyKey(ctx context.Context, key string
 	return record, nil
 }
 
+// GetByGroupAndIdempotencyKey queries an execution record scoped to a specific group and idempotency key.
+func (d *ExecutionRecordDAO) GetByGroupAndIdempotencyKey(ctx context.Context, groupID, key string) (*model.ExecutionRecord, error) {
+	record := &model.ExecutionRecord{}
+	err := d.DB.GetDB().NewSelect().
+		Model(record).
+		ModelTableExpr(d.table()).
+		ColumnExpr("*").
+		Where("group_id = ? AND idempotency_key = ?", groupID, key).
+		Order("created_at ASC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
 // GetByIDs 批量查询执行记录
 func (d *ExecutionRecordDAO) GetByIDs(ctx context.Context, ids []string) ([]model.ExecutionRecord, error) {
 	var records []model.ExecutionRecord
@@ -82,8 +99,13 @@ func (d *ExecutionRecordDAO) GetByIDs(ctx context.Context, ids []string) ([]mode
 	return records, nil
 }
 
-// List 查询执行记录列表（按创建时间降序，支持按 flow_id 筛选）
+// List queries execution records ordered by created_at descending, optionally filtered by flowID.
 func (d *ExecutionRecordDAO) List(ctx context.Context, page, pageSize int, flowID string) ([]model.ExecutionRecord, int, error) {
+	return d.ListByGroups(ctx, page, pageSize, flowID, nil)
+}
+
+// ListByGroups queries execution records ordered by created_at descending, optionally filtered by flowID and groupIDs.
+func (d *ExecutionRecordDAO) ListByGroups(ctx context.Context, page, pageSize int, flowID string, groupIDs []string) ([]model.ExecutionRecord, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -95,23 +117,30 @@ func (d *ExecutionRecordDAO) List(ctx context.Context, page, pageSize int, flowI
 	}
 	offset := (page - 1) * pageSize
 
-	// 构建查询条件
 	countQuery := d.DB.GetDB().NewSelect().Model((*model.ExecutionRecord)(nil)).ModelTableExpr(d.table())
 	if flowID != "" {
 		countQuery = countQuery.Where("flow_id = ?", flowID)
 	}
+	if len(groupIDs) == 1 {
+		countQuery = countQuery.Where("group_id = ?", groupIDs[0])
+	} else if len(groupIDs) > 1 {
+		countQuery = countQuery.Where("group_id IN (?)", bun.In(groupIDs))
+	}
 
-	// 查询总数
 	total, err := countQuery.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	// 查询分页数据
 	var records []model.ExecutionRecord
 	listQuery := d.DB.GetDB().NewSelect().Model(&records).ModelTableExpr(d.table()).ColumnExpr("*")
 	if flowID != "" {
 		listQuery = listQuery.Where("flow_id = ?", flowID)
+	}
+	if len(groupIDs) == 1 {
+		listQuery = listQuery.Where("group_id = ?", groupIDs[0])
+	} else if len(groupIDs) > 1 {
+		listQuery = listQuery.Where("group_id IN (?)", bun.In(groupIDs))
 	}
 	err = listQuery.
 		Order("created_at DESC").

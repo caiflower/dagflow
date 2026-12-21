@@ -21,6 +21,7 @@ const (
 
 type RemoteFuncProvider struct {
 	FuncName         string
+	GroupID          string
 	Timeout          time.Duration
 	ExecMode         string
 	TaskTimeout      time.Duration
@@ -30,7 +31,7 @@ type RemoteFuncProvider struct {
 }
 
 func (p *RemoteFuncProvider) Execute(ctx context.Context, data *executor.TaskData) (any, error) {
-	nodes, err := p.Registry.GetNodesForFunc(ctx, p.FuncName)
+	nodes, err := p.Registry.GetNodesForFuncInGroup(ctx, p.GroupID, p.FuncName)
 	if err != nil {
 		return nil, fmt.Errorf("get nodes for func %q: %w", p.FuncName, err)
 	}

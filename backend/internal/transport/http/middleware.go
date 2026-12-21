@@ -28,7 +28,7 @@ import (
 func corsMiddleware(c context.Context, ctx *app.RequestContext) {
 	ctx.SetHeader("Access-Control-Allow-Origin", "*")
 	ctx.SetHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-	ctx.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, traceparent, tracestate")
+	ctx.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-Group-ID, X-Access-Key, X-Timestamp, X-Nonce, X-Signature, traceparent, tracestate")
 	ctx.SetHeader("Access-Control-Max-Age", "86400")
 
 	if ctx.GetMethod() == "OPTIONS" {

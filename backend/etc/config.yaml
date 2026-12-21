@@ -21,6 +21,12 @@ tables:
   # monitor_task_bucket: ""
   # monitor_subtask_bucket: ""
   # monitor_worker_bucket: ""
+  # sys_user: ""
+  # sys_group: ""
+  # sys_role: ""
+  # sys_role_menu: ""
+  # sys_user_group: ""
+  # sys_access_key: ""
 
 # Redis Key 统一前缀（对 taskx 缓存/异步租约、noderegistry、提交幂等锁生效，也可按模块单独覆写）
 redis_keys:
@@ -29,6 +35,7 @@ redis_keys:
   # node: ""          # 默认 "{prefix}:node"
   # func: ""          # 默认 "{prefix}:func"
   # submit_idem: ""   # 默认 "{prefix}:submit:idem"
+  # auth: ""          # 默认 "{prefix}:auth"
 
 retry:
   default_retry: 3
@@ -77,3 +84,20 @@ monitor:
     enabled: false        # automatically enabled when provider is "builtin"
     flush_interval: 10s
     retention_days: 7
+
+auth:
+  enabled: false          # set true (or DAGFLOW_AUTH_ENABLED=true) to enforce authentication and group isolation
+  session_ttl: 24h
+  sk_master_key: "${DAGFLOW_AUTH_SK_MASTER_KEY}"
+  admin:
+    username: "admin"
+    init_password: "${DAGFLOW_AUTH_ADMIN_INIT_PASSWORD}"
+  sso:
+    enabled: false
+    provider: ""          # oidc | oauth2 | header | custom registered plugin
+    display_name: "SSO 登录"
+    options:
+      issuer_url: "${DAGFLOW_AUTH_SSO_ISSUER_URL}"
+      client_id: "${DAGFLOW_AUTH_SSO_CLIENT_ID}"
+      client_secret: "${DAGFLOW_AUTH_SSO_CLIENT_SECRET}"
+      redirect_url: "${DAGFLOW_AUTH_SSO_REDIRECT_URL}"

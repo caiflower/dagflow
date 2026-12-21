@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeDetail } from '../api/client';
 import { nodeApi } from '../api/client';
 import Badge from '../components/ui/Badge';
+import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
+import PageHeader from '../components/layout/PageHeader';
 import { RefreshCw, Server, Loader2 } from 'lucide-react';
 
 function formatHeartbeat(ts: number): string {
@@ -87,66 +89,50 @@ export default function NodeRegistryPage() {
 
   return (
     <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-            节点管理
-          </h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            查看已注册的 RemoteFunc 执行器节点、在线心跳与两级并发容量
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              自动刷新
-            </label>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-8 h-4.5 rounded-full peer peer-checked:bg-[var(--accent-primary)] bg-[var(--bg-tertiary)] transition-colors" />
-              <div className="absolute left-0.5 top-0.25 w-3.5 h-3.5 rounded-full bg-white shadow-sm peer-checked:translate-x-3.5 transition-transform" />
-            </label>
-            <select
-              value={refreshInterval}
-              onChange={(e) => setRefreshInterval(Number(e.target.value))}
-              className="text-xs rounded-lg px-2.5 py-1.5 outline-none"
-              style={{
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-default)',
-                color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <option value={5}>5s</option>
-              <option value={10}>10s</option>
-              <option value={30}>30s</option>
-              <option value={60}>60s</option>
-            </select>
-          </div>
-          <button
-            onClick={fetchNodes}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150"
-            style={{
-              background: 'var(--bg-secondary)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-default)',
-              boxShadow: 'var(--shadow-sm)',
-              opacity: loading ? 0.7 : 1,
-              cursor: loading ? 'not-allowed' : 'pointer',
-            }}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            刷新
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="观测与节点"
+        title="节点管理"
+        description="查看已注册的 RemoteFunc 执行器节点、在线心跳与两级并发容量"
+        bottomBorder
+        actions={
+          <>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                自动刷新
+              </label>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoRefresh}
+                  onChange={(e) => setAutoRefresh(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-8 h-4.5 rounded-full peer peer-checked:bg-[var(--accent-primary)] bg-[var(--bg-tertiary)] transition-colors" />
+                <div className="absolute left-0.5 top-0.25 w-3.5 h-3.5 rounded-full bg-white shadow-sm peer-checked:translate-x-3.5 transition-transform" />
+              </label>
+              <select
+                value={refreshInterval}
+                onChange={(e) => setRefreshInterval(Number(e.target.value))}
+                className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
+                style={{
+                  background: 'var(--bg-sidebar)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <option value={5}>5s</option>
+                <option value={10}>10s</option>
+                <option value={30}>30s</option>
+                <option value={60}>60s</option>
+              </select>
+            </div>
+            <Button variant="secondary" size="sm" onClick={fetchNodes} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
       {/* Stats Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

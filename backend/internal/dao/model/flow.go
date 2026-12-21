@@ -21,26 +21,30 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// Flow 工作流定义表
+// Flow represents a workflow definition record.
 type Flow struct {
 	bun.BaseModel `bun:"table:flow"`
 	ID            string     `bun:"id,pk" json:"id"`
+	GroupID       string     `bun:"group_id,notnull,default:'default'" json:"groupID"`
 	Name          string     `bun:"name,notnull" json:"name"`
 	Description   string     `bun:"description" json:"description"`
-	NodesJSON     string     `bun:"nodes_json,type:text" json:"nodesJSON"` // 节点定义 JSON
-	EdgesJSON     string     `bun:"edges_json,type:text" json:"edgesJSON"` // 边定义 JSON
+	NodesJSON     string     `bun:"nodes_json,type:text" json:"nodesJSON"`
+	EdgesJSON     string     `bun:"edges_json,type:text" json:"edgesJSON"`
 	Version       int        `bun:"version,notnull,default:1" json:"version"`
-	Status        int8       `bun:"status,notnull,default:1" json:"status"` // 1=启用 0=禁用
+	Status        int8       `bun:"status,notnull,default:1" json:"status"`
+	CreatedBy     string     `bun:"created_by,notnull,default:''" json:"createdBy"`
 	CreateTime    basic.Time `bun:"create_time" json:"createTime"`
 	UpdateTime    basic.Time `bun:"update_time" json:"updateTime"`
 }
 
-// FlowFilter 查询过滤条件
+// FlowFilter defines query filters for listing flows.
 type FlowFilter struct {
 	Page        int      `json:"page"`
 	PageSize    int      `json:"pageSize"`
 	DisablePage bool     `json:"disablePage"`
 	Orders      []string `json:"orders,omitempty"`
+	GroupID     string   `json:"groupID,omitempty"`
+	GroupIDs    []string `json:"groupIDs,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Status      *int8    `json:"status,omitempty"`
 }
@@ -63,6 +67,11 @@ func (f *FlowFilter) GetPage() (offset int, limit int, disable bool) {
 func (f *FlowFilter) Filter(db bun.IDB) *bun.SelectQuery {
 	q := db.NewSelect()
 	q.Where("status > 0")
+	if f.GroupID != "" {
+		q.Where("group_id = ?", f.GroupID)
+	} else if len(f.GroupIDs) > 0 {
+		q.Where("group_id IN (?)", bun.In(f.GroupIDs))
+	}
 	if f.Name != "" {
 		q.Where("name LIKE ?", "%"+f.Name+"%")
 	}

@@ -10,6 +10,7 @@ import (
 type ExecutionRecord struct {
 	bun.BaseModel  `bun:"table:execution_record"`
 	ID             string    `bun:"id,pk,notnull" json:"id"`
+	GroupID        string    `bun:"group_id,notnull,default:'default'" json:"groupID"`
 	FlowID         string    `bun:"flow_id,notnull" json:"flowID"`
 	FlowName       string    `bun:"flow_name,notnull" json:"flowName"`
 	TaskID         string    `bun:"task_id,notnull" json:"taskID"`

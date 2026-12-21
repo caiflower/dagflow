@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { Plug, Globe, Radio, RadioTower, Settings } from 'lucide-react';
 import { useProtocolStore } from '../store';
 import Badge from '../components/ui/Badge';
+import PageHeader from '../components/layout/PageHeader';
 
 const protocolIcons: Record<string, React.ComponentType<{ size?: number; style?: React.CSSProperties }>> = {
   http: Globe,
@@ -22,14 +23,13 @@ export default function ProtocolPage() {
 
   return (
     <div className="max-w-[1440px] mx-auto px-8 py-7">
-      {/* Header */}
-      <div className="mb-7">
-        <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-          协议注册
-        </h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          查看和管理引擎支持的节点执行协议与配置 Schema
-        </p>
+      <div className="mb-6">
+        <PageHeader
+          eyebrow="观测与节点"
+          title="协议注册"
+          description="查看和管理引擎支持的节点执行协议与配置 Schema"
+          bottomBorder
+        />
       </div>
 
       {/* Protocol Cards Grid */}

@@ -83,7 +83,20 @@ func FlowToTask(flow *model.Flow, providerFactory func(protocol string, config m
 		return nil, nil, nil, err
 	}
 
-	task, err := FlowToTaskWithNodes(flow.ID, nodes, edges, providerFactory, nodeInputs)
+	wrappedFactory := providerFactory
+	if flow != nil && flow.GroupID != "" && providerFactory != nil {
+		groupID := flow.GroupID
+		wrappedFactory = func(protocol string, cfg map[string]any) (executor.ExecutorProvider, error) {
+			cloned := make(map[string]any, len(cfg)+1)
+			for k, v := range cfg {
+				cloned[k] = v
+			}
+			cloned["_groupId"] = groupID
+			return providerFactory(protocol, cloned)
+		}
+	}
+
+	task, err := FlowToTaskWithNodes(flow.ID, nodes, edges, wrappedFactory, nodeInputs)
 	if err != nil {
 		return nil, nil, nil, err
 	}

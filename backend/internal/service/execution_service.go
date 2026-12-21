@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/caiflower/common-tools/web/common/e"
+	"github.com/caiflower/dagflow/internal/auth"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
 
@@ -72,9 +73,10 @@ func getExecutionIdempotencyKeyPrefix() string {
 	return p
 }
 
-// Execution 执行记录
+// Execution represents an execution record and its live node statuses.
 type Execution struct {
 	ID        string       `json:"id"`
+	GroupID   string       `json:"groupID,omitempty"`
 	FlowID    string       `json:"flowID"`
 	FlowName  string       `json:"flowName"`
 	State     string       `json:"state"` // pending, running, succeeded, failed, archived
@@ -120,37 +122,10 @@ type RunFlowReq struct {
 	IdempotencyTTL time.Duration     `json:"-"`
 }
 
-// Run 触发 Flow 执行
+// Run triggers a flow execution after enforcing group access control and idempotency checks.
 func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution, error) {
 	if req == nil {
 		return nil, e.NewApiError(e.InvalidArgument, "run request is nil", nil)
-	}
-
-	execID := strings.TrimSpace(req.ExecutionID)
-	idemKey := strings.TrimSpace(req.IdempotencyKey)
-
-	if existing, err := s.findExistingExecution(ctx, execID, idemKey); err != nil {
-		return nil, e.NewApiError(e.Internal, "failed to check idempotency", err)
-	} else if existing != nil {
-		logger.Infof("execution %s deduplicated (idempotency_key=%s), returning existing taskID=%s",
-			existing.ID, idemKey, existing.TaskID)
-		return existing, nil
-	}
-
-	lockKey := idemKey
-	if lockKey == "" {
-		lockKey = execID
-	}
-	releaseLock, err := s.acquireIdempotencyLock(ctx, lockKey, req.IdempotencyTTL)
-	if err != nil {
-		// Another worker may have just committed the same submission.
-		if existing, findErr := s.findExistingExecution(ctx, execID, idemKey); findErr == nil && existing != nil {
-			return existing, nil
-		}
-		return nil, e.NewApiError(e.Internal, err.Error(), err)
-	}
-	if releaseLock != nil {
-		defer releaseLock()
 	}
 
 	flow, err := s.FlowDAO.GetByID(ctx, req.FlowID)
@@ -165,6 +140,43 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	}
 	if flow.Status == 0 {
 		return nil, e.NewApiError(e.InvalidArgument, fmt.Sprintf("flow %s is disabled", req.FlowID), nil)
+	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(flow.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to flow %s", req.FlowID), nil)
+	}
+	flowGroupID := flow.GroupID
+	if flowGroupID == "" {
+		flowGroupID = model.DefaultGroupID
+	}
+
+	execID := strings.TrimSpace(req.ExecutionID)
+	idemKey := strings.TrimSpace(req.IdempotencyKey)
+
+	if existing, err := s.findExistingExecution(ctx, flowGroupID, execID, idemKey); err != nil {
+		return nil, err
+	} else if existing != nil {
+		logger.Infof("execution %s deduplicated (idempotency_key=%s), returning existing taskID=%s",
+			existing.ID, idemKey, existing.TaskID)
+		return existing, nil
+	}
+
+	lockKey := idemKey
+	if lockKey == "" {
+		lockKey = execID
+	}
+	if lockKey != "" {
+		lockKey = flowGroupID + ":" + lockKey
+	}
+	releaseLock, err := s.acquireIdempotencyLock(ctx, lockKey, req.IdempotencyTTL)
+	if err != nil {
+		// Another worker may have just committed the same submission.
+		if existing, findErr := s.findExistingExecution(ctx, flowGroupID, execID, idemKey); findErr == nil && existing != nil {
+			return existing, nil
+		}
+		return nil, e.NewApiError(e.Internal, err.Error(), err)
+	}
+	if releaseLock != nil {
+		defer releaseLock()
 	}
 
 	// 构建 taskx.Task
@@ -199,6 +211,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	}
 	record := &model.ExecutionRecord{
 		ID:             execID,
+		GroupID:        flowGroupID,
 		FlowID:         flow.ID,
 		FlowName:       flow.Name,
 		TaskID:         task.GetID(),
@@ -207,7 +220,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	}
 	if err := s.insertExecutionRecordWithRetry(ctx, record); err != nil {
 		if isDuplicateKeyError(err) {
-			if existing, findErr := s.findExistingExecution(ctx, execID, idemKey); findErr == nil && existing != nil {
+			if existing, findErr := s.findExistingExecution(ctx, flowGroupID, execID, idemKey); findErr == nil && existing != nil {
 				return existing, nil
 			}
 		}
@@ -220,6 +233,7 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	nodes := buildNodeStatuses(flowNodes, flowEdges, nil, nil)
 	exec := &Execution{
 		ID:        execID,
+		GroupID:   flowGroupID,
 		FlowID:    flow.ID,
 		FlowName:  flow.Name,
 		State:     "running",
@@ -232,29 +246,33 @@ func (s *ExecutionService) Run(ctx context.Context, req *RunFlowReq) (*Execution
 	return exec, nil
 }
 
-func (s *ExecutionService) findExistingExecution(ctx context.Context, execID, idemKey string) (*Execution, error) {
+func (s *ExecutionService) findExistingExecution(ctx context.Context, groupID, execID, idemKey string) (*Execution, error) {
 	if s.ExecutionRecordDAO == nil {
 		return nil, nil
 	}
 	var record *model.ExecutionRecord
 	var err error
 	if idemKey != "" {
-		record, err = s.ExecutionRecordDAO.GetByIdempotencyKey(ctx, idemKey)
+		record, err = s.ExecutionRecordDAO.GetByGroupAndIdempotencyKey(ctx, groupID, idemKey)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+			return nil, e.NewApiError(e.Internal, "failed to check idempotency", err)
 		}
 	}
 	if record == nil && execID != "" {
 		record, err = s.ExecutionRecordDAO.GetByID(ctx, execID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+			return nil, e.NewApiError(e.Internal, "failed to check execution id", err)
 		}
 	}
 	if record == nil || record.ID == "" {
 		return nil, nil
 	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(record.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, "access denied to execution", nil)
+	}
 	return &Execution{
 		ID:        record.ID,
+		GroupID:   record.GroupID,
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     "running",
@@ -323,6 +341,9 @@ func isDuplicateKeyError(err error) bool {
 // GetStatus queries execution status using in-process caches, singleflight, and taskx storage.
 func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execution, error) {
 	if cachedExec, ok := defaultExecCache.getTerminalExecution(execID); ok {
+		if !auth.PrincipalFromContext(ctx).CanAccessGroup(cachedExec.GroupID) {
+			return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to execution %s", execID), nil)
+		}
 		return cachedExec, nil
 	}
 
@@ -331,6 +352,9 @@ func (s *ExecutionService) GetStatus(ctx context.Context, execID string) (*Execu
 	})
 	if err != nil {
 		return nil, err
+	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(exec.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to execution %s", execID), nil)
 	}
 	return cloneExecution(exec), nil
 }
@@ -395,6 +419,7 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 	// 4. Assemble execution response.
 	exec := &Execution{
 		ID:        record.ID,
+		GroupID:   record.GroupID,
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     mapTaskxState(taskModel.State),
@@ -422,9 +447,13 @@ func (s *ExecutionService) loadStatus(ctx context.Context, execID string) (*Exec
 	return exec, nil
 }
 
-// ListExecutions lists execution records with batch task summaries (no subtask lookups).
+// ListExecutions lists execution records with batch task summaries filtered by caller's accessible groups.
 func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize int, flowID string) ([]*Execution, int, error) {
-	records, total, err := s.ExecutionRecordDAO.List(ctx, page, pageSize, flowID)
+	groupIDs := auth.PrincipalFromContext(ctx).FilterGroupIDs()
+	if groupIDs != nil && len(groupIDs) == 0 {
+		return []*Execution{}, 0, nil
+	}
+	records, total, err := s.ExecutionRecordDAO.ListByGroups(ctx, page, pageSize, flowID, groupIDs)
 	if err != nil {
 		logger.Errorf("failed to list execution records: %v", err)
 		return nil, 0, err
@@ -463,6 +492,7 @@ func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize in
 		}
 		result = append(result, &Execution{
 			ID:        r.ID,
+			GroupID:   r.GroupID,
 			FlowID:    r.FlowID,
 			FlowName:  r.FlowName,
 			State:     state,
@@ -478,6 +508,7 @@ func (s *ExecutionService) ListExecutions(ctx context.Context, page, pageSize in
 func (s *ExecutionService) buildArchivedExecution(record *model.ExecutionRecord) *Execution {
 	return &Execution{
 		ID:        record.ID,
+		GroupID:   record.GroupID,
 		FlowID:    record.FlowID,
 		FlowName:  record.FlowName,
 		State:     "archived",
@@ -744,6 +775,9 @@ func (s *ExecutionService) Retry(ctx context.Context, execID string) (int, error
 	if record == nil || record.TaskID == "" {
 		return 0, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found or has no task ID", execID), nil)
 	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(record.GroupID) {
+		return 0, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to execution %s", execID), nil)
+	}
 
 	// 2. 调用 taskx.RetryTask
 	count, err := taskx.RetryTask(ctx, record.TaskID)
@@ -767,6 +801,9 @@ func (s *ExecutionService) Cancel(ctx context.Context, execID string) (*taskx.Ca
 	}
 	if record == nil || record.TaskID == "" {
 		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("execution %s not found or has no task ID", execID), nil)
+	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(record.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to execution %s", execID), nil)
 	}
 
 	res, err := taskx.CancelTask(ctx, record.TaskID)

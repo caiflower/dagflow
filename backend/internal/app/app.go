@@ -17,6 +17,7 @@
 package app
 
 import (
+	"context"
 	"runtime"
 
 	dbv1 "github.com/caiflower/common-tools/db/v1"
@@ -27,7 +28,9 @@ import (
 	v2 "github.com/caiflower/common-tools/redis/v2"
 	"github.com/caiflower/common-tools/web"
 	webconfig "github.com/caiflower/common-tools/web/app/server/config"
+	"github.com/caiflower/dagflow/internal/auth"
 	"github.com/caiflower/dagflow/internal/config"
+	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/monitor"
 	"github.com/caiflower/dagflow/internal/noderegistry"
 	"github.com/caiflower/dagflow/internal/provider"
@@ -145,11 +148,27 @@ func (a *App) initServices() {
 	}
 	monHandler := monitor.NewHandler(monCfg, monitor.NewQueryProvider(monCfg, monDB, monTables), flowSvc, a.nodeReg)
 
+	authDAO := dao.NewAuthDAO(a.dbClient, dao.AuthTableNames{
+		SysUser:      tableCfg.SysUser,
+		SysGroup:     tableCfg.SysGroup,
+		SysRole:      tableCfg.SysRole,
+		SysRoleMenu:  tableCfg.SysRoleMenu,
+		SysUserGroup: tableCfg.SysUserGroup,
+		SysAccessKey: tableCfg.SysAccessKey,
+	})
+	authSvc := auth.NewService(config.Prop.Auth, authDAO, a.redisClient, redisKeys.Auth)
+	if err := authSvc.Bootstrap(context.Background()); err != nil {
+		panic("failed to bootstrap auth service: " + err.Error())
+	}
+	bean.AddBean(authSvc)
+	authHandler := auth.NewHandler(authSvc)
+
 	a.grpcServer.SetServices(grpctransport.ServerDeps{
 		Flow:         flowGrpcSvc,
 		Protocol:     protoGrpcSvc,
 		Execution:    execGrpcSvc,
 		NodeRegistry: a.nodeReg,
+		AuthService:  authSvc,
 	})
 	a.httpHandlers = httptransport.Handlers{
 		Flow:         flowGrpcSvc,
@@ -157,6 +176,8 @@ func (a *App) initServices() {
 		Execution:    execGrpcSvc,
 		NodeRegistry: a.nodeReg,
 		Monitor:      monHandler,
+		AuthService:  authSvc,
+		AuthHandler:  authHandler,
 	}
 }
 

@@ -12,15 +12,42 @@ export class ApiError extends Error {
   }
 }
 
+export const AUTH_TOKEN_KEY = 'dagflow_auth_token';
+export const ACTIVE_GROUP_KEY = 'dagflow_active_group_id';
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
   timeout: 30000,
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  }
+  const activeGroupID = localStorage.getItem(ACTIVE_GROUP_KEY);
+  if (activeGroupID) {
+    config.headers.set('X-Group-ID', activeGroupID);
+  }
+  return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
   (err: unknown) => {
     if (axios.isAxiosError(err)) {
+      if (err.response?.status === 401) {
+        const reqUrl = err.config?.url || '';
+        if (
+          !reqUrl.includes('/auth/login') &&
+          !reqUrl.includes('/auth/logout') &&
+          !reqUrl.includes('/auth/config') &&
+          !reqUrl.includes('/auth/sso/')
+        ) {
+          localStorage.removeItem(AUTH_TOKEN_KEY);
+          window.dispatchEvent(new CustomEvent('dagflow:unauthorized'));
+        }
+      }
       const apiErr = err.response?.data?.error;
       if (apiErr && typeof apiErr.message === 'string') {
         return Promise.reject(new ApiError(apiErr.code ?? err.response?.status ?? 500, apiErr.message, apiErr.type ?? 'ApiError'));

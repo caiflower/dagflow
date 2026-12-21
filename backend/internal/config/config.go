@@ -17,6 +17,9 @@
 package config
 
 import (
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	globalconfig "github.com/caiflower/common-tools/global/config"
@@ -42,6 +45,98 @@ type Config struct {
 	Backup        BackupConfig      `yaml:"backup" json:"backup"`
 	KafkaSubmit   KafkaSubmitConfig `yaml:"kafka_submit" json:"kafka_submit"`
 	Monitor       MonitorConfig     `yaml:"monitor" json:"monitor"`
+	Auth          AuthConfig        `yaml:"auth" json:"auth"`
+}
+
+// AuthConfig configures authentication, authorization, local admin bootstrap, and SSO plugins.
+type AuthConfig struct {
+	Enabled     bool            `yaml:"enabled" json:"enabled"`
+	SessionTTL  time.Duration   `yaml:"session_ttl" json:"session_ttl"`
+	SKMasterKey string          `yaml:"sk_master_key" json:"sk_master_key"`
+	Admin       AdminAuthConfig `yaml:"admin" json:"admin"`
+	SSO         SSOAuthConfig   `yaml:"sso" json:"sso"`
+}
+
+// AdminAuthConfig configures the sole built-in local administrator account.
+type AdminAuthConfig struct {
+	Username     string `yaml:"username" json:"username"`
+	InitPassword string `yaml:"init_password" json:"init_password"`
+}
+
+// SSOAuthConfig configures the pluggable SSO provider and its options.
+type SSOAuthConfig struct {
+	Enabled     bool              `yaml:"enabled" json:"enabled"`
+	Provider    string            `yaml:"provider" json:"provider"`
+	DisplayName string            `yaml:"display_name" json:"display_name"`
+	Options     map[string]string `yaml:"options" json:"options"`
+}
+
+// Normalized returns a copy of AuthConfig with env overrides, ${VAR} expansion, and defaults applied.
+func (c AuthConfig) Normalized() AuthConfig {
+	res := c
+	if v, ok := lookupEnvBool("DAGFLOW_AUTH_ENABLED"); ok {
+		res.Enabled = v
+	}
+	if rawTTL := strings.TrimSpace(os.Getenv("DAGFLOW_AUTH_SESSION_TTL")); rawTTL != "" {
+		if parsed, err := time.ParseDuration(rawTTL); err == nil && parsed > 0 {
+			res.SessionTTL = parsed
+		}
+	}
+	if res.SessionTTL <= 0 {
+		res.SessionTTL = 24 * time.Hour
+	}
+
+	res.SKMasterKey = resolveEnvValue("DAGFLOW_AUTH_SK_MASTER_KEY", res.SKMasterKey)
+	res.Admin.Username = resolveEnvValue("DAGFLOW_AUTH_ADMIN_USERNAME", res.Admin.Username)
+	if res.Admin.Username == "" {
+		res.Admin.Username = "admin"
+	}
+	res.Admin.InitPassword = resolveEnvValue("DAGFLOW_AUTH_ADMIN_INIT_PASSWORD", res.Admin.InitPassword)
+
+	if v, ok := lookupEnvBool("DAGFLOW_AUTH_SSO_ENABLED"); ok {
+		res.SSO.Enabled = v
+	}
+	res.SSO.Provider = strings.ToLower(resolveEnvValue("DAGFLOW_AUTH_SSO_PROVIDER", res.SSO.Provider))
+	res.SSO.DisplayName = resolveEnvValue("DAGFLOW_AUTH_SSO_DISPLAY_NAME", res.SSO.DisplayName)
+	if res.SSO.DisplayName == "" {
+		res.SSO.DisplayName = "SSO 登录"
+	}
+
+	opts := make(map[string]string, len(c.SSO.Options)+4)
+	for k, v := range c.SSO.Options {
+		opts[k] = strings.TrimSpace(os.ExpandEnv(v))
+	}
+	for envKey, optKey := range map[string]string{
+		"DAGFLOW_AUTH_SSO_ISSUER_URL":    "issuer_url",
+		"DAGFLOW_AUTH_SSO_CLIENT_ID":     "client_id",
+		"DAGFLOW_AUTH_SSO_CLIENT_SECRET": "client_secret",
+		"DAGFLOW_AUTH_SSO_REDIRECT_URL":  "redirect_url",
+	} {
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			opts[optKey] = v
+		}
+	}
+	res.SSO.Options = opts
+	return res
+}
+
+func resolveEnvValue(envKey, raw string) string {
+	if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+		return v
+	}
+	return strings.TrimSpace(os.ExpandEnv(raw))
+}
+
+func lookupEnvBool(envKey string) (bool, bool) {
+	v := strings.TrimSpace(os.Getenv(envKey))
+	if v == "" {
+		return false, false
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, false
+	}
+	return b, true
 }
 
 // MonitorConfig configures observability metrics export and backend dashboard query proxy.
@@ -199,6 +294,7 @@ type RedisKeysConfig struct {
 	Node       string `yaml:"node" json:"node"`
 	Func       string `yaml:"func" json:"func"`
 	SubmitIdem string `yaml:"submit_idem" json:"submit_idem"`
+	Auth       string `yaml:"auth" json:"auth"`
 }
 
 // Normalized resolves all Redis key prefixes by applying Prefix (and optional legacyTaskxPrefix)
@@ -220,6 +316,7 @@ func (c RedisKeysConfig) Normalized(legacyTaskxPrefix ...string) RedisKeysConfig
 		Node:       trimColons(c.Node),
 		Func:       trimColons(c.Func),
 		SubmitIdem: trimColons(c.SubmitIdem),
+		Auth:       trimColons(c.Auth),
 	}
 
 	var legacyTaskx string
@@ -250,6 +347,9 @@ func (c RedisKeysConfig) Normalized(legacyTaskxPrefix ...string) RedisKeysConfig
 	}
 	if res.SubmitIdem == "" {
 		res.SubmitIdem = appPrefix + ":submit:idem"
+	}
+	if res.Auth == "" {
+		res.Auth = appPrefix + ":auth"
 	}
 	return res
 }
@@ -300,6 +400,12 @@ type TablesConfig struct {
 	MonitorTaskBucket    string `yaml:"monitor_task_bucket" json:"monitor_task_bucket"`
 	MonitorSubtaskBucket string `yaml:"monitor_subtask_bucket" json:"monitor_subtask_bucket"`
 	MonitorWorkerBucket  string `yaml:"monitor_worker_bucket" json:"monitor_worker_bucket"`
+	SysUser              string `yaml:"sys_user" json:"sys_user"`
+	SysGroup             string `yaml:"sys_group" json:"sys_group"`
+	SysRole              string `yaml:"sys_role" json:"sys_role"`
+	SysRoleMenu          string `yaml:"sys_role_menu" json:"sys_role_menu"`
+	SysUserGroup         string `yaml:"sys_user_group" json:"sys_user_group"`
+	SysAccessKey         string `yaml:"sys_access_key" json:"sys_access_key"`
 }
 
 // Normalized resolves all physical table names by applying Prefix to empty fields.
@@ -326,6 +432,24 @@ func (c TablesConfig) Normalized() TablesConfig {
 	}
 	if res.MonitorWorkerBucket == "" {
 		res.MonitorWorkerBucket = res.Prefix + "monitor_worker_bucket"
+	}
+	if res.SysUser == "" {
+		res.SysUser = res.Prefix + "sys_user"
+	}
+	if res.SysGroup == "" {
+		res.SysGroup = res.Prefix + "sys_group"
+	}
+	if res.SysRole == "" {
+		res.SysRole = res.Prefix + "sys_role"
+	}
+	if res.SysRoleMenu == "" {
+		res.SysRoleMenu = res.Prefix + "sys_role_menu"
+	}
+	if res.SysUserGroup == "" {
+		res.SysUserGroup = res.Prefix + "sys_user_group"
+	}
+	if res.SysAccessKey == "" {
+		res.SysAccessKey = res.Prefix + "sys_access_key"
 	}
 	return res
 }

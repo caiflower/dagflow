@@ -9,15 +9,22 @@ import (
 	"github.com/uptrace/bun/dialect"
 )
 
-// IndexSpec describes a secondary index to be ensured on a table.
+// IndexSpec describes a secondary or unique index to be ensured on a table.
 type IndexSpec struct {
 	Name    string
 	Columns []string
+	Unique  bool
 }
 
 // EnsureIndexes creates all specified secondary indexes idempotently across SQLite, PostgreSQL, and MySQL.
 func EnsureIndexes(ctx context.Context, db *bun.DB, tableName string, indexes []IndexSpec) error {
 	for _, idx := range indexes {
+		if idx.Unique {
+			if err := EnsureUniqueIndex(ctx, db, tableName, idx.Name, idx.Columns...); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := EnsureIndex(ctx, db, tableName, idx.Name, idx.Columns...); err != nil {
 			return err
 		}
@@ -25,10 +32,19 @@ func EnsureIndexes(ctx context.Context, db *bun.DB, tableName string, indexes []
 	return nil
 }
 
+// EnsureUniqueIndex creates a single unique index idempotently across SQLite, PostgreSQL, and MySQL.
+func EnsureUniqueIndex(ctx context.Context, db *bun.DB, tableName, indexName string, columns ...string) error {
+	return ensureIndex(ctx, db, tableName, indexName, true, columns...)
+}
+
 // EnsureIndex creates a single secondary index idempotently.
 // On MySQL (which lacks CREATE INDEX IF NOT EXISTS), it checks information_schema.statistics
 // first and ignores Error 1061 (Duplicate key name) to stay safe under concurrent startup.
 func EnsureIndex(ctx context.Context, db *bun.DB, tableName, indexName string, columns ...string) error {
+	return ensureIndex(ctx, db, tableName, indexName, false, columns...)
+}
+
+func ensureIndex(ctx context.Context, db *bun.DB, tableName, indexName string, unique bool, columns ...string) error {
 	if db == nil || tableName == "" || indexName == "" || len(columns) == 0 {
 		return nil
 	}
@@ -49,23 +65,29 @@ func EnsureIndex(ctx context.Context, db *bun.DB, tableName, indexName string, c
 			return nil
 		}
 
-		_, err = db.NewCreateIndex().
+		q := db.NewCreateIndex().
 			Table(tableName).
 			Index(indexName).
-			Column(columns...).
-			Exec(ctx)
+			Column(columns...)
+		if unique {
+			q = q.Unique()
+		}
+		_, err = q.Exec(ctx)
 		if err != nil && !isMySQLDuplicateKeyError(err) {
 			return fmt.Errorf("create mysql index %s on %s: %w", indexName, tableName, err)
 		}
 		return nil
 	}
 
-	_, err := db.NewCreateIndex().
+	q := db.NewCreateIndex().
 		Table(tableName).
 		Index(indexName).
 		Column(columns...).
-		IfNotExists().
-		Exec(ctx)
+		IfNotExists()
+	if unique {
+		q = q.Unique()
+	}
+	_, err := q.Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("create index %s on %s: %w", indexName, tableName, err)
 	}

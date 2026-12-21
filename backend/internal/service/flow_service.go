@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/caiflower/common-tools/web/common/e"
+	"github.com/caiflower/dagflow/internal/auth"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
 
@@ -47,20 +48,32 @@ type ListFlowReq struct {
 	Name     string `json:"name"`
 }
 
-// Create 创建 Flow
+// Create creates a new flow scoped to the caller's active group.
 func (s *FlowService) Create(ctx context.Context, req *CreateFlowReq) (*model.Flow, error) {
 	if err := converter.ValidateFlow(req.Nodes, req.Edges); err != nil {
 		return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
 	}
 
+	p := auth.PrincipalFromContext(ctx)
+	groupID := p.EffectiveGroupID()
+	if groupID == "" || !p.CanAccessGroup(groupID) {
+		return nil, e.NewApiError(e.Forbidden, "no accessible group to create flow", nil)
+	}
+	createdBy := ""
+	if p != nil {
+		createdBy = p.UserID
+	}
+
 	flow := &model.Flow{
 		ID:          tools.GenerateId("f"),
+		GroupID:     groupID,
 		Name:        req.Name,
 		Description: req.Description,
 		NodesJSON:   converter.NodesToJSON(req.Nodes),
 		EdgesJSON:   converter.EdgesToJSON(req.Edges),
 		Version:     1,
 		Status:      1,
+		CreatedBy:   createdBy,
 		CreateTime:  basic.NewFromTime(time.Now()),
 		UpdateTime:  basic.NewFromTime(time.Now()),
 	}
@@ -73,30 +86,41 @@ func (s *FlowService) Create(ctx context.Context, req *CreateFlowReq) (*model.Fl
 	return flow, nil
 }
 
-// Get 查询单个 Flow
+// Get retrieves a single flow if permitted by the caller's group scope.
 func (s *FlowService) Get(ctx context.Context, id string) (*model.Flow, error) {
 	flow, err := s.FlowDAO.GetByID(ctx, id)
 	if err != nil {
 		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", id), err)
 	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(flow.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to flow %s", id), nil)
+	}
 	return flow, nil
 }
 
-// List 查询 Flow 列表
+// List retrieves flows filtered by the caller's accessible groups.
 func (s *FlowService) List(ctx context.Context, req *ListFlowReq) ([]model.Flow, int, error) {
+	groupIDs := auth.PrincipalFromContext(ctx).FilterGroupIDs()
+	if groupIDs != nil && len(groupIDs) == 0 {
+		return []model.Flow{}, 0, nil
+	}
 	filter := &model.FlowFilter{
 		Page:     req.Page,
 		PageSize: req.PageSize,
 		Name:     req.Name,
+		GroupIDs: groupIDs,
 	}
 	return s.FlowDAO.List(ctx, filter)
 }
 
-// Update 更新 Flow
+// Update updates a flow if permitted by the caller's group scope.
 func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Flow, error) {
 	existing, err := s.FlowDAO.GetByID(ctx, req.ID)
 	if err != nil {
 		return nil, e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", req.ID), err)
+	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(existing.GroupID) {
+		return nil, e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to flow %s", req.ID), nil)
 	}
 
 	if req.Name != "" {
@@ -132,11 +156,14 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 	return existing, nil
 }
 
-// Delete 删除 Flow（软删除）
+// Delete soft-deletes a flow if permitted by the caller's group scope.
 func (s *FlowService) Delete(ctx context.Context, id string) error {
 	flow, err := s.FlowDAO.GetByID(ctx, id)
 	if err != nil {
 		return e.NewApiError(e.NotFound, fmt.Sprintf("flow %s not found", id), err)
+	}
+	if !auth.PrincipalFromContext(ctx).CanAccessGroup(flow.GroupID) {
+		return e.NewApiError(e.Forbidden, fmt.Sprintf("access denied to flow %s", id), nil)
 	}
 	if err := s.FlowDAO.Delete(ctx, id); err != nil {
 		return err

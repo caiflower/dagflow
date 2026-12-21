@@ -21,7 +21,9 @@ import {
   type WorkerMetricsResponse,
 } from '../api/monitor';
 import EChartCard from '../components/monitor/EChartCard';
+import PageHeader from '../components/layout/PageHeader';
 import Badge from '../components/ui/Badge';
+import Button from '../components/ui/Button';
 
 type DimensionTab = 'tasks' | 'subtasks' | 'workers';
 
@@ -207,93 +209,88 @@ export default function MonitorPage() {
     (tab === 'tasks' ? taskData?.warning : tab === 'subtasks' ? subtaskData?.warning : workerData?.warning) ||
     (!config?.configured ? config?.message : undefined);
 
-  const controlStyle = {
-    background: 'var(--bg-secondary)',
+  const filterInputStyle = {
+    background: 'var(--bg-sidebar)',
     color: 'var(--text-primary)',
-    border: '1px solid var(--border-default)',
+    border: '1px solid var(--border-subtle)',
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-[26px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              监控中心
-            </h1>
-            {config && (
-              <Badge variant={config.configured ? 'success' : 'warning'} dot>
-                {config.provider.toUpperCase()} {config.configured ? '已连接' : '未配置'}
-              </Badge>
-            )}
-          </div>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            全链路观测任务排队、执行耗时、并发度与 RemoteFunc 算力水位
-          </p>
-        </div>
+    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-5">
+      {/* Tier 1: Page Header & Global Time Controls */}
+      <PageHeader
+        eyebrow="观测与节点"
+        title="监控中心"
+        badge={
+          config && (
+            <Badge variant={config.configured ? 'success' : 'warning'} dot>
+              {config.provider.toUpperCase()} {config.configured ? '已连接' : '未配置'}
+            </Badge>
+          )
+        }
+        description="全链路观测任务排队、执行耗时、并发度与 RemoteFunc 算力水位"
+        actions={
+          <>
+            {/* Segmented Time Range Control */}
+            <div
+              className="inline-flex items-center rounded-lg p-0.5 gap-0.5"
+              style={{
+                background: 'var(--bg-tertiary)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              {TIME_RANGES.map((r) => {
+                const active = range === r.value;
+                return (
+                  <button
+                    key={r.value}
+                    onClick={() => setRange(r.value)}
+                    className="h-7 px-2.5 text-xs font-mono rounded-md transition-all cursor-pointer"
+                    style={{
+                      background: active ? 'var(--bg-primary)' : 'transparent',
+                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                      fontWeight: active ? 600 : 500,
+                      boxShadow: active ? 'var(--shadow-sm)' : 'none',
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Global Time & Refresh Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div
-            className="inline-flex rounded-full p-1 gap-0.5"
-            style={{
-              background: 'var(--bg-tertiary)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            {TIME_RANGES.map((r) => {
-              const active = range === r.value;
-              return (
-                <button
-                  key={r.value}
-                  onClick={() => setRange(r.value)}
-                  className="px-3 py-1 text-xs font-mono font-medium rounded-full transition-colors cursor-pointer"
-                  style={{
-                    background: active ? 'var(--accent-primary)' : 'transparent',
-                    color: active ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
+            <div className="h-4 w-px mx-0.5" style={{ background: 'var(--border-subtle)' }} />
 
-          <button
-            onClick={() => setAutoRefresh((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              background: autoRefresh ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
-              color: autoRefresh ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              border: `1px solid ${autoRefresh ? 'transparent' : 'var(--border-default)'}`,
-            }}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{ background: autoRefresh ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-            />
-            15s 实时
-          </button>
+            <button
+              onClick={() => setAutoRefresh((v) => !v)}
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              style={{
+                background: autoRefresh ? 'var(--success-subtle)' : 'transparent',
+                color: autoRefresh ? 'var(--success)' : 'var(--text-muted)',
+              }}
+              title="切换 15 秒自动刷新"
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ background: autoRefresh ? 'var(--success)' : 'var(--text-muted)' }}
+              />
+              15s 实时
+            </button>
 
-          <button
-            onClick={fetchMetrics}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-opacity disabled:opacity-60"
-            style={controlStyle}
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            刷新
-          </button>
-        </div>
-      </div>
+            <Button variant="secondary" size="sm" onClick={fetchMetrics} disabled={loading}>
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      {/* Dimension Tabs + Filter Bar */}
+      {/* Tier 2: Underline Dimension Tabs + Inline Context Filters */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 pb-4"
+        className="flex flex-wrap items-center justify-between gap-3"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
-        <div className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-6">
           {[
             { id: 'tasks' as DimensionTab, label: '任务维度', icon: ListChecks },
             { id: 'subtasks' as DimensionTab, label: '子任务维度', icon: Layers },
@@ -304,14 +301,14 @@ export default function MonitorPage() {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[13px] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 pb-3 pt-1 text-[13px] transition-colors cursor-pointer relative -mb-px"
                 style={{
-                  background: active ? 'var(--accent-subtle)' : 'transparent',
-                  color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                  border: `1px solid ${active ? 'transparent' : 'var(--border-subtle)'}`,
+                  color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                  fontWeight: active ? 600 : 500,
+                  borderBottom: `2px solid ${active ? 'var(--accent-primary)' : 'transparent'}`,
                 }}
               >
-                <Icon size={15} />
+                <Icon size={14} style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }} />
                 {label}
               </button>
             );
@@ -319,13 +316,13 @@ export default function MonitorPage() {
         </div>
 
         {/* Context-sensitive Filters */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pb-2">
           {(tab === 'tasks' || tab === 'subtasks') && (
             <select
               value={flowFilter}
               onChange={(e) => setFlowFilter(e.target.value)}
-              className="text-xs rounded-lg px-3 py-1.5 outline-none"
-              style={controlStyle}
+              className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
+              style={filterInputStyle}
             >
               <option value="">全部 Flow</option>
               {(config?.flows || []).map((f) => (
@@ -343,14 +340,14 @@ export default function MonitorPage() {
                 placeholder="筛选子任务名..."
                 value={subtaskFilter}
                 onChange={(e) => setSubtaskFilter(e.target.value)}
-                className="text-xs rounded-lg px-3 py-1.5 outline-none w-40"
-                style={controlStyle}
+                className="h-8 text-xs rounded-lg px-2.5 outline-none w-40"
+                style={filterInputStyle}
               />
               <select
                 value={protocolFilter}
                 onChange={(e) => setProtocolFilter(e.target.value)}
-                className="text-xs rounded-lg px-3 py-1.5 outline-none"
-                style={controlStyle}
+                className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
+                style={filterInputStyle}
               >
                 <option value="">全部协议</option>
                 <option value="remoteFunc">remoteFunc</option>
@@ -367,8 +364,8 @@ export default function MonitorPage() {
               <select
                 value={funcFilter}
                 onChange={(e) => setFuncFilter(e.target.value)}
-                className="text-xs rounded-lg px-3 py-1.5 outline-none"
-                style={controlStyle}
+                className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
+                style={filterInputStyle}
               >
                 <option value="">全部函数</option>
                 {(config?.funcs || []).map((fn) => (
@@ -380,8 +377,8 @@ export default function MonitorPage() {
               <select
                 value={nodeFilter}
                 onChange={(e) => setNodeFilter(e.target.value)}
-                className="text-xs rounded-lg px-3 py-1.5 outline-none"
-                style={controlStyle}
+                className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
+                style={filterInputStyle}
               >
                 <option value="">全部 Worker 节点</option>
                 {(config?.nodes || []).map((n) => (

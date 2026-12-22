@@ -27,7 +27,7 @@ const NAV_GROUPS = [
     items: [
       { path: '/flows', menuKey: 'flows', label: 'Flows', icon: LayoutList },
       { path: '/executions', menuKey: 'executions', label: '执行记录', icon: Play },
-      { path: '/env-vars', menuKey: 'env_vars', label: '加密变量', icon: KeyRound },
+      { path: '/env-vars', menuKey: 'env_vars', label: '环境变量', icon: KeyRound },
     ],
   },
   {

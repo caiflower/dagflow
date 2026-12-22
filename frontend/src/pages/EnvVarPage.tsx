@@ -81,7 +81,7 @@ export default function EnvVarPage() {
           description: formDesc.trim(),
           ...(formValue ? { value: formValue } : {}),
         });
-        toast.success(formValue ? '加密变量已更新并重新加密' : '变量描述已更新');
+        toast.success(formValue ? '变量已更新' : '变量说明已更新');
       } else {
         await envVarApi.create({
           group_id: activeGroupID || undefined,
@@ -89,7 +89,7 @@ export default function EnvVarPage() {
           value: formValue,
           description: formDesc.trim(),
         });
-        toast.success('加密变量已创建');
+        toast.success('变量已创建');
       }
       setModalOpen(false);
       await loadItems();
@@ -102,7 +102,7 @@ export default function EnvVarPage() {
   };
 
   const handleDelete = async (item: GroupEnvVar) => {
-    if (!window.confirm(`确认删除加密环境变量 "${item.key}"？引用该变量的脚本节点将无法继续读取。`)) {
+    if (!window.confirm(`确认删除变量 "${item.key}"？引用该变量的脚本节点将无法继续读取。`)) {
       return;
     }
     try {
@@ -120,12 +120,12 @@ export default function EnvVarPage() {
       <div className="mb-6">
         <PageHeader
           eyebrow="编排配置"
-          title="加密环境变量"
-          description="按业务组隔离存储的 AES-256-GCM 加密变量，供本地脚本（script）节点按需声明绑定，永不回显明文"
+          title="环境变量"
+          description="管理当前业务组的环境变量，供脚本节点按需引用，保存后不再明文展示"
           bottomBorder
           actions={
             <Button onClick={openCreateModal}>
-              <Plus size={14} /> 新建加密变量
+              <Plus size={14} /> 新建变量
             </Button>
           }
         />
@@ -154,7 +154,7 @@ export default function EnvVarPage() {
         </div>
         <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
           <Lock size={13} />
-          <span>共 {items.length} 个加密变量（日志与报错自动脱敏）</span>
+          <span>共 {items.length} 个变量</span>
         </div>
       </div>
 
@@ -168,7 +168,7 @@ export default function EnvVarPage() {
             <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
               <th className="text-left font-medium px-4 py-3 text-xs">变量名 (Key)</th>
               <th className="text-left font-medium px-4 py-3 text-xs">业务组</th>
-              <th className="text-left font-medium px-4 py-3 text-xs">密文状态</th>
+              <th className="text-left font-medium px-4 py-3 text-xs">变量值</th>
               <th className="text-left font-medium px-4 py-3 text-xs">说明</th>
               <th className="text-left font-medium px-4 py-3 text-xs">更新时间</th>
               <th className="text-right font-medium px-4 py-3 text-xs">操作</th>
@@ -214,8 +214,8 @@ export default function EnvVarPage() {
               <tr>
                 <td colSpan={6} className="text-center py-14" style={{ color: 'var(--text-muted)' }}>
                   <KeyRound size={32} className="mx-auto mb-2 opacity-40" />
-                  <p className="text-sm">暂无加密环境变量</p>
-                  <p className="text-xs mt-1">点击右上角“新建加密变量”，创建后可在 script 节点的 envKeys 中按需绑定</p>
+                  <p className="text-sm">暂无环境变量</p>
+                  <p className="text-xs mt-1">点击右上角“新建变量”，创建后可在脚本节点中按需引用</p>
                 </td>
               </tr>
             )}
@@ -232,7 +232,7 @@ export default function EnvVarPage() {
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {editing ? `编辑加密变量：${editing.key}` : '新建加密环境变量'}
+                {editing ? `编辑变量：${editing.key}` : '新建变量'}
               </h3>
               <button
                 onClick={() => setModalOpen(false)}
@@ -253,11 +253,11 @@ export default function EnvVarPage() {
                 placeholder="例如：OPENAI_API_KEY"
               />
               <Input
-                label={editing ? '新变量值（留空则保持原密文不变）' : '变量值（将使用 AES-256-GCM 加密存储）'}
+                label={editing ? '新变量值（留空则保持不变）' : '变量值'}
                 type="password"
                 value={formValue}
                 onChange={(e) => setFormValue(e.target.value)}
-                placeholder={editing ? '输入新值以轮换密钥，留空不修改' : '输入敏感值或配置值'}
+                placeholder={editing ? '留空表示不修改当前值' : '请输入变量值'}
               />
               <Input
                 label="说明（可选）"

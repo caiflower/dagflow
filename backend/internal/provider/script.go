@@ -96,7 +96,7 @@ type ScriptFactory struct{}
 func (f *ScriptFactory) Name() string        { return "script" }
 func (f *ScriptFactory) DisplayName() string { return "Local Script (JS)" }
 func (f *ScriptFactory) Description() string {
-	return "在进程内 JS 沙箱（goja）中执行轻量脚本，支持绑定 Group 加密环境变量与受控同步 HTTP 请求"
+	return "执行轻量 JavaScript 脚本，支持引用环境变量与发起 HTTP 请求"
 }
 
 func (f *ScriptFactory) ConfigSchema() ConfigSchema {
@@ -106,14 +106,14 @@ func (f *ScriptFactory) ConfigSchema() ConfigSchema {
 			Label:       "脚本代码 (JavaScript)",
 			Type:        "textarea",
 			Required:    true,
-			Description: "函数体代码，可直接 return 结果；可用变量：input、subtasks、env、ctx、log、http、utils",
+			Description: "编写函数体代码并 return 结果；可用变量：input、subtasks、env、ctx、log、http、utils",
 		},
 		{
 			Name:        "envKeys",
-			Label:       "绑定加密环境变量",
+			Label:       "环境变量",
 			Type:        "string",
 			Required:    false,
-			Description: "逗号分隔的 Group 加密变量名（如 API_KEY,WEBHOOK_URL），执行时按需解密注入 env 对象",
+			Description: "多个变量名用逗号分隔（如 API_KEY,WEBHOOK_URL），执行时注入 env 对象",
 		},
 		{
 			Name:        "timeout",
@@ -121,15 +121,15 @@ func (f *ScriptFactory) ConfigSchema() ConfigSchema {
 			Type:        "number",
 			Required:    false,
 			Default:     "10",
-			Description: "单次脚本最大执行时长（受全局上限约束）",
+			Description: "单次脚本最大执行时长",
 		},
 		{
 			Name:        "allowHttp",
-			Label:       "允许同步 HTTP 请求",
+			Label:       "允许 HTTP 请求",
 			Type:        "boolean",
 			Required:    false,
 			Default:     "false",
-			Description: "开启后脚本可调用 http.request / http.get / http.post（默认拦截内网 SSRF）",
+			Description: "开启后可在脚本中调用 http.request / http.get / http.post",
 		},
 	}
 	fields = append(fields, commonRetryFields()...)

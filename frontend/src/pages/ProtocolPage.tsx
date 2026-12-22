@@ -28,7 +28,7 @@ export default function ProtocolPage() {
         <PageHeader
           eyebrow="观测与节点"
           title="协议注册"
-          description="查看和管理引擎支持的节点执行协议与配置 Schema"
+          description="查看系统支持的节点执行协议与配置项"
           bottomBorder
         />
       </div>

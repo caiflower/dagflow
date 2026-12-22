@@ -34,7 +34,7 @@ const MENU_OPTIONS = [
   { key: 'monitor', label: '监控中心' },
   { key: 'nodes', label: '节点管理' },
   { key: 'protocols', label: '协议注册' },
-  { key: 'env_vars', label: '加密变量' },
+  { key: 'env_vars', label: '环境变量' },
 ];
 
 const WORKER_MINIMAL_SCOPES = ['worker:register', 'execution:run', 'execution:read'];
@@ -45,10 +45,10 @@ const SCOPE_OPTIONS = [
   { key: 'execution:read', label: '执行查询', desc: '查看执行列表与详情' },
   { key: 'flow:read', label: 'Flow 只读', desc: '查看与校验 Flow 拓扑' },
   { key: 'flow:write', label: 'Flow 写操作', desc: '创建、修改与删除 Flow' },
-  { key: 'protocol:read', label: '协议只读', desc: '查看协议 Schema 列表' },
+  { key: 'protocol:read', label: '协议只读', desc: '查看协议配置列表' },
   { key: 'monitor:read', label: '监控只读', desc: '查询任务与节点监控指标' },
-  { key: 'env:read', label: '加密变量只读', desc: '查看业务组加密变量元信息' },
-  { key: 'env:write', label: '加密变量写操作', desc: '创建、轮换与删除加密变量' },
+  { key: 'env:read', label: '环境变量只读', desc: '查看业务组变量列表' },
+  { key: 'env:write', label: '环境变量写操作', desc: '创建、更新与删除业务组变量' },
 ];
 
 const SCOPE_LABEL_MAP: Record<string, string> = {

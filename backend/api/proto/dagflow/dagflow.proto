@@ -282,3 +282,64 @@ message ReportResultRequest {
 message ReportResultResponse {
   bool ok = 1;
 }
+
+// ==================== EnvVar Service (HTTP-only, not exposed on gRPC server) ====================
+
+service EnvVarService {
+  rpc List(ListEnvVarRequest) returns (ListEnvVarResponse);
+  rpc Create(CreateEnvVarRequest) returns (EnvVarResponse);
+  rpc Update(UpdateEnvVarRequest) returns (EnvVarResponse);
+  rpc Delete(DeleteEnvVarRequest) returns (DeleteEnvVarResponse);
+}
+
+message EnvVar {
+  string id = 1;
+  string group_id = 2;
+  string key = 3;
+  string masked_value = 4;
+  // @gotags: json:"has_value"
+  bool has_value = 5;
+  string description = 6;
+  string created_by = 7;
+  string create_time = 8;
+  string update_time = 9;
+}
+
+message ListEnvVarRequest {
+  // @gotags: query:"group_id"
+  string group_id = 1;
+  // @gotags: query:"keyword"
+  string keyword = 2;
+}
+
+message ListEnvVarResponse {
+  repeated EnvVar items = 1;
+}
+
+message CreateEnvVarRequest {
+  string group_id = 1;
+  string key = 2;
+  string value = 3;
+  string description = 4;
+}
+
+message UpdateEnvVarRequest {
+  // @gotags: path:"id"
+  string id = 1;
+  optional string value = 2;
+  optional string description = 3;
+}
+
+message EnvVarResponse {
+  EnvVar item = 1;
+}
+
+message DeleteEnvVarRequest {
+  // @gotags: path:"id"
+  string id = 1;
+}
+
+message DeleteEnvVarResponse {
+  // @gotags: json:"deleted"
+  bool deleted = 1;
+}

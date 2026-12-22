@@ -27,6 +27,7 @@ tables:
   # sys_role_menu: ""
   # sys_user_group: ""
   # sys_access_key: ""
+  # group_env_var: ""
 
 # Redis Key 统一前缀（对 taskx 缓存/异步租约、noderegistry、提交幂等锁生效，也可按模块单独覆写）
 redis_keys:
@@ -101,3 +102,14 @@ auth:
       client_id: "${DAGFLOW_AUTH_SSO_CLIENT_ID}"
       client_secret: "${DAGFLOW_AUTH_SSO_CLIENT_SECRET}"
       redirect_url: "${DAGFLOW_AUTH_SSO_REDIRECT_URL}"
+
+script:
+  enabled: true
+  max_timeout: 60s
+  max_concurrency: 32
+  max_log_bytes: 16384
+  env_master_key: "${DAGFLOW_SCRIPT_ENV_MASTER_KEY}" # 为空时默认回退到 auth.sk_master_key
+  allow_http: true
+  allow_private_http: false
+  allowed_http_hosts: []
+  http_max_resp_bytes: 1048576

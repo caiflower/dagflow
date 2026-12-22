@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { toast } from '../store/toastStore';
 import { ApiError } from '../api/client';
-import { Plug, Globe, Radio, RadioTower, Settings } from 'lucide-react';
+import { Plug, Globe, Radio, RadioTower, Settings, Code2 } from 'lucide-react';
 import { useProtocolStore } from '../store';
 import Badge from '../components/ui/Badge';
 import PageHeader from '../components/layout/PageHeader';
@@ -10,6 +10,7 @@ const protocolIcons: Record<string, React.ComponentType<{ size?: number; style?:
   http: Globe,
   grpc: Radio,
   remoteFunc: RadioTower,
+  script: Code2,
 };
 
 export default function ProtocolPage() {

@@ -8,6 +8,7 @@ const MENU_ROUTE_ORDER: Array<{ key: string; path: string }> = [
   { key: 'monitor', path: '/monitor' },
   { key: 'nodes', path: '/nodes' },
   { key: 'protocols', path: '/protocols' },
+  { key: 'env_vars', path: '/env-vars' },
 ];
 
 export function getFirstAccessibleRoute(principal: Principal | null): string {
@@ -49,7 +50,7 @@ interface AuthState {
 const defaultConfig: AuthConfig = {
   authEnabled: false,
   ssoEnabled: false,
-  availableMenus: ['flows', 'executions', 'monitor', 'nodes', 'protocols'],
+  availableMenus: ['flows', 'executions', 'monitor', 'nodes', 'protocols', 'env_vars'],
 };
 
 export const useAuthStore = create<AuthState>((set, get) => ({

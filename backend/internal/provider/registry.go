@@ -117,16 +117,13 @@ func (r *Registry) RegisterFlowProviders(flow *model.Flow) {
 		if n.Type == "start" || n.Type == "end" {
 			continue
 		}
-		cfg := n.Config
-		if flow.GroupID != "" {
-			cloned := make(map[string]any, len(n.Config)+1)
-			for k, v := range n.Config {
-				cloned[k] = v
-			}
-			cloned["_groupId"] = flow.GroupID
-			cfg = cloned
+		cloned := make(map[string]any, len(n.Config)+1)
+		for k, v := range n.Config {
+			cloned[k] = v
 		}
-		p, err := r.Create(n.Protocol, cfg)
+		// Always overwrite _groupId from the authoritative Flow record to prevent cross-group spoofing.
+		cloned["_groupId"] = flow.GroupID
+		p, err := r.Create(n.Protocol, cloned)
 		if err != nil {
 			logger.Errorf("RegisterFlowProviders: create provider for node %s failed: %v", n.Name, err)
 			continue
@@ -135,11 +132,12 @@ func (r *Registry) RegisterFlowProviders(flow *model.Flow) {
 	}
 }
 
-// RegisterBuiltins registers the built-in http, grpc, and remoteFunc factories.
+// RegisterBuiltins registers the built-in http, grpc, remoteFunc, and script factories.
 func RegisterBuiltins(r *Registry) {
 	r.Register(&HTTPFactory{})
 	r.Register(&GRPCFactory{})
 	r.Register(&RemoteFuncFactory{})
+	r.Register(&ScriptFactory{})
 }
 
 var defaultRegistry = func() *Registry {

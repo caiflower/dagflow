@@ -39,7 +39,8 @@ type Handlers struct {
 	NodeRegistry *noderegistry.NodeRegistry
 	Monitor      *monitor.Handler
 	AuthService  *auth.Service
-	AuthHandler  *auth.Handler
+	Auth         *grpctransport.AuthGrpcService
+	EnvVar       *grpctransport.EnvVarGrpcService
 }
 
 // RegisterRoutes registers all HTTP API routes and middlewares.
@@ -51,34 +52,34 @@ func RegisterRoutes(engine *web.Engine, h Handlers) {
 
 	v1 := engine.Group("/api/v1")
 
-	// ===== Auth & RBAC Service =====
-	if h.AuthHandler != nil {
-		v1.GET("/auth/config", h.AuthHandler.GetConfig)
-		v1.POST("/auth/login", h.AuthHandler.Login)
-		v1.POST("/auth/logout", h.AuthHandler.Logout)
-		v1.GET("/auth/me", h.AuthHandler.Me)
-		v1.GET("/auth/sso/start", h.AuthHandler.SSOStart)
-		v1.POST("/auth/sso/callback", h.AuthHandler.SSOCallback)
-		v1.POST("/auth/sso/header", h.AuthHandler.SSOHeaderLogin)
+	// ===== Auth & RBAC Service (Protobuf-defined, HTTP-only) =====
+	if h.Auth != nil {
+		v1.GRPC("GET", "/auth/config", pb.Auth_GetConfig_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/login", pb.Auth_Login_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/logout", pb.Auth_Logout_Handler, h.Auth)
+		v1.GRPC("GET", "/auth/me", pb.Auth_Me_Handler, h.Auth)
+		v1.GRPC("GET", "/auth/sso/start", pb.Auth_SSOStart_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/sso/callback", pb.Auth_SSOCallback_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/sso/header", pb.Auth_SSOHeaderLogin_Handler, h.Auth)
 
-		v1.GET("/auth/groups", h.AuthHandler.ListGroups)
-		v1.POST("/auth/groups", h.AuthHandler.CreateGroup)
-		v1.PUT("/auth/groups/:id", h.AuthHandler.UpdateGroup)
-		v1.DELETE("/auth/groups/:id", h.AuthHandler.DeleteGroup)
+		v1.GRPC("GET", "/auth/groups", pb.Auth_ListGroups_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/groups", pb.Auth_CreateGroup_Handler, h.Auth)
+		v1.GRPC("PUT", "/auth/groups/:id", pb.Auth_UpdateGroup_Handler, h.Auth)
+		v1.GRPC("DELETE", "/auth/groups/:id", pb.Auth_DeleteGroup_Handler, h.Auth)
 
-		v1.GET("/auth/roles", h.AuthHandler.ListRoles)
-		v1.POST("/auth/roles", h.AuthHandler.CreateRole)
-		v1.PUT("/auth/roles/:id", h.AuthHandler.UpdateRole)
-		v1.DELETE("/auth/roles/:id", h.AuthHandler.DeleteRole)
+		v1.GRPC("GET", "/auth/roles", pb.Auth_ListRoles_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/roles", pb.Auth_CreateRole_Handler, h.Auth)
+		v1.GRPC("PUT", "/auth/roles/:id", pb.Auth_UpdateRole_Handler, h.Auth)
+		v1.GRPC("DELETE", "/auth/roles/:id", pb.Auth_DeleteRole_Handler, h.Auth)
 
-		v1.GET("/auth/users", h.AuthHandler.ListUsers)
-		v1.PUT("/auth/users/:id/status", h.AuthHandler.UpdateUserStatus)
-		v1.PUT("/auth/users/:id/groups", h.AuthHandler.SetUserGroups)
+		v1.GRPC("GET", "/auth/users", pb.Auth_ListUsers_Handler, h.Auth)
+		v1.GRPC("PUT", "/auth/users/:id/status", pb.Auth_UpdateUserStatus_Handler, h.Auth)
+		v1.GRPC("PUT", "/auth/users/:id/groups", pb.Auth_SetUserGroups_Handler, h.Auth)
 
-		v1.GET("/auth/access-keys", h.AuthHandler.ListAccessKeys)
-		v1.POST("/auth/access-keys", h.AuthHandler.CreateAccessKey)
-		v1.PUT("/auth/access-keys/:id/status", h.AuthHandler.UpdateAccessKeyStatus)
-		v1.DELETE("/auth/access-keys/:id", h.AuthHandler.DeleteAccessKey)
+		v1.GRPC("GET", "/auth/access-keys", pb.Auth_ListAccessKeys_Handler, h.Auth)
+		v1.GRPC("POST", "/auth/access-keys", pb.Auth_CreateAccessKey_Handler, h.Auth)
+		v1.GRPC("PUT", "/auth/access-keys/:id/status", pb.Auth_UpdateAccessKeyStatus_Handler, h.Auth)
+		v1.GRPC("DELETE", "/auth/access-keys/:id", pb.Auth_DeleteAccessKey_Handler, h.Auth)
 	}
 
 	// ===== Flow Service =====
@@ -113,6 +114,14 @@ func RegisterRoutes(engine *web.Engine, h Handlers) {
 		v1.GET("/monitor/tasks", h.Monitor.GetTaskMetrics)
 		v1.GET("/monitor/subtasks", h.Monitor.GetSubtaskMetrics)
 		v1.GET("/monitor/workers", h.Monitor.GetWorkerMetrics)
+	}
+
+	// ===== Group Encrypted Env Vars (Protobuf-defined, HTTP-only) =====
+	if h.EnvVar != nil {
+		v1.GRPC("GET", "/env-vars", pb.EnvVar_List_Handler, h.EnvVar)
+		v1.GRPC("POST", "/env-vars", pb.EnvVar_Create_Handler, h.EnvVar)
+		v1.GRPC("PUT", "/env-vars/:id", pb.EnvVar_Update_Handler, h.EnvVar)
+		v1.GRPC("DELETE", "/env-vars/:id", pb.EnvVar_Delete_Handler, h.EnvVar)
 	}
 
 	// 健康检查

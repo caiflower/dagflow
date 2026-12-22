@@ -1,5 +1,5 @@
 import type { NodeProps, Node } from '@xyflow/react';
-import { Play, Square, Settings, GitBranch, Globe, Radio, Terminal, Link, RadioTower } from 'lucide-react';
+import { Play, Square, Settings, GitBranch, Globe, Radio, Terminal, Link, RadioTower, Code2 } from 'lucide-react';
 import BaseNode, { type BaseNodeData } from './BaseNode';
 
 interface ProtocolVisual {
@@ -39,6 +39,13 @@ function getProtocolVisual(protocol: string): ProtocolVisual {
         label: 'Local Command',
         prefix: '$',
       };
+    case 'script':
+      return {
+        accent: '#d97706',
+        gradient: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+        label: 'Local Script (JS)',
+        prefix: 'JS',
+      };
     case 'mcp':
       return {
         accent: '#c026d3',
@@ -64,6 +71,8 @@ function renderProtocolIcon(protocol: string) {
       return <Radio size={14} strokeWidth={2.2} />;
     case 'local':
       return <Terminal size={14} strokeWidth={2.2} />;
+    case 'script':
+      return <Code2 size={14} strokeWidth={2.2} />;
     case 'mcp':
       return <Link size={14} strokeWidth={2.2} />;
     case 'remoteFunc':
@@ -85,6 +94,10 @@ function getPrimaryTarget(protocol: string, config?: Record<string, unknown>): s
     const method = config.method ? String(config.method) : '';
     if (svc && method) return `${svc}/${method}`;
     return config.address ? String(config.address) : null;
+  }
+  if (protocol === 'script') {
+    const code = typeof config.code === 'string' ? config.code.trim().split('\n')[0] : '';
+    return code ? (code.length > 36 ? `${code.slice(0, 36)}…` : code) : 'JavaScript Sandbox';
   }
   if (config.funcName) return String(config.funcName);
   if (config.command) return String(config.command);

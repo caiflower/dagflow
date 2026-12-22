@@ -17,6 +17,7 @@ const (
 	MenuMonitor    = "monitor"
 	MenuNodes      = "nodes"
 	MenuProtocols  = "protocols"
+	MenuEnvVars    = "env_vars"
 	MenuGroups     = "groups"
 	MenuUsers      = "users"
 	MenuAccessKeys = "access_keys"
@@ -29,6 +30,8 @@ const (
 	ScopeFlowWrite      = "flow:write"
 	ScopeProtocolRead   = "protocol:read"
 	ScopeMonitorRead    = "monitor:read"
+	ScopeEnvRead        = "env:read"
+	ScopeEnvWrite       = "env:write"
 )
 
 var (
@@ -42,6 +45,8 @@ var (
 		ScopeFlowWrite,
 		ScopeProtocolRead,
 		ScopeMonitorRead,
+		ScopeEnvRead,
+		ScopeEnvWrite,
 	}
 
 	// DefaultBusinessMenus lists the standard non-admin business menus.
@@ -51,6 +56,7 @@ var (
 		MenuMonitor,
 		MenuNodes,
 		MenuProtocols,
+		MenuEnvVars,
 	}
 
 	// AllMenus lists every valid menu key in the system.
@@ -60,6 +66,7 @@ var (
 		MenuMonitor,
 		MenuNodes,
 		MenuProtocols,
+		MenuEnvVars,
 		MenuGroups,
 		MenuUsers,
 		MenuAccessKeys,
@@ -169,6 +176,8 @@ func (p *Principal) FilterGroupIDs() []string {
 }
 
 type principalCtxKey struct{}
+type bearerTokenCtxKey struct{}
+type requestHeadersCtxKey struct{}
 
 // WithPrincipal attaches a Principal to ctx.
 func WithPrincipal(ctx context.Context, p *Principal) context.Context {
@@ -176,6 +185,40 @@ func WithPrincipal(ctx context.Context, p *Principal) context.Context {
 		ctx = context.Background()
 	}
 	return context.WithValue(ctx, principalCtxKey{}, p)
+}
+
+// WithBearerToken attaches the raw HTTP Bearer token to ctx for handlers such as Logout.
+func WithBearerToken(ctx context.Context, token string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, bearerTokenCtxKey{}, token)
+}
+
+// BearerTokenFromContext retrieves the Bearer token attached to ctx, or empty string if absent.
+func BearerTokenFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	token, _ := ctx.Value(bearerTokenCtxKey{}).(string)
+	return token
+}
+
+// WithRequestHeaders attaches lower-cased HTTP request headers to ctx for header-based SSO login.
+func WithRequestHeaders(ctx context.Context, headers map[string]string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, requestHeadersCtxKey{}, headers)
+}
+
+// RequestHeadersFromContext retrieves the HTTP request headers map attached to ctx.
+func RequestHeadersFromContext(ctx context.Context) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	headers, _ := ctx.Value(requestHeadersCtxKey{}).(map[string]string)
+	return headers
 }
 
 // PrincipalFromContext retrieves the Principal from ctx, or nil if absent.

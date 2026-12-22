@@ -158,4 +158,29 @@ export const nodeApi = {
     api.get(`/nodes/${id}`).then((r) => unwrap<{ node: NodeDetail }>(r).node),
 };
 
+// Group Encrypted Env Var types
+export interface GroupEnvVar {
+  id: string;
+  group_id: string;
+  key: string;
+  masked_value: string;
+  has_value: boolean;
+  description: string;
+  created_by: string;
+  create_time: string;
+  update_time: string;
+}
+
+// Group Encrypted Env Var API
+export const envVarApi = {
+  list: (params?: { group_id?: string; keyword?: string }) =>
+    api.get('/env-vars', { params }).then((r) => unwrap<{ items?: GroupEnvVar[] }>(r)?.items || []),
+  create: (data: { group_id?: string; key: string; value: string; description?: string }) =>
+    api.post('/env-vars', data).then((r) => unwrap<{ item: GroupEnvVar }>(r).item),
+  update: (id: string, data: { value?: string; description?: string }) =>
+    api.put(`/env-vars/${id}`, data).then((r) => unwrap<{ item: GroupEnvVar }>(r).item),
+  delete: (id: string) =>
+    api.delete(`/env-vars/${id}`).then((r) => unwrap<{ deleted: boolean }>(r)),
+};
+
 export default api;

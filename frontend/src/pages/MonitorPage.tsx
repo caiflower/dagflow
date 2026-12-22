@@ -351,6 +351,7 @@ export default function MonitorPage() {
               >
                 <option value="">全部协议</option>
                 <option value="remoteFunc">remoteFunc</option>
+                <option value="script">script</option>
                 <option value="http">http</option>
                 <option value="grpc">grpc</option>
                 <option value="local">local</option>

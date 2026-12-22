@@ -40,6 +40,11 @@ func HTTPAuthMiddleware(svc *Service) func(ctx context.Context, reqCtx *app.Requ
 		}
 
 		path := reqCtx.GetPath()
+		if path == "/api/v1/auth/sso/header" {
+			headers := extractAllHeaders(reqCtx)
+			ctx = WithRequestHeaders(ctx, headers)
+			reqCtx.SetContext(ctx)
+		}
 		if _, isPublic := publicHTTPPaths[path]; isPublic {
 			reqCtx.Next(ctx)
 			return
@@ -47,6 +52,9 @@ func HTTPAuthMiddleware(svc *Service) func(ctx context.Context, reqCtx *app.Requ
 
 		ak := strings.TrimSpace(reqCtx.HeaderGet(HeaderAccessKey))
 		token := extractBearerToken(reqCtx)
+		if token != "" {
+			ctx = WithBearerToken(ctx, token)
+		}
 
 		// Async subtask callbacks are secured by per-subtask callback_token when AK/SK is not provided.
 		if _, isCallback := callbackHTTPPaths[path]; isCallback && ak == "" && token == "" {
@@ -104,6 +112,61 @@ func matchPathPrefix(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
+func extractAllHeaders(reqCtx *app.RequestContext) map[string]string {
+	headers := make(map[string]string)
+	if reqCtx.IsNetpoll() {
+		reqCtx.Request.Header.VisitAll(func(k, v []byte) {
+			headers[strings.ToLower(string(k))] = string(v)
+		})
+		return headers
+	}
+	if _, r := reqCtx.GetResponseWriterAndRequest(); r != nil {
+		for k, vals := range r.Header {
+			if len(vals) > 0 {
+				headers[strings.ToLower(k)] = vals[0]
+			}
+		}
+	}
+	return headers
+}
+
+func extractBearerToken(reqCtx *app.RequestContext) string {
+	raw := strings.TrimSpace(reqCtx.HeaderGet(HeaderAuthorization))
+	if strings.HasPrefix(strings.ToLower(raw), "bearer ") {
+		return strings.TrimSpace(raw[7:])
+	}
+	return ""
+}
+
+func writeJSONError(reqCtx *app.RequestContext, statusCode int, msg string) {
+	reqCtx.JSON(statusCode, map[string]any{
+		"error": map[string]any{
+			"code":    statusCode,
+			"message": msg,
+			"type":    http.StatusText(statusCode),
+		},
+	})
+}
+
+func writeServiceError(reqCtx *app.RequestContext, err error) {
+	switch {
+	case errors.Is(err, ErrAuthDisabled):
+		writeJSONError(reqCtx, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrUnauthorized), errors.Is(err, ErrInvalidCreds), errors.Is(err, ErrInvalidSSOState):
+		writeJSONError(reqCtx, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, ErrForbidden), errors.Is(err, ErrUserDisabled):
+		writeJSONError(reqCtx, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrNotFound):
+		writeJSONError(reqCtx, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrConflict):
+		writeJSONError(reqCtx, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrSSONotEnabled):
+		writeJSONError(reqCtx, http.StatusBadRequest, err.Error())
+	default:
+		writeJSONError(reqCtx, http.StatusInternalServerError, err.Error())
+	}
+}
+
 func menuKeyForPath(path string) string {
 	switch {
 	case matchPathPrefix(path, "/api/v1/flows"):
@@ -116,6 +179,8 @@ func menuKeyForPath(path string) string {
 		return MenuProtocols
 	case matchPathPrefix(path, "/api/v1/monitor"):
 		return MenuMonitor
+	case matchPathPrefix(path, "/api/v1/env-vars"):
+		return MenuEnvVars
 	default:
 		return ""
 	}
@@ -145,6 +210,11 @@ func scopeForHTTPRequest(method, path string) string {
 		return ScopeProtocolRead
 	case matchPathPrefix(path, "/api/v1/monitor"):
 		return ScopeMonitorRead
+	case matchPathPrefix(path, "/api/v1/env-vars"):
+		if method == http.MethodGet {
+			return ScopeEnvRead
+		}
+		return ScopeEnvWrite
 	default:
 		return ""
 	}

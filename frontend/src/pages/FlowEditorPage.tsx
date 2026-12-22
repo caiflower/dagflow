@@ -12,7 +12,8 @@ import '@xyflow/react/dist/style.css';
 import { ArrowLeft, Save, Play, Download, Settings, GitBranch, Circle, Square, Plus } from 'lucide-react';
 import { DAGViewer } from '../components/dag';
 import { useFlowStore, useExecutionStore } from '../store';
-import { flowApi, protocolApi, ApiError } from '../api/client';
+import { useAuthStore } from '../store/authStore';
+import { flowApi, protocolApi, envVarApi, ApiError, type GroupEnvVar } from '../api/client';
 import type { FlowNode as FlowNodeType, Protocol, ConfigField, NodeInput } from '../types';
 import {
   flowNodesToReactFlow,
@@ -600,6 +601,65 @@ const SELECT_OPTION_LABELS: Record<string, Record<string, string>> = {
 function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; value: unknown; onChange: (v: unknown) => void }) {
   const defaultVal = field.default_value ?? field.default ?? '';
   const strValue = value !== undefined && value !== null ? String(value) : defaultVal;
+  const activeGroupID = useAuthStore((s) => s.activeGroupID);
+  const [groupEnvVars, setGroupEnvVars] = useState<GroupEnvVar[]>([]);
+
+  useEffect(() => {
+    if (field.name !== 'envKeys') return;
+    let active = true;
+    envVarApi.list({ group_id: activeGroupID || undefined }).then((items) => {
+      if (active) setGroupEnvVars(items);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [field.name, activeGroupID]);
+
+  if (field.name === 'envKeys') {
+    const selectedKeys = strValue
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const toggleKey = (key: string) => {
+      const next = selectedKeys.includes(key)
+        ? selectedKeys.filter((k) => k !== key)
+        : [...selectedKeys, key];
+      onChange(next.join(','));
+    };
+    return (
+      <div className="space-y-2">
+        <Input
+          label={field.label}
+          type="text"
+          value={value !== undefined && value !== null ? String(value) : ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="API_KEY,WEBHOOK_URL"
+          hint={field.description}
+        />
+        {groupEnvVars.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {groupEnvVars.map((item) => {
+              const active = selectedKeys.includes(item.key);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => toggleKey(item.key)}
+                  className="px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors"
+                  style={{
+                    background: active ? 'var(--accent-subtle)' : 'var(--bg-input)',
+                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-default)',
+                    color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  }}
+                  title={item.description || item.key}
+                >
+                  {active ? '✓ ' : '+ '}{item.key}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (field.type === 'textarea') {
     return (
@@ -607,7 +667,8 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
         label={field.label}
         value={strValue}
         onChange={(e) => onChange(e.target.value)}
-        rows={3}
+        rows={field.name === 'code' ? 8 : 3}
+        className={field.name === 'code' ? 'font-mono text-xs' : undefined}
         placeholder={field.description}
       />
     );

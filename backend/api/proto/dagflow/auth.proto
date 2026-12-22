@@ -1,0 +1,311 @@
+syntax = "proto3";
+
+package dagflow;
+
+option go_package = "github.com/caiflower/dagflow/api/proto/dagflow";
+
+// ==================== Auth Service (HTTP-only, not exposed on gRPC server) ====================
+
+service AuthService {
+  rpc GetConfig(AuthEmptyRequest) returns (AuthConfigResponse);
+  rpc Login(AuthLoginRequest) returns (AuthLoginResponse);
+  rpc Logout(AuthEmptyRequest) returns (AuthOkResponse);
+  rpc Me(AuthEmptyRequest) returns (AuthMeResponse);
+  rpc SSOStart(AuthSSOStartRequest) returns (AuthSSOStartResponse);
+  rpc SSOCallback(AuthSSOCallbackRequest) returns (AuthLoginResponse);
+  rpc SSOHeaderLogin(AuthEmptyRequest) returns (AuthLoginResponse);
+
+  rpc ListGroups(AuthEmptyRequest) returns (AuthListGroupsResponse);
+  rpc CreateGroup(AuthCreateGroupRequest) returns (AuthGroup);
+  rpc UpdateGroup(AuthUpdateGroupRequest) returns (AuthGroup);
+  rpc DeleteGroup(AuthIDRequest) returns (AuthOkResponse);
+
+  rpc ListRoles(AuthGroupFilterRequest) returns (AuthListRolesResponse);
+  rpc CreateRole(AuthCreateRoleRequest) returns (AuthRole);
+  rpc UpdateRole(AuthUpdateRoleRequest) returns (AuthRole);
+  rpc DeleteRole(AuthIDRequest) returns (AuthOkResponse);
+
+  rpc ListUsers(AuthEmptyRequest) returns (AuthListUsersResponse);
+  rpc UpdateUserStatus(AuthUpdateStatusRequest) returns (AuthOkResponse);
+  rpc SetUserGroups(AuthSetUserGroupsRequest) returns (AuthOkResponse);
+
+  rpc ListAccessKeys(AuthGroupFilterRequest) returns (AuthListAccessKeysResponse);
+  rpc CreateAccessKey(AuthCreateAccessKeyRequest) returns (AuthCreateAccessKeyResponse);
+  rpc UpdateAccessKeyStatus(AuthUpdateStatusRequest) returns (AuthOkResponse);
+  rpc DeleteAccessKey(AuthIDRequest) returns (AuthOkResponse);
+}
+
+message AuthEmptyRequest {}
+
+message AuthOkResponse {
+  // @gotags: json:"ok"
+  bool ok = 1;
+}
+
+message AuthIDRequest {
+  // @gotags: path:"id"
+  string id = 1;
+}
+
+message AuthGroupFilterRequest {
+  // @gotags: query:"group_id"
+  string group_id = 1;
+}
+
+message AuthConfigResponse {
+  // @gotags: json:"authEnabled"
+  bool auth_enabled = 1;
+  // @gotags: json:"ssoEnabled"
+  bool sso_enabled = 2;
+  // @gotags: json:"ssoProvider,omitempty"
+  string sso_provider = 3;
+  // @gotags: json:"ssoDisplayName,omitempty"
+  string sso_display_name = 4;
+  // @gotags: json:"ssoHeaderMode,omitempty"
+  bool sso_header_mode = 5;
+  // @gotags: json:"availableMenus"
+  repeated string available_menus = 6;
+}
+
+message AuthLoginRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message AuthGroup {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string description = 4;
+  // @gotags: json:"status"
+  int32 status = 5;
+  // @gotags: json:"createTime"
+  string create_time = 6;
+  // @gotags: json:"updateTime"
+  string update_time = 7;
+}
+
+message AuthRole {
+  string id = 1;
+  // @gotags: json:"groupID"
+  string group_id = 2;
+  string code = 3;
+  string name = 4;
+  string description = 5;
+  // @gotags: json:"isBuiltin"
+  int32 is_builtin = 6;
+  // @gotags: json:"status"
+  int32 status = 7;
+  // @gotags: json:"menus"
+  repeated string menus = 8;
+  // @gotags: json:"createTime"
+  string create_time = 9;
+  // @gotags: json:"updateTime"
+  string update_time = 10;
+}
+
+message AuthUserGroupAssignment {
+  // @gotags: json:"groupID"
+  string group_id = 1;
+  // @gotags: json:"groupCode,omitempty"
+  string group_code = 2;
+  // @gotags: json:"groupName,omitempty"
+  string group_name = 3;
+  // @gotags: json:"roleID"
+  string role_id = 4;
+  // @gotags: json:"roleName,omitempty"
+  string role_name = 5;
+}
+
+message AuthUser {
+  string id = 1;
+  string username = 2;
+  // @gotags: json:"displayName"
+  string display_name = 3;
+  string email = 4;
+  // @gotags: json:"authType"
+  string auth_type = 5;
+  // @gotags: json:"ssoProvider,omitempty"
+  string sso_provider = 6;
+  // @gotags: json:"isSuperAdmin"
+  int32 is_super_admin = 7;
+  // @gotags: json:"status"
+  int32 status = 8;
+  // @gotags: json:"lastLoginAt,omitempty"
+  string last_login_at = 9;
+  // @gotags: json:"createTime"
+  string create_time = 10;
+  // @gotags: json:"updateTime"
+  string update_time = 11;
+  // @gotags: json:"groups"
+  repeated AuthUserGroupAssignment groups = 12;
+}
+
+message AuthPrincipal {
+  string kind = 1;
+  // @gotags: json:"userID,omitempty"
+  string user_id = 2;
+  string username = 3;
+  // @gotags: json:"displayName,omitempty"
+  string display_name = 4;
+  // @gotags: json:"isSuperAdmin"
+  bool is_super_admin = 5;
+  // @gotags: json:"groupIDs,omitempty"
+  repeated string group_ids = 6;
+  // @gotags: json:"activeGroupID,omitempty"
+  string active_group_id = 7;
+  repeated string menus = 8;
+  // @gotags: json:"accessKeyID,omitempty"
+  string access_key_id = 9;
+  repeated string scopes = 10;
+}
+
+message AuthLoginResponse {
+  string token = 1;
+  // @gotags: json:"expiresAt"
+  string expires_at = 2;
+  AuthUser user = 3;
+  AuthPrincipal principal = 4;
+  repeated AuthGroup groups = 5;
+}
+
+message AuthMeResponse {
+  AuthUser user = 1;
+  AuthPrincipal principal = 2;
+  repeated AuthGroup groups = 3;
+}
+
+message AuthSSOStartRequest {
+  // @gotags: query:"redirect_uri"
+  string redirect_uri = 1;
+}
+
+message AuthSSOStartResponse {
+  // @gotags: json:"authUrl"
+  string auth_url = 1;
+  string state = 2;
+}
+
+message AuthSSOCallbackRequest {
+  string code = 1;
+  string state = 2;
+  // @gotags: json:"redirectUri"
+  string redirect_uri = 3;
+}
+
+message AuthListGroupsResponse {
+  repeated AuthGroup items = 1;
+}
+
+message AuthCreateGroupRequest {
+  string code = 1;
+  string name = 2;
+  string description = 3;
+}
+
+message AuthUpdateGroupRequest {
+  // @gotags: path:"id"
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  optional int32 status = 4;
+}
+
+message AuthListRolesResponse {
+  repeated AuthRole items = 1;
+}
+
+message AuthCreateRoleRequest {
+  // @gotags: json:"groupID"
+  string group_id = 1;
+  string code = 2;
+  string name = 3;
+  string description = 4;
+  repeated string menus = 5;
+}
+
+message AuthUpdateRoleRequest {
+  // @gotags: path:"id"
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  optional int32 status = 4;
+  repeated string menus = 5;
+}
+
+message AuthListUsersResponse {
+  repeated AuthUser items = 1;
+}
+
+message AuthUpdateStatusRequest {
+  // @gotags: path:"id"
+  string id = 1;
+  int32 status = 2;
+}
+
+message AuthSetUserGroupsRequest {
+  // @gotags: path:"id"
+  string id = 1;
+  repeated AuthUserGroupAssignment groups = 2;
+}
+
+message AuthAccessKey {
+  string id = 1;
+  string name = 2;
+  // @gotags: json:"accessKey"
+  string access_key = 3;
+  // @gotags: json:"groupID"
+  string group_id = 4;
+  // @gotags: json:"scopes"
+  repeated string scopes = 5;
+  // @gotags: json:"status"
+  int32 status = 6;
+  // @gotags: json:"expiresAt,omitempty"
+  string expires_at = 7;
+  // @gotags: json:"lastUsedAt,omitempty"
+  string last_used_at = 8;
+  // @gotags: json:"createdBy"
+  string created_by = 9;
+  // @gotags: json:"createTime"
+  string create_time = 10;
+  // @gotags: json:"updateTime"
+  string update_time = 11;
+}
+
+message AuthListAccessKeysResponse {
+  repeated AuthAccessKey items = 1;
+}
+
+message AuthCreateAccessKeyRequest {
+  string name = 1;
+  // @gotags: json:"groupID"
+  string group_id = 2;
+  repeated string scopes = 3;
+  // @gotags: json:"expiresAt"
+  string expires_at = 4;
+}
+
+message AuthCreateAccessKeyResponse {
+  string id = 1;
+  string name = 2;
+  // @gotags: json:"accessKey"
+  string access_key = 3;
+  // @gotags: json:"groupID"
+  string group_id = 4;
+  // @gotags: json:"scopes"
+  repeated string scopes = 5;
+  // @gotags: json:"status"
+  int32 status = 6;
+  // @gotags: json:"expiresAt,omitempty"
+  string expires_at = 7;
+  // @gotags: json:"lastUsedAt,omitempty"
+  string last_used_at = 8;
+  // @gotags: json:"createdBy"
+  string created_by = 9;
+  // @gotags: json:"createTime"
+  string create_time = 10;
+  // @gotags: json:"updateTime"
+  string update_time = 11;
+  // @gotags: json:"secretKey"
+  string secret_key = 12;
+}

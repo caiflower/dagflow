@@ -34,6 +34,7 @@ const MENU_OPTIONS = [
   { key: 'monitor', label: '监控中心' },
   { key: 'nodes', label: '节点管理' },
   { key: 'protocols', label: '协议注册' },
+  { key: 'env_vars', label: '加密变量' },
 ];
 
 const WORKER_MINIMAL_SCOPES = ['worker:register', 'execution:run', 'execution:read'];
@@ -46,6 +47,8 @@ const SCOPE_OPTIONS = [
   { key: 'flow:write', label: 'Flow 写操作', desc: '创建、修改与删除 Flow' },
   { key: 'protocol:read', label: '协议只读', desc: '查看协议 Schema 列表' },
   { key: 'monitor:read', label: '监控只读', desc: '查询任务与节点监控指标' },
+  { key: 'env:read', label: '加密变量只读', desc: '查看业务组加密变量元信息' },
+  { key: 'env:write', label: '加密变量写操作', desc: '创建、轮换与删除加密变量' },
 ];
 
 const SCOPE_LABEL_MAP: Record<string, string> = {
@@ -57,6 +60,8 @@ const SCOPE_LABEL_MAP: Record<string, string> = {
   'flow:write': 'flow:write',
   'protocol:read': 'protocol:read',
   'monitor:read': 'monitor:read',
+  'env:read': 'env:read',
+  'env:write': 'env:write',
 };
 
 type TabKey = 'groups' | 'roles' | 'users' | 'access-keys';
@@ -1115,7 +1120,7 @@ export default function AccessControlPage() {
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {(ak.scopes || ['*']).map((sc) => (
+                        {(ak.scopes || []).map((sc) => (
                           <span
                             key={sc}
                             className="px-2 py-0.5 rounded-md text-[11px] font-mono"

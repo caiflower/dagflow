@@ -120,6 +120,14 @@ func (a *App) initDB() {
 			},
 		},
 		{
+			model: (*model.GroupEnvVar)(nil),
+			name:  tableCfg.GroupEnvVar,
+			indexes: []dbutil.IndexSpec{
+				{Name: idxName(tableCfg.GroupEnvVar, "uk_group_env_key", "group_env_key"), Columns: []string{"group_id", "env_key"}, Unique: true},
+				{Name: idxName(tableCfg.GroupEnvVar, "idx_group_id", "group_id"), Columns: []string{"group_id"}},
+			},
+		},
+		{
 			model: (*taskxModel.Task)(nil),
 			name:  tableCfg.Task,
 			indexes: []dbutil.IndexSpec{
@@ -197,6 +205,7 @@ func (a *App) initDB() {
 
 	dao.InitWithTable(tableCfg.Flow)
 	dao.InitExecutionRecordWithTable(tableCfg.ExecutionRecord)
+	dao.InitEnvVarWithTable(tableCfg.GroupEnvVar)
 	dao.InitAuthWithTables(dao.AuthTableNames{
 		SysUser:      tableCfg.SysUser,
 		SysGroup:     tableCfg.SysGroup,

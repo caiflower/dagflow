@@ -64,12 +64,13 @@ func (s *FlowService) Create(ctx context.Context, req *CreateFlowReq) (*model.Fl
 		createdBy = p.UserID
 	}
 
+	sanitizedNodes := sanitizeFlowNodes(req.Nodes)
 	flow := &model.Flow{
 		ID:          tools.GenerateId("f"),
 		GroupID:     groupID,
 		Name:        req.Name,
 		Description: req.Description,
-		NodesJSON:   converter.NodesToJSON(req.Nodes),
+		NodesJSON:   converter.NodesToJSON(sanitizedNodes),
 		EdgesJSON:   converter.EdgesToJSON(req.Edges),
 		Version:     1,
 		Status:      1,
@@ -138,7 +139,7 @@ func (s *FlowService) Update(ctx context.Context, req *UpdateFlowReq) (*model.Fl
 			return nil, e.NewApiError(e.InvalidArgument, err.Error(), err)
 		}
 		if req.Nodes != nil {
-			existing.NodesJSON = converter.NodesToJSON(req.Nodes)
+			existing.NodesJSON = converter.NodesToJSON(sanitizeFlowNodes(req.Nodes))
 		}
 		if req.Edges != nil {
 			existing.EdgesJSON = converter.EdgesToJSON(req.Edges)
@@ -205,4 +206,25 @@ func mergeFlowGraph(existing *model.Flow, newNodes []converter.FlowNode, newEdge
 		return newNodes, existingEdges, nil
 	}
 	return existingNodes, newEdges, nil
+}
+
+func sanitizeFlowNodes(nodes []converter.FlowNode) []converter.FlowNode {
+	if len(nodes) == 0 {
+		return nodes
+	}
+	out := make([]converter.FlowNode, len(nodes))
+	for i, n := range nodes {
+		if len(n.Config) > 0 {
+			cloned := make(map[string]any, len(n.Config))
+			for k, v := range n.Config {
+				if k == "_groupId" {
+					continue
+				}
+				cloned[k] = v
+			}
+			n.Config = cloned
+		}
+		out[i] = n
+	}
+	return out
 }

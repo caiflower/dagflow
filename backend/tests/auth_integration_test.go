@@ -21,6 +21,7 @@ import (
 	"github.com/caiflower/dagflow/internal/config"
 	"github.com/caiflower/dagflow/internal/dao"
 	"github.com/caiflower/dagflow/internal/dao/model"
+	grpctransport "github.com/caiflower/dagflow/internal/transport/grpc"
 	httptransport "github.com/caiflower/dagflow/internal/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -89,7 +90,7 @@ func setupAuthIntegrationHandler(t *testing.T, enabled bool) (http.Handler, *aut
 		Execution:    env.execGrpcSvc,
 		NodeRegistry: env.nodeReg,
 		AuthService:  authSvc,
-		AuthHandler:  auth.NewHandler(authSvc),
+		Auth:         grpctransport.NewAuthGrpcService(authSvc),
 	})
 	return engine.Handler(), authSvc
 }

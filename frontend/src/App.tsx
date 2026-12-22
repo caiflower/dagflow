@@ -10,6 +10,7 @@ const FlowListPage = lazy(() => import('./pages/FlowListPage'));
 const FlowEditorPage = lazy(() => import('./pages/FlowEditorPage'));
 const ExecutionPage = lazy(() => import('./pages/ExecutionPage'));
 const ProtocolPage = lazy(() => import('./pages/ProtocolPage'));
+const EnvVarPage = lazy(() => import('./pages/EnvVarPage'));
 const NodeRegistryPage = lazy(() => import('./pages/NodeRegistryPage'));
 const MonitorPage = lazy(() => import('./pages/MonitorPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -147,6 +148,7 @@ export default function App() {
                   <Route path="/flows/:id" element={<RequireMenu menuKey="flows"><FlowEditorPage /></RequireMenu>} />
                   <Route path="/executions" element={<RequireMenu menuKey="executions"><ExecutionPage /></RequireMenu>} />
                   <Route path="/protocols" element={<RequireMenu menuKey="protocols"><ProtocolPage /></RequireMenu>} />
+                  <Route path="/env-vars" element={<RequireMenu menuKey="env_vars"><EnvVarPage /></RequireMenu>} />
                   <Route path="/nodes" element={<RequireMenu menuKey="nodes"><NodeRegistryPage /></RequireMenu>} />
                   <Route path="/monitor" element={<RequireMenu menuKey="monitor"><MonitorPage /></RequireMenu>} />
                   <Route path="/no-access" element={<NoAccessPage />} />

@@ -2390,6 +2390,476 @@ func (x *ReportResultResponse) GetOk() bool {
 	return false
 }
 
+type EnvVar struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	GroupId     string                 `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Key         string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	MaskedValue string                 `protobuf:"bytes,4,opt,name=masked_value,json=maskedValue,proto3" json:"masked_value,omitempty"`
+	// @gotags: json:"has_value"
+	HasValue      bool   `protobuf:"varint,5,opt,name=has_value,json=hasValue,proto3" json:"has_value"`
+	Description   string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	CreatedBy     string `protobuf:"bytes,7,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	CreateTime    string `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime    string `protobuf:"bytes,9,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnvVar) Reset() {
+	*x = EnvVar{}
+	mi := &file_dagflow_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvVar) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvVar) ProtoMessage() {}
+
+func (x *EnvVar) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvVar.ProtoReflect.Descriptor instead.
+func (*EnvVar) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *EnvVar) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *EnvVar) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *EnvVar) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *EnvVar) GetMaskedValue() string {
+	if x != nil {
+		return x.MaskedValue
+	}
+	return ""
+}
+
+func (x *EnvVar) GetHasValue() bool {
+	if x != nil {
+		return x.HasValue
+	}
+	return false
+}
+
+func (x *EnvVar) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *EnvVar) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *EnvVar) GetCreateTime() string {
+	if x != nil {
+		return x.CreateTime
+	}
+	return ""
+}
+
+func (x *EnvVar) GetUpdateTime() string {
+	if x != nil {
+		return x.UpdateTime
+	}
+	return ""
+}
+
+type ListEnvVarRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// @gotags: query:"group_id"
+	GroupId string `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty" query:"group_id"`
+	// @gotags: query:"keyword"
+	Keyword       string `protobuf:"bytes,2,opt,name=keyword,proto3" json:"keyword,omitempty" query:"keyword"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvVarRequest) Reset() {
+	*x = ListEnvVarRequest{}
+	mi := &file_dagflow_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvVarRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvVarRequest) ProtoMessage() {}
+
+func (x *ListEnvVarRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvVarRequest.ProtoReflect.Descriptor instead.
+func (*ListEnvVarRequest) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ListEnvVarRequest) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *ListEnvVarRequest) GetKeyword() string {
+	if x != nil {
+		return x.Keyword
+	}
+	return ""
+}
+
+type ListEnvVarResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*EnvVar              `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvVarResponse) Reset() {
+	*x = ListEnvVarResponse{}
+	mi := &file_dagflow_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvVarResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvVarResponse) ProtoMessage() {}
+
+func (x *ListEnvVarResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvVarResponse.ProtoReflect.Descriptor instead.
+func (*ListEnvVarResponse) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListEnvVarResponse) GetItems() []*EnvVar {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type CreateEnvVarRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateEnvVarRequest) Reset() {
+	*x = CreateEnvVarRequest{}
+	mi := &file_dagflow_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateEnvVarRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateEnvVarRequest) ProtoMessage() {}
+
+func (x *CreateEnvVarRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateEnvVarRequest.ProtoReflect.Descriptor instead.
+func (*CreateEnvVarRequest) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *CreateEnvVarRequest) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *CreateEnvVarRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *CreateEnvVarRequest) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *CreateEnvVarRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+type UpdateEnvVarRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// @gotags: path:"id"
+	Id            string  `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	Value         *string `protobuf:"bytes,2,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	Description   *string `protobuf:"bytes,3,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateEnvVarRequest) Reset() {
+	*x = UpdateEnvVarRequest{}
+	mi := &file_dagflow_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateEnvVarRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateEnvVarRequest) ProtoMessage() {}
+
+func (x *UpdateEnvVarRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateEnvVarRequest.ProtoReflect.Descriptor instead.
+func (*UpdateEnvVarRequest) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *UpdateEnvVarRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UpdateEnvVarRequest) GetValue() string {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return ""
+}
+
+func (x *UpdateEnvVarRequest) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
+}
+
+type EnvVarResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Item          *EnvVar                `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnvVarResponse) Reset() {
+	*x = EnvVarResponse{}
+	mi := &file_dagflow_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvVarResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvVarResponse) ProtoMessage() {}
+
+func (x *EnvVarResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvVarResponse.ProtoReflect.Descriptor instead.
+func (*EnvVarResponse) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *EnvVarResponse) GetItem() *EnvVar {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+type DeleteEnvVarRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// @gotags: path:"id"
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" path:"id"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteEnvVarRequest) Reset() {
+	*x = DeleteEnvVarRequest{}
+	mi := &file_dagflow_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteEnvVarRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteEnvVarRequest) ProtoMessage() {}
+
+func (x *DeleteEnvVarRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteEnvVarRequest.ProtoReflect.Descriptor instead.
+func (*DeleteEnvVarRequest) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *DeleteEnvVarRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteEnvVarResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// @gotags: json:"deleted"
+	Deleted       bool `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteEnvVarResponse) Reset() {
+	*x = DeleteEnvVarResponse{}
+	mi := &file_dagflow_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteEnvVarResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteEnvVarResponse) ProtoMessage() {}
+
+func (x *DeleteEnvVarResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dagflow_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteEnvVarResponse.ProtoReflect.Descriptor instead.
+func (*DeleteEnvVarResponse) Descriptor() ([]byte, []int) {
+	return file_dagflow_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *DeleteEnvVarResponse) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
 var File_dagflow_proto protoreflect.FileDescriptor
 
 const file_dagflow_proto_rawDesc = "" +
@@ -2568,7 +3038,42 @@ const file_dagflow_proto_rawDesc = "" +
 	"\x06output\x18\x05 \x01(\tR\x06output\x12\x14\n" +
 	"\x05error\x18\x06 \x01(\tR\x05error\"&\n" +
 	"\x14ReportResultResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok2\x87\x03\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\x88\x02\n" +
+	"\x06EnvVar\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12!\n" +
+	"\fmasked_value\x18\x04 \x01(\tR\vmaskedValue\x12\x1b\n" +
+	"\thas_value\x18\x05 \x01(\bR\bhasValue\x12 \n" +
+	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\a \x01(\tR\tcreatedBy\x12\x1f\n" +
+	"\vcreate_time\x18\b \x01(\tR\n" +
+	"createTime\x12\x1f\n" +
+	"\vupdate_time\x18\t \x01(\tR\n" +
+	"updateTime\"H\n" +
+	"\x11ListEnvVarRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x18\n" +
+	"\akeyword\x18\x02 \x01(\tR\akeyword\";\n" +
+	"\x12ListEnvVarResponse\x12%\n" +
+	"\x05items\x18\x01 \x03(\v2\x0f.dagflow.EnvVarR\x05items\"z\n" +
+	"\x13CreateEnvVarRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\"\x81\x01\n" +
+	"\x13UpdateEnvVarRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01\x12%\n" +
+	"\vdescription\x18\x03 \x01(\tH\x01R\vdescription\x88\x01\x01B\b\n" +
+	"\x06_valueB\x0e\n" +
+	"\f_description\"5\n" +
+	"\x0eEnvVarResponse\x12#\n" +
+	"\x04item\x18\x01 \x01(\v2\x0f.dagflow.EnvVarR\x04item\"%\n" +
+	"\x13DeleteEnvVarRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"0\n" +
+	"\x14DeleteEnvVarResponse\x12\x18\n" +
+	"\adeleted\x18\x01 \x01(\bR\adeleted2\x87\x03\n" +
 	"\vFlowService\x12;\n" +
 	"\x06Create\x12\x1a.dagflow.CreateFlowRequest\x1a\x15.dagflow.FlowResponse\x125\n" +
 	"\x03Get\x12\x17.dagflow.GetFlowRequest\x1a\x15.dagflow.FlowResponse\x12;\n" +
@@ -2587,7 +3092,12 @@ const file_dagflow_proto_rawDesc = "" +
 	"\x06Cancel\x12\x1f.dagflow.CancelExecutionRequest\x1a .dagflow.CancelExecutionResponse\x12Q\n" +
 	"\x0eReportProgress\x12\x1e.dagflow.ReportProgressRequest\x1a\x1f.dagflow.ReportProgressResponse\x12`\n" +
 	"\x13ReportProgressBatch\x12#.dagflow.ReportProgressBatchRequest\x1a$.dagflow.ReportProgressBatchResponse\x12K\n" +
-	"\fReportResult\x12\x1c.dagflow.ReportResultRequest\x1a\x1d.dagflow.ReportResultResponseB0Z.github.com/caiflower/dagflow/api/proto/dagflowb\x06proto3"
+	"\fReportResult\x12\x1c.dagflow.ReportResultRequest\x1a\x1d.dagflow.ReportResultResponse2\x99\x02\n" +
+	"\rEnvVarService\x12?\n" +
+	"\x04List\x12\x1a.dagflow.ListEnvVarRequest\x1a\x1b.dagflow.ListEnvVarResponse\x12?\n" +
+	"\x06Create\x12\x1c.dagflow.CreateEnvVarRequest\x1a\x17.dagflow.EnvVarResponse\x12?\n" +
+	"\x06Update\x12\x1c.dagflow.UpdateEnvVarRequest\x1a\x17.dagflow.EnvVarResponse\x12E\n" +
+	"\x06Delete\x12\x1c.dagflow.DeleteEnvVarRequest\x1a\x1d.dagflow.DeleteEnvVarResponseB0Z.github.com/caiflower/dagflow/api/proto/dagflowb\x06proto3"
 
 var (
 	file_dagflow_proto_rawDescOnce sync.Once
@@ -2601,7 +3111,7 @@ func file_dagflow_proto_rawDescGZIP() []byte {
 	return file_dagflow_proto_rawDescData
 }
 
-var file_dagflow_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_dagflow_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_dagflow_proto_goTypes = []any{
 	(*FlowNode)(nil),                      // 0: dagflow.FlowNode
 	(*FlowEdge)(nil),                      // 1: dagflow.FlowEdge
@@ -2642,6 +3152,14 @@ var file_dagflow_proto_goTypes = []any{
 	(*ReportProgressBatchResponse)(nil),   // 36: dagflow.ReportProgressBatchResponse
 	(*ReportResultRequest)(nil),           // 37: dagflow.ReportResultRequest
 	(*ReportResultResponse)(nil),          // 38: dagflow.ReportResultResponse
+	(*EnvVar)(nil),                        // 39: dagflow.EnvVar
+	(*ListEnvVarRequest)(nil),             // 40: dagflow.ListEnvVarRequest
+	(*ListEnvVarResponse)(nil),            // 41: dagflow.ListEnvVarResponse
+	(*CreateEnvVarRequest)(nil),           // 42: dagflow.CreateEnvVarRequest
+	(*UpdateEnvVarRequest)(nil),           // 43: dagflow.UpdateEnvVarRequest
+	(*EnvVarResponse)(nil),                // 44: dagflow.EnvVarResponse
+	(*DeleteEnvVarRequest)(nil),           // 45: dagflow.DeleteEnvVarRequest
+	(*DeleteEnvVarResponse)(nil),          // 46: dagflow.DeleteEnvVarResponse
 }
 var file_dagflow_proto_depIdxs = []int32{
 	0,  // 0: dagflow.CreateFlowRequest.nodes:type_name -> dagflow.FlowNode
@@ -2662,43 +3180,53 @@ var file_dagflow_proto_depIdxs = []int32{
 	21, // 15: dagflow.ListExecutionResponse.items:type_name -> dagflow.Execution
 	32, // 16: dagflow.ReportProgressBatchRequest.items:type_name -> dagflow.ReportProgressRequest
 	35, // 17: dagflow.ReportProgressBatchResponse.results:type_name -> dagflow.ReportProgressBatchItemResult
-	3,  // 18: dagflow.FlowService.Create:input_type -> dagflow.CreateFlowRequest
-	4,  // 19: dagflow.FlowService.Get:input_type -> dagflow.GetFlowRequest
-	5,  // 20: dagflow.FlowService.List:input_type -> dagflow.ListFlowRequest
-	7,  // 21: dagflow.FlowService.Update:input_type -> dagflow.UpdateFlowRequest
-	8,  // 22: dagflow.FlowService.Delete:input_type -> dagflow.DeleteFlowRequest
-	11, // 23: dagflow.FlowService.Validate:input_type -> dagflow.ValidateFlowRequest
-	16, // 24: dagflow.ProtocolService.List:input_type -> dagflow.ListProtocolRequest
-	18, // 25: dagflow.ProtocolService.Get:input_type -> dagflow.GetProtocolRequest
-	23, // 26: dagflow.ExecutionService.Run:input_type -> dagflow.RunFlowRequest
-	24, // 27: dagflow.ExecutionService.Get:input_type -> dagflow.GetExecutionRequest
-	25, // 28: dagflow.ExecutionService.List:input_type -> dagflow.ListExecutionRequest
-	28, // 29: dagflow.ExecutionService.Retry:input_type -> dagflow.RetryExecutionRequest
-	30, // 30: dagflow.ExecutionService.Cancel:input_type -> dagflow.CancelExecutionRequest
-	32, // 31: dagflow.ExecutionService.ReportProgress:input_type -> dagflow.ReportProgressRequest
-	34, // 32: dagflow.ExecutionService.ReportProgressBatch:input_type -> dagflow.ReportProgressBatchRequest
-	37, // 33: dagflow.ExecutionService.ReportResult:input_type -> dagflow.ReportResultRequest
-	10, // 34: dagflow.FlowService.Create:output_type -> dagflow.FlowResponse
-	10, // 35: dagflow.FlowService.Get:output_type -> dagflow.FlowResponse
-	6,  // 36: dagflow.FlowService.List:output_type -> dagflow.ListFlowResponse
-	10, // 37: dagflow.FlowService.Update:output_type -> dagflow.FlowResponse
-	9,  // 38: dagflow.FlowService.Delete:output_type -> dagflow.DeleteFlowResponse
-	12, // 39: dagflow.FlowService.Validate:output_type -> dagflow.ValidateFlowResponse
-	17, // 40: dagflow.ProtocolService.List:output_type -> dagflow.ListProtocolResponse
-	19, // 41: dagflow.ProtocolService.Get:output_type -> dagflow.ProtocolResponse
-	26, // 42: dagflow.ExecutionService.Run:output_type -> dagflow.ExecutionResponse
-	26, // 43: dagflow.ExecutionService.Get:output_type -> dagflow.ExecutionResponse
-	27, // 44: dagflow.ExecutionService.List:output_type -> dagflow.ListExecutionResponse
-	29, // 45: dagflow.ExecutionService.Retry:output_type -> dagflow.RetryExecutionResponse
-	31, // 46: dagflow.ExecutionService.Cancel:output_type -> dagflow.CancelExecutionResponse
-	33, // 47: dagflow.ExecutionService.ReportProgress:output_type -> dagflow.ReportProgressResponse
-	36, // 48: dagflow.ExecutionService.ReportProgressBatch:output_type -> dagflow.ReportProgressBatchResponse
-	38, // 49: dagflow.ExecutionService.ReportResult:output_type -> dagflow.ReportResultResponse
-	34, // [34:50] is the sub-list for method output_type
-	18, // [18:34] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	39, // 18: dagflow.ListEnvVarResponse.items:type_name -> dagflow.EnvVar
+	39, // 19: dagflow.EnvVarResponse.item:type_name -> dagflow.EnvVar
+	3,  // 20: dagflow.FlowService.Create:input_type -> dagflow.CreateFlowRequest
+	4,  // 21: dagflow.FlowService.Get:input_type -> dagflow.GetFlowRequest
+	5,  // 22: dagflow.FlowService.List:input_type -> dagflow.ListFlowRequest
+	7,  // 23: dagflow.FlowService.Update:input_type -> dagflow.UpdateFlowRequest
+	8,  // 24: dagflow.FlowService.Delete:input_type -> dagflow.DeleteFlowRequest
+	11, // 25: dagflow.FlowService.Validate:input_type -> dagflow.ValidateFlowRequest
+	16, // 26: dagflow.ProtocolService.List:input_type -> dagflow.ListProtocolRequest
+	18, // 27: dagflow.ProtocolService.Get:input_type -> dagflow.GetProtocolRequest
+	23, // 28: dagflow.ExecutionService.Run:input_type -> dagflow.RunFlowRequest
+	24, // 29: dagflow.ExecutionService.Get:input_type -> dagflow.GetExecutionRequest
+	25, // 30: dagflow.ExecutionService.List:input_type -> dagflow.ListExecutionRequest
+	28, // 31: dagflow.ExecutionService.Retry:input_type -> dagflow.RetryExecutionRequest
+	30, // 32: dagflow.ExecutionService.Cancel:input_type -> dagflow.CancelExecutionRequest
+	32, // 33: dagflow.ExecutionService.ReportProgress:input_type -> dagflow.ReportProgressRequest
+	34, // 34: dagflow.ExecutionService.ReportProgressBatch:input_type -> dagflow.ReportProgressBatchRequest
+	37, // 35: dagflow.ExecutionService.ReportResult:input_type -> dagflow.ReportResultRequest
+	40, // 36: dagflow.EnvVarService.List:input_type -> dagflow.ListEnvVarRequest
+	42, // 37: dagflow.EnvVarService.Create:input_type -> dagflow.CreateEnvVarRequest
+	43, // 38: dagflow.EnvVarService.Update:input_type -> dagflow.UpdateEnvVarRequest
+	45, // 39: dagflow.EnvVarService.Delete:input_type -> dagflow.DeleteEnvVarRequest
+	10, // 40: dagflow.FlowService.Create:output_type -> dagflow.FlowResponse
+	10, // 41: dagflow.FlowService.Get:output_type -> dagflow.FlowResponse
+	6,  // 42: dagflow.FlowService.List:output_type -> dagflow.ListFlowResponse
+	10, // 43: dagflow.FlowService.Update:output_type -> dagflow.FlowResponse
+	9,  // 44: dagflow.FlowService.Delete:output_type -> dagflow.DeleteFlowResponse
+	12, // 45: dagflow.FlowService.Validate:output_type -> dagflow.ValidateFlowResponse
+	17, // 46: dagflow.ProtocolService.List:output_type -> dagflow.ListProtocolResponse
+	19, // 47: dagflow.ProtocolService.Get:output_type -> dagflow.ProtocolResponse
+	26, // 48: dagflow.ExecutionService.Run:output_type -> dagflow.ExecutionResponse
+	26, // 49: dagflow.ExecutionService.Get:output_type -> dagflow.ExecutionResponse
+	27, // 50: dagflow.ExecutionService.List:output_type -> dagflow.ListExecutionResponse
+	29, // 51: dagflow.ExecutionService.Retry:output_type -> dagflow.RetryExecutionResponse
+	31, // 52: dagflow.ExecutionService.Cancel:output_type -> dagflow.CancelExecutionResponse
+	33, // 53: dagflow.ExecutionService.ReportProgress:output_type -> dagflow.ReportProgressResponse
+	36, // 54: dagflow.ExecutionService.ReportProgressBatch:output_type -> dagflow.ReportProgressBatchResponse
+	38, // 55: dagflow.ExecutionService.ReportResult:output_type -> dagflow.ReportResultResponse
+	41, // 56: dagflow.EnvVarService.List:output_type -> dagflow.ListEnvVarResponse
+	44, // 57: dagflow.EnvVarService.Create:output_type -> dagflow.EnvVarResponse
+	44, // 58: dagflow.EnvVarService.Update:output_type -> dagflow.EnvVarResponse
+	46, // 59: dagflow.EnvVarService.Delete:output_type -> dagflow.DeleteEnvVarResponse
+	40, // [40:60] is the sub-list for method output_type
+	20, // [20:40] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_dagflow_proto_init() }
@@ -2706,15 +3234,16 @@ func file_dagflow_proto_init() {
 	if File_dagflow_proto != nil {
 		return
 	}
+	file_dagflow_proto_msgTypes[43].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dagflow_proto_rawDesc), len(file_dagflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   39,
+			NumMessages:   47,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   4,
 		},
 		GoTypes:           file_dagflow_proto_goTypes,
 		DependencyIndexes: file_dagflow_proto_depIdxs,

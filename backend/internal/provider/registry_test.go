@@ -13,7 +13,7 @@ import (
 // TestDefaultRegistryListAndGet verifies built-in protocol metadata matches supported providers.
 func TestDefaultRegistryListAndGet(t *testing.T) {
 	infos := Default().List()
-	require.Len(t, infos, 3)
+	require.Len(t, infos, 4)
 
 	names := make([]string, len(infos))
 	for i, info := range infos {
@@ -26,7 +26,7 @@ func TestDefaultRegistryListAndGet(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, info.Name, f.Name())
 	}
-	assert.Equal(t, []string{"http", "grpc", "remoteFunc"}, names)
+	assert.Equal(t, []string{"http", "grpc", "remoteFunc", "script"}, names)
 
 	for _, removed := range []string{"", "local", "mcp", "unknown"} {
 		_, err := Default().Get(removed)

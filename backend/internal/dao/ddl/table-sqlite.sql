@@ -131,3 +131,18 @@ CREATE TABLE IF NOT EXISTS "sys_access_key" (
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_access_key_ak ON "sys_access_key" ("access_key");
 CREATE INDEX IF NOT EXISTS idx_sys_access_key_group_status ON "sys_access_key" ("group_id", "status");
+
+-- Group 级加密环境变量表
+CREATE TABLE IF NOT EXISTS "group_env_var" (
+    "id" VARCHAR(64) NOT NULL PRIMARY KEY,
+    "group_id" VARCHAR(64) NOT NULL,
+    "env_key" VARCHAR(128) NOT NULL,
+    "value_cipher" TEXT NOT NULL,
+    "description" VARCHAR(512) NOT NULL DEFAULT '',
+    "created_by" VARCHAR(64) NOT NULL DEFAULT '',
+    "create_time" DATETIME NOT NULL,
+    "update_time" DATETIME NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_group_env_var_group_env_key ON "group_env_var" ("group_id", "env_key");
+CREATE INDEX IF NOT EXISTS idx_group_env_var_group_id ON "group_env_var" ("group_id");

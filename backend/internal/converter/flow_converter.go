@@ -84,13 +84,17 @@ func FlowToTask(flow *model.Flow, providerFactory func(protocol string, config m
 	}
 
 	wrappedFactory := providerFactory
-	if flow != nil && flow.GroupID != "" && providerFactory != nil {
-		groupID := flow.GroupID
+	if providerFactory != nil {
+		groupID := ""
+		if flow != nil {
+			groupID = flow.GroupID
+		}
 		wrappedFactory = func(protocol string, cfg map[string]any) (executor.ExecutorProvider, error) {
 			cloned := make(map[string]any, len(cfg)+1)
 			for k, v := range cfg {
 				cloned[k] = v
 			}
+			// Unconditionally bind _groupId to the flow's authoritative group so user config cannot spoof it.
 			cloned["_groupId"] = groupID
 			return providerFactory(protocol, cloned)
 		}

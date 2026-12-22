@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from '../store/toastStore';
-import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Radio, RadioTower, Search, X, Filter, RotateCcw } from 'lucide-react';
+import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Radio, RadioTower, Code2, Search, X, Filter, RotateCcw } from 'lucide-react';
 import { useExecutionStore, isExecutionActive } from '../store';
 import { useFlowStore } from '../store';
 import { flowApi, executionApi, ApiError } from '../api/client';
@@ -35,6 +35,8 @@ function renderProtocolIcon(protocol: string) {
       return <Radio size={11} />;
     case 'remoteFunc':
       return <RadioTower size={11} />;
+    case 'script':
+      return <Code2 size={11} />;
     default:
       return <Terminal size={11} />;
   }

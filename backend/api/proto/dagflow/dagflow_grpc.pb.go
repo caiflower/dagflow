@@ -817,3 +817,219 @@ var ExecutionService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "dagflow.proto",
 }
+
+const (
+	EnvVarService_List_FullMethodName   = "/dagflow.EnvVarService/List"
+	EnvVarService_Create_FullMethodName = "/dagflow.EnvVarService/Create"
+	EnvVarService_Update_FullMethodName = "/dagflow.EnvVarService/Update"
+	EnvVarService_Delete_FullMethodName = "/dagflow.EnvVarService/Delete"
+)
+
+// EnvVarServiceClient is the client API for EnvVarService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type EnvVarServiceClient interface {
+	List(ctx context.Context, in *ListEnvVarRequest, opts ...grpc.CallOption) (*ListEnvVarResponse, error)
+	Create(ctx context.Context, in *CreateEnvVarRequest, opts ...grpc.CallOption) (*EnvVarResponse, error)
+	Update(ctx context.Context, in *UpdateEnvVarRequest, opts ...grpc.CallOption) (*EnvVarResponse, error)
+	Delete(ctx context.Context, in *DeleteEnvVarRequest, opts ...grpc.CallOption) (*DeleteEnvVarResponse, error)
+}
+
+type envVarServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewEnvVarServiceClient(cc grpc.ClientConnInterface) EnvVarServiceClient {
+	return &envVarServiceClient{cc}
+}
+
+func (c *envVarServiceClient) List(ctx context.Context, in *ListEnvVarRequest, opts ...grpc.CallOption) (*ListEnvVarResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEnvVarResponse)
+	err := c.cc.Invoke(ctx, EnvVarService_List_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *envVarServiceClient) Create(ctx context.Context, in *CreateEnvVarRequest, opts ...grpc.CallOption) (*EnvVarResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EnvVarResponse)
+	err := c.cc.Invoke(ctx, EnvVarService_Create_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *envVarServiceClient) Update(ctx context.Context, in *UpdateEnvVarRequest, opts ...grpc.CallOption) (*EnvVarResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EnvVarResponse)
+	err := c.cc.Invoke(ctx, EnvVarService_Update_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *envVarServiceClient) Delete(ctx context.Context, in *DeleteEnvVarRequest, opts ...grpc.CallOption) (*DeleteEnvVarResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteEnvVarResponse)
+	err := c.cc.Invoke(ctx, EnvVarService_Delete_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EnvVarServiceServer is the server API for EnvVarService service.
+// All implementations must embed UnimplementedEnvVarServiceServer
+// for forward compatibility.
+type EnvVarServiceServer interface {
+	List(context.Context, *ListEnvVarRequest) (*ListEnvVarResponse, error)
+	Create(context.Context, *CreateEnvVarRequest) (*EnvVarResponse, error)
+	Update(context.Context, *UpdateEnvVarRequest) (*EnvVarResponse, error)
+	Delete(context.Context, *DeleteEnvVarRequest) (*DeleteEnvVarResponse, error)
+	mustEmbedUnimplementedEnvVarServiceServer()
+}
+
+// UnimplementedEnvVarServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedEnvVarServiceServer struct{}
+
+func (UnimplementedEnvVarServiceServer) List(context.Context, *ListEnvVarRequest) (*ListEnvVarResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method List not implemented")
+}
+func (UnimplementedEnvVarServiceServer) Create(context.Context, *CreateEnvVarRequest) (*EnvVarResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Create not implemented")
+}
+func (UnimplementedEnvVarServiceServer) Update(context.Context, *UpdateEnvVarRequest) (*EnvVarResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Update not implemented")
+}
+func (UnimplementedEnvVarServiceServer) Delete(context.Context, *DeleteEnvVarRequest) (*DeleteEnvVarResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Delete not implemented")
+}
+func (UnimplementedEnvVarServiceServer) mustEmbedUnimplementedEnvVarServiceServer() {}
+func (UnimplementedEnvVarServiceServer) testEmbeddedByValue()                       {}
+
+// UnsafeEnvVarServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to EnvVarServiceServer will
+// result in compilation errors.
+type UnsafeEnvVarServiceServer interface {
+	mustEmbedUnimplementedEnvVarServiceServer()
+}
+
+func RegisterEnvVarServiceServer(s grpc.ServiceRegistrar, srv EnvVarServiceServer) {
+	// If the following call panics, it indicates UnimplementedEnvVarServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&EnvVarService_ServiceDesc, srv)
+}
+
+func _EnvVarService_List_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEnvVarRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvVarServiceServer).List(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvVarService_List_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvVarServiceServer).List(ctx, req.(*ListEnvVarRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EnvVarService_Create_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateEnvVarRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvVarServiceServer).Create(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvVarService_Create_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvVarServiceServer).Create(ctx, req.(*CreateEnvVarRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EnvVarService_Update_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateEnvVarRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvVarServiceServer).Update(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvVarService_Update_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvVarServiceServer).Update(ctx, req.(*UpdateEnvVarRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EnvVarService_Delete_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteEnvVarRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvVarServiceServer).Delete(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvVarService_Delete_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvVarServiceServer).Delete(ctx, req.(*DeleteEnvVarRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// EnvVarService_ServiceDesc is the grpc.ServiceDesc for EnvVarService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var EnvVarService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "dagflow.EnvVarService",
+	HandlerType: (*EnvVarServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "List",
+			Handler:    _EnvVarService_List_Handler,
+		},
+		{
+			MethodName: "Create",
+			Handler:    _EnvVarService_Create_Handler,
+		},
+		{
+			MethodName: "Update",
+			Handler:    _EnvVarService_Update_Handler,
+		},
+		{
+			MethodName: "Delete",
+			Handler:    _EnvVarService_Delete_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "dagflow.proto",
+}

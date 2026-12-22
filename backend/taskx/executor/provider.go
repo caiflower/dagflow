@@ -34,10 +34,11 @@ type ExecutorProvider interface {
 type Protocol string
 
 const (
-	ProtocolLocal Protocol = "local" // 本地函数
-	ProtocolGRPC  Protocol = "grpc"  // gRPC 远程调用
-	ProtocolHTTP  Protocol = "http"  // HTTP REST 调用
-	ProtocolMCP   Protocol = "mcp"   // MCP 工具调用
+	ProtocolLocal  Protocol = "local"  // 本地函数
+	ProtocolGRPC   Protocol = "grpc"   // gRPC 远程调用
+	ProtocolHTTP   Protocol = "http"   // HTTP REST 调用
+	ProtocolMCP    Protocol = "mcp"    // MCP 工具调用
+	ProtocolScript Protocol = "script" // 本地沙箱脚本执行
 )
 
 // TaskData 任务执行时的数据传递结构

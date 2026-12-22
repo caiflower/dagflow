@@ -133,3 +133,18 @@ CREATE TABLE IF NOT EXISTS `sys_access_key` (
     UNIQUE KEY uk_access_key (`access_key`),
     INDEX idx_group_status (`group_id`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='Client SDK AK/SK 凭证表';
+
+-- Group 级加密环境变量表
+CREATE TABLE IF NOT EXISTS `group_env_var` (
+    `id` VARCHAR(64) NOT NULL COMMENT '变量ID',
+    `group_id` VARCHAR(64) NOT NULL COMMENT '所属分组ID',
+    `env_key` VARCHAR(128) NOT NULL COMMENT '环境变量名',
+    `value_cipher` TEXT NOT NULL COMMENT 'AES-256-GCM 加密后的变量值',
+    `description` VARCHAR(512) NOT NULL DEFAULT '' COMMENT '变量说明',
+    `created_by` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建人',
+    `create_time` DATETIME NOT NULL COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_group_env_key` (`group_id`, `env_key`),
+    KEY `idx_group_id` (`group_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='Group 级加密环境变量表';

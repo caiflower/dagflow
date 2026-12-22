@@ -10,6 +10,7 @@ export const nodeTypeColorMap: Record<string, { bg: string; border: string; text
   task:   { bg: '#0a2a4a', border: '#2997ff', text: '#bfdbfe' },
   branch: { bg: '#3a2a00', border: '#ff9f0a', text: '#fef3c7' },
   remoteFunc: { bg: '#1a1a2e', border: '#7b68ee', text: '#d4ccff' },
+  script: { bg: '#261e12', border: '#f59e0b', text: '#fde68a' },
 };
 
 /** 节点运行状态颜色 */
@@ -69,6 +70,7 @@ export const protocolIconMap: Record<string, string> = {
   local: 'Terminal',
   mcp:   'Link',
   remoteFunc: 'Radio',
+  script: 'Code2',
 };
 
 /** 获取协议图标名称（带 fallback） */

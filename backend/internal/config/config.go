@@ -46,6 +46,60 @@ type Config struct {
 	KafkaSubmit   KafkaSubmitConfig `yaml:"kafka_submit" json:"kafka_submit"`
 	Monitor       MonitorConfig     `yaml:"monitor" json:"monitor"`
 	Auth          AuthConfig        `yaml:"auth" json:"auth"`
+	Script        ScriptConfig      `yaml:"script" json:"script"`
+}
+
+// ScriptConfig configures the in-process goja JavaScript sandbox and encrypted env var decryption.
+type ScriptConfig struct {
+	Enabled          *bool         `yaml:"enabled" json:"enabled"`
+	MaxTimeout       time.Duration `yaml:"max_timeout" json:"max_timeout"`
+	MaxConcurrency   int           `yaml:"max_concurrency" json:"max_concurrency"`
+	MaxLogBytes      int           `yaml:"max_log_bytes" json:"max_log_bytes"`
+	EnvMasterKey     string        `yaml:"env_master_key" json:"env_master_key"`
+	AllowHTTP        *bool         `yaml:"allow_http" json:"allow_http"`
+	AllowPrivateHTTP bool          `yaml:"allow_private_http" json:"allow_private_http"`
+	AllowedHTTPHosts []string      `yaml:"allowed_http_hosts" json:"allowed_http_hosts"`
+	HTTPMaxRespBytes int64         `yaml:"http_max_resp_bytes" json:"http_max_resp_bytes"`
+}
+
+// Normalized returns a copy of ScriptConfig with env overrides and defaults applied.
+func (c ScriptConfig) Normalized() ScriptConfig {
+	res := c
+	enabled := true
+	if res.Enabled != nil {
+		enabled = *res.Enabled
+	}
+	if v, ok := lookupEnvBool("DAGFLOW_SCRIPT_ENABLED"); ok {
+		enabled = v
+	}
+	res.Enabled = &enabled
+
+	allowHTTP := true
+	if res.AllowHTTP != nil {
+		allowHTTP = *res.AllowHTTP
+	}
+	if v, ok := lookupEnvBool("DAGFLOW_SCRIPT_ALLOW_HTTP"); ok {
+		allowHTTP = v
+	}
+	res.AllowHTTP = &allowHTTP
+
+	if v, ok := lookupEnvBool("DAGFLOW_SCRIPT_ALLOW_PRIVATE_HTTP"); ok {
+		res.AllowPrivateHTTP = v
+	}
+	if res.MaxTimeout <= 0 {
+		res.MaxTimeout = 60 * time.Second
+	}
+	if res.MaxConcurrency <= 0 {
+		res.MaxConcurrency = 32
+	}
+	if res.MaxLogBytes <= 0 {
+		res.MaxLogBytes = 16 * 1024
+	}
+	if res.HTTPMaxRespBytes <= 0 {
+		res.HTTPMaxRespBytes = 1 << 20
+	}
+	res.EnvMasterKey = resolveEnvValue("DAGFLOW_SCRIPT_ENV_MASTER_KEY", res.EnvMasterKey)
+	return res
 }
 
 // AuthConfig configures authentication, authorization, local admin bootstrap, and SSO plugins.
@@ -406,6 +460,7 @@ type TablesConfig struct {
 	SysRoleMenu          string `yaml:"sys_role_menu" json:"sys_role_menu"`
 	SysUserGroup         string `yaml:"sys_user_group" json:"sys_user_group"`
 	SysAccessKey         string `yaml:"sys_access_key" json:"sys_access_key"`
+	GroupEnvVar          string `yaml:"group_env_var" json:"group_env_var"`
 }
 
 // Normalized resolves all physical table names by applying Prefix to empty fields.
@@ -450,6 +505,9 @@ func (c TablesConfig) Normalized() TablesConfig {
 	}
 	if res.SysAccessKey == "" {
 		res.SysAccessKey = res.Prefix + "sys_access_key"
+	}
+	if res.GroupEnvVar == "" {
+		res.GroupEnvVar = res.Prefix + "group_env_var"
 	}
 	return res
 }

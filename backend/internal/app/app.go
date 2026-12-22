@@ -91,6 +91,7 @@ func (a *App) initBeans() {
 
 	service.Init()
 	service.InitExec()
+	service.InitEnvVar()
 
 	a.remotePool = remoteexec.NewConnPool()
 	global.DefaultResourceManger.Add(a.remotePool)
@@ -161,7 +162,34 @@ func (a *App) initServices() {
 		panic("failed to bootstrap auth service: " + err.Error())
 	}
 	bean.AddBean(authSvc)
-	authHandler := auth.NewHandler(authSvc)
+	authGrpcSvc := grpctransport.NewAuthGrpcService(nil)
+	bean.AddBean(authGrpcSvc)
+
+	authNorm := config.Prop.Auth.Normalized()
+	scriptCfg := config.Prop.Script.Normalized()
+	envMasterKey := scriptCfg.EnvMasterKey
+	if envMasterKey == "" {
+		envMasterKey = authNorm.SKMasterKey
+	}
+	if envMasterKey == "" && !authNorm.Enabled {
+		envMasterKey = "dagflow-local-dev-env-master-key"
+		logger.Warn("script.env_master_key and auth.sk_master_key are empty; using local dev fallback key for group env encryption")
+	}
+	envVarSvc := bean.GetBeanT[*service.EnvVarService]()
+	envVarSvc.SetMasterKey(envMasterKey)
+	envVarGrpcSvc := grpctransport.NewEnvVarGrpcService(nil)
+	bean.AddBean(envVarGrpcSvc)
+	provider.SetEnvVarResolver(envVarSvc)
+	provider.SetScriptRuntimeOptions(provider.ScriptRuntimeOptions{
+		Enabled:          *scriptCfg.Enabled,
+		MaxTimeout:       scriptCfg.MaxTimeout,
+		MaxConcurrency:   scriptCfg.MaxConcurrency,
+		MaxLogBytes:      scriptCfg.MaxLogBytes,
+		AllowHTTP:        *scriptCfg.AllowHTTP,
+		AllowPrivateHTTP: scriptCfg.AllowPrivateHTTP,
+		AllowedHTTPHosts: scriptCfg.AllowedHTTPHosts,
+		HTTPMaxRespBytes: scriptCfg.HTTPMaxRespBytes,
+	})
 
 	a.grpcServer.SetServices(grpctransport.ServerDeps{
 		Flow:         flowGrpcSvc,
@@ -177,7 +205,8 @@ func (a *App) initServices() {
 		NodeRegistry: a.nodeReg,
 		Monitor:      monHandler,
 		AuthService:  authSvc,
-		AuthHandler:  authHandler,
+		Auth:         authGrpcSvc,
+		EnvVar:       envVarGrpcSvc,
 	}
 }
 

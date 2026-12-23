@@ -37,6 +37,8 @@ func main() {
 	mediaAddr := flag.String("media-addr", "127.0.0.1:18081", "worker-media gRPC listen address")
 	renderAddr := flag.String("render-addr", "127.0.0.1:18082", "worker-render gRPC listen address")
 	httpAddr := flag.String("http-addr", "127.0.0.1:18090", "mock-http listen address")
+	accessKey := flag.String("access-key", os.Getenv("DAGFLOW_ACCESS_KEY"), "optional DAGFlow access key for gRPC auth")
+	secretKey := flag.String("secret-key", os.Getenv("DAGFLOW_SECRET_KEY"), "optional DAGFlow secret key for gRPC auth")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -48,14 +50,14 @@ func main() {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		runMediaWorker(ctx, *engineGRPC, *mediaAddr)
+		runMediaWorker(ctx, *engineGRPC, *mediaAddr, *accessKey, *secretKey)
 	}()
 
 	// 2. worker-render: async remoteFunc worker (long-running video rendering with progress).
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		runRenderWorker(ctx, *engineGRPC, *renderAddr)
+		runRenderWorker(ctx, *engineGRPC, *renderAddr, *accessKey, *secretKey)
 	}()
 
 	// 3. mock-http: sync + async HTTP mock service (TTS async callback + sync publish notify).
@@ -72,11 +74,13 @@ func main() {
 	log.Printf("[examples] all workers stopped")
 }
 
-func runMediaWorker(ctx context.Context, engineAddr, listenAddr string) {
+func runMediaWorker(ctx context.Context, engineAddr, listenAddr, accessKey, secretKey string) {
 	s := sdk.New(sdk.Config{
 		NodeID:         "worker-media-1",
 		EngineAddr:     engineAddr,
 		ListenAddr:     listenAddr,
+		AccessKey:      accessKey,
+		SecretKey:      secretKey,
 		MaxConcurrency: 16,
 	})
 
@@ -133,11 +137,13 @@ func runMediaWorker(ctx context.Context, engineAddr, listenAddr string) {
 	}
 }
 
-func runRenderWorker(ctx context.Context, engineAddr, listenAddr string) {
+func runRenderWorker(ctx context.Context, engineAddr, listenAddr, accessKey, secretKey string) {
 	s := sdk.New(sdk.Config{
 		NodeID:              "worker-render-1",
 		EngineAddr:          engineAddr,
 		ListenAddr:          listenAddr,
+		AccessKey:           accessKey,
+		SecretKey:           secretKey,
 		MaxConcurrency:      8,
 		MaxAsyncConcurrency: 8,
 	})

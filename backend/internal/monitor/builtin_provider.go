@@ -170,6 +170,9 @@ func (b *BuiltInQueryProvider) QueryTasks(ctx context.Context, p QueryParams) (*
 		tsMs := ts * 1000
 		s := slots[ts]
 		if s == nil {
+			latestActiveRun = 0
+			latestActiveOver = 0
+			latestActiveSched = 0
 			qP50 = append(qP50, TimeSeriesPoint{Ts: tsMs, Value: 0})
 			qP95 = append(qP95, TimeSeriesPoint{Ts: tsMs, Value: 0})
 			qP99 = append(qP99, TimeSeriesPoint{Ts: tsMs, Value: 0})
@@ -380,6 +383,9 @@ func (b *BuiltInQueryProvider) QuerySubtasks(ctx context.Context, p QueryParams)
 		tsMs := ts * 1000
 		s := slots[ts]
 		if s == nil {
+			latestRun = 0
+			latestWait = 0
+			latestDepth = 0
 			qP50 = append(qP50, TimeSeriesPoint{Ts: tsMs, Value: 0})
 			qP95 = append(qP95, TimeSeriesPoint{Ts: tsMs, Value: 0})
 			qP99 = append(qP99, TimeSeriesPoint{Ts: tsMs, Value: 0})

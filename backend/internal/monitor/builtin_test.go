@@ -171,4 +171,21 @@ func TestBuiltInMonitorCustomTablePrefix(t *testing.T) {
 	workerRes, err := provider.QueryWorkers(ctx, params)
 	require.NoError(t, err)
 	assert.Greater(t, workerRes.Summary.CallP95Sec, 0.0)
+
+	// When the query window advances past the last active bucket, live concurrency gauges must decay to 0.
+	idleParams := QueryParams{
+		From: fixedNow.Add(-5 * time.Minute),
+		To:   fixedNow.Add(3 * time.Minute),
+		Step: time.Minute,
+	}
+	idleTaskRes, err := provider.QueryTasks(ctx, idleParams)
+	require.NoError(t, err)
+	assert.InDelta(t, 0.0, idleTaskRes.Summary.ActiveConcurrency, 0.001)
+	assert.InDelta(t, 1.0, idleTaskRes.Summary.TotalCompleted, 0.001)
+
+	idleSubRes, err := provider.QuerySubtasks(ctx, idleParams)
+	require.NoError(t, err)
+	assert.InDelta(t, 0.0, idleSubRes.Summary.RunningConcurrency, 0.001)
+	assert.InDelta(t, 0.0, idleSubRes.Summary.WaitingConcurrency, 0.001)
+	assert.InDelta(t, 0.0, idleSubRes.Summary.ReceiverQueueDepth, 0.001)
 }

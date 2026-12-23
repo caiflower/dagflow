@@ -3,6 +3,7 @@ import { toast } from '../store/toastStore';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
+  Download,
   FileJson,
   GitBranch,
   MoreHorizontal,
@@ -14,8 +15,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { useExecutionStore, useFlowStore } from '../store';
-import { ApiError } from '../api/client';
-import { parseImportedFlowJSON } from '../utils/flowSerializer';
+import { ApiError, flowApi } from '../api/client';
+import {
+  exportFlowToJSON,
+  parseEdgesJSON,
+  parseImportedFlowJSON,
+  parseNodesJSON,
+} from '../utils/flowSerializer';
 import Button from '../components/ui/Button';
 import PageHeader from '../components/layout/PageHeader';
 import Modal from '../components/ui/Modal';
@@ -156,6 +162,30 @@ export default function FlowListPage() {
       toast.error(msg);
     } finally {
       setRunningId(null);
+    }
+  };
+
+  const handleExport = async (id: string, name: string) => {
+    setOpenMenuId(null);
+    try {
+      const fullFlow = await flowApi.get(id);
+      const content = exportFlowToJSON(
+        fullFlow.name,
+        fullFlow.description || '',
+        parseNodesJSON(fullFlow.nodes_json),
+        parseEdgesJSON(fullFlow.edges_json),
+      );
+      const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${fullFlow.name.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') || fullFlow.id}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success(t('flows.toast.exported', { name: fullFlow.name || name }));
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : t('flows.toast.exportFailed');
+      toast.error(msg);
     }
   };
 
@@ -437,6 +467,17 @@ export default function FlowListPage() {
                           }}
                           onClick={(e) => e.stopPropagation()}
                         >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleExport(flow.id, flow.name)}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-xs cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            <Download size={13} style={{ color: 'var(--text-muted)' }} />
+                            <span>{t('flows.action.exportJson')}</span>
+                          </button>
+                          <div className="my-1 h-px" style={{ background: 'var(--border-subtle)' }} />
                           <button
                             type="button"
                             role="menuitem"

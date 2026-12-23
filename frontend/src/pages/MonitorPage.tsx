@@ -24,6 +24,7 @@ import EChartCard from '../components/monitor/EChartCard';
 import PageHeader from '../components/layout/PageHeader';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
+import { useI18n } from '../i18n';
 
 type DimensionTab = 'tasks' | 'subtasks' | 'workers';
 
@@ -51,18 +52,55 @@ function fmtHeartbeat(ts: number): string {
   return `${Math.floor(diff / 3600)}h 前`;
 }
 
+function extractSparkline(series?: { points?: { value: number }[] }[], index = 0): number[] | undefined {
+  const pts = series?.[index]?.points;
+  if (!pts || pts.length < 2) return undefined;
+  return pts.slice(-24).map((p) => p.value);
+}
+
+function MiniSparkline({ values, color }: { values: number[]; color: string }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const w = 72;
+  const h = 24;
+  const pad = 2;
+  const points = values
+    .map((v, i) => {
+      const x = pad + (i / (values.length - 1)) * (w - pad * 2);
+      const y = h - pad - ((v - min) / span) * (h - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="flex-shrink-0 overflow-visible" aria-hidden="true">
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points}
+      />
+    </svg>
+  );
+}
+
 function KpiCard({
   label,
   value,
   sub,
   icon: Icon,
   tone = 'default',
+  trend,
 }: {
   label: string;
   value: string;
   sub?: string;
   icon: React.ComponentType<{ size?: number }>;
   tone?: 'default' | 'good' | 'warn' | 'danger';
+  trend?: number[];
 }) {
   const toneColor: Record<string, string> = {
     default: 'var(--text-primary)',
@@ -84,7 +122,7 @@ function KpiCard({
   };
 
   return (
-    <div className="surface-card-interactive px-5 py-4 flex flex-col justify-between">
+    <div className="surface-card px-5 py-4 flex flex-col justify-between">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
           {label}
@@ -96,11 +134,16 @@ function KpiCard({
           <Icon size={14} />
         </span>
       </div>
-      <div
-        className="text-[28px] font-bold tracking-tight leading-none mt-3 tabular-nums"
-        style={{ color: toneColor[tone] }}
-      >
-        {value}
+      <div className="flex items-end justify-between gap-3 mt-3">
+        <div
+          className="text-[28px] font-bold tracking-tight leading-none tabular-nums"
+          style={{ color: toneColor[tone] }}
+        >
+          {value}
+        </div>
+        {trend && trend.length >= 2 && (
+          <MiniSparkline values={trend} color={iconFg[tone]} />
+        )}
       </div>
       {sub && (
         <div className="text-xs mt-2 truncate" style={{ color: 'var(--text-muted)' }}>
@@ -112,6 +155,7 @@ function KpiCard({
 }
 
 export default function MonitorPage() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<DimensionTab>('tasks');
   const [range, setRange] = useState('1h');
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -219,16 +263,15 @@ export default function MonitorPage() {
     <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-5">
       {/* Tier 1: Page Header & Global Time Controls */}
       <PageHeader
-        eyebrow="观测与节点"
-        title="监控中心"
+        title={t('monitor.title')}
         badge={
           config && (
             <Badge variant={config.configured ? 'success' : 'warning'} dot>
-              {config.provider.toUpperCase()} {config.configured ? '已连接' : '未配置'}
+              {config.provider.toUpperCase()} {config.configured ? t('monitor.connected') : t('monitor.notConfigured')}
             </Badge>
           )
         }
-        description="全链路观测任务排队、执行耗时、并发度与 RemoteFunc 算力水位"
+        description={t('monitor.description')}
         actions={
           <>
             {/* Segmented Time Range Control */}
@@ -279,7 +322,7 @@ export default function MonitorPage() {
 
             <Button variant="secondary" size="sm" onClick={fetchMetrics} disabled={loading}>
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              刷新
+              {t('common.refresh')}
             </Button>
           </>
         }
@@ -292,9 +335,9 @@ export default function MonitorPage() {
       >
         <div className="inline-flex items-center gap-6">
           {[
-            { id: 'tasks' as DimensionTab, label: '任务维度', icon: ListChecks },
-            { id: 'subtasks' as DimensionTab, label: '子任务维度', icon: Layers },
-            { id: 'workers' as DimensionTab, label: 'RemoteFunc Worker', icon: Cpu },
+            { id: 'tasks' as DimensionTab, label: t('monitor.tab.tasks'), icon: ListChecks },
+            { id: 'subtasks' as DimensionTab, label: t('monitor.tab.subtasks'), icon: Layers },
+            { id: 'workers' as DimensionTab, label: t('monitor.tab.workers'), icon: Cpu },
           ].map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             return (
@@ -421,6 +464,7 @@ export default function MonitorPage() {
               value={String(Math.round(taskData?.summary.activeConcurrency ?? 0))}
               sub="running 状态活跃任务数"
               icon={Activity}
+              trend={extractSparkline(taskData?.concurrency, 0)}
             />
             <KpiCard
               label="到期积压任务"
@@ -428,18 +472,21 @@ export default function MonitorPage() {
               sub={`未到期定时任务：${Math.round(taskData?.summary.pendingScheduled ?? 0)}`}
               icon={Zap}
               tone={(taskData?.summary.pendingOverdue ?? 0) > 50 ? 'warn' : 'default'}
+              trend={extractSparkline(taskData?.concurrency, 1)}
             />
             <KpiCard
               label="任务排队耗时 P95"
               value={fmtDuration(taskData?.summary.queueP95Sec ?? 0)}
               sub={`执行耗时 P95：${fmtDuration(taskData?.summary.execP95Sec ?? 0)}`}
               icon={Clock}
+              trend={extractSparkline(taskData?.queueDuration, 1)}
             />
             <KpiCard
               label="窗口内成功率"
               value={`${(taskData?.summary.successRate ?? 0).toFixed(1)}%`}
               sub={`累计完成：${Math.round(taskData?.summary.totalCompleted ?? 0)}`}
               icon={CheckCircle2}
+              trend={extractSparkline(taskData?.throughput, 0)}
               tone={
                 (taskData?.summary.totalCompleted ?? 0) === 0
                   ? 'default'

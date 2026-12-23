@@ -16,11 +16,11 @@ export interface BaseNodeData extends Record<string, unknown> {
 
 interface BaseNodeProps {
   data: BaseNodeData;
-  /** Solid color used for border hover, handle dot, and icon shadow */
+  /** Solid color used for top accent bar, border hover, and handles */
   accentColor: string;
-  /** CSS background (solid or linear-gradient) for the solid icon tile */
+  /** CSS background (solid or linear-gradient) for the icon tile */
   iconBg: string;
-  /** Subtle muted subtitle / tag shown alongside or under the title */
+  /** Subtle muted subtitle / tag shown under the title */
   subtitle?: string;
   /** Compact mode for Start/End entry/exit nodes */
   compact?: boolean;
@@ -43,33 +43,39 @@ function BaseNode({
   const [isHovered, setIsHovered] = useState(false);
 
   const isActive = state === 'running' || state === 'waiting';
+  const hasState = state !== 'pending';
+  const progress = typeof data.progress === 'number' ? Math.max(0, Math.min(100, data.progress)) : 0;
   const glowColor = stateColor.glow !== 'none' ? stateColor.glow.split(' ').pop() : undefined;
+
+  const topAccent = hasState ? stateColor.border : accentColor;
 
   const borderColor = isSelected
     ? 'var(--node-selected-border)'
-    : isHovered
-      ? `color-mix(in srgb, ${accentColor} 55%, var(--node-border))`
-      : 'var(--node-border)';
+    : hasState
+      ? stateColor.border
+      : isHovered
+        ? `color-mix(in srgb, ${accentColor} 55%, var(--node-border))`
+        : 'var(--node-border)';
 
   const boxShadow = isSelected
-    ? '0 0 0 2.5px color-mix(in srgb, var(--node-selected-border) 20%, transparent), 0 8px 20px rgba(15, 23, 42, 0.08)'
+    ? '0 0 0 2.5px color-mix(in srgb, var(--node-selected-border) 22%, transparent), var(--shadow-md)'
     : isActive
       ? undefined
       : isHovered
-        ? '0 8px 22px rgba(15, 23, 42, 0.09)'
+        ? 'var(--shadow-card-hover)'
         : stateColor.glow !== 'none'
           ? stateColor.glow
-          : '0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03)';
+          : 'var(--shadow-sm)';
 
   const handleStyle: React.CSSProperties = {
-    background: isSelected ? 'var(--node-selected-border)' : accentColor,
+    background: isSelected ? 'var(--node-selected-border)' : topAccent,
     borderColor: 'var(--node-bg)',
     ...(accentColor ? ({ '--handle-accent': accentColor } as React.CSSProperties) : {}),
   };
 
   return (
     <div
-      className={`relative rounded-2xl cursor-pointer select-none ${compact ? 'min-w-[152px] px-3 py-2.5' : 'w-[228px] p-3'} ${isActive ? 'animate-pulse-glow' : ''}`}
+      className={`relative rounded-[var(--radius-lg)] cursor-pointer select-none ${compact ? 'min-w-[160px] px-3 py-2.5' : 'w-[244px] p-3'} ${isActive ? 'animate-pulse-glow' : ''}`}
       style={{
         background: 'var(--node-bg)',
         border: `1px solid ${borderColor}`,
@@ -80,6 +86,12 @@ function BaseNode({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
+      {/* Precision top accent bar */}
+      <div
+        className="pointer-events-none absolute top-0 left-3 right-3 h-[2px] rounded-b-full opacity-85"
+        style={{ background: topAccent }}
+      />
+
       {data.nodeType !== 'start' && (
         <Handle
           type="target"
@@ -93,10 +105,10 @@ function BaseNode({
       <div className="flex items-center gap-2.5">
         {icon && (
           <div
-            className="w-7 h-7 rounded-[9px] flex items-center justify-center flex-shrink-0 text-white"
+            className="w-7 h-7 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0 text-white"
             style={{
               background: iconBg,
-              boxShadow: `0 2px 6px color-mix(in srgb, ${accentColor} 32%, transparent)`,
+              boxShadow: `0 2px 6px color-mix(in srgb, ${accentColor} 28%, transparent)`,
             }}
           >
             {icon}
@@ -105,12 +117,12 @@ function BaseNode({
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-1.5">
             <div
-              className="text-[13px] font-semibold leading-tight tracking-[-0.01em] truncate"
+              className="text-[13px] font-semibold leading-tight tracking-[-0.015em] truncate"
               style={{ color: 'var(--text-primary)' }}
             >
               {data.label}
             </div>
-            {state !== 'pending' && (
+            {hasState && (
               <span
                 className="w-2 h-2 rounded-full flex-shrink-0"
                 title={state}
@@ -129,8 +141,28 @@ function BaseNode({
         </div>
       </div>
 
-      {/* Lightweight inner capsule area */}
+      {/* Inner technical capsule */}
       {extra && <div className="mt-2.5">{extra}</div>}
+
+      {/* Inline progress bar for active async/running nodes */}
+      {(isActive || (progress > 0 && progress < 100)) && (
+        <div
+          className="mt-2.5 h-1 w-full rounded-full overflow-hidden"
+          style={{ background: 'var(--bg-tertiary)' }}
+        >
+          {state === 'waiting' && progress === 0 ? (
+            <div
+              className="h-full w-1/3 rounded-full animate-indeterminate"
+              style={{ background: 'var(--purple)' }}
+            />
+          ) : (
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{ width: `${progress}%`, background: stateColor.border }}
+            />
+          )}
+        </div>
+      )}
 
       {data.nodeType !== 'end' && (
         <Handle

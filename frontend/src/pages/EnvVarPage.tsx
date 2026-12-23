@@ -7,11 +7,13 @@ import PageHeader from '../components/layout/PageHeader';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Input from '../components/ui/Input';
+import { translate, useI18n, useI18nStore } from '../i18n';
 
 const ENV_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 export default function EnvVarPage() {
   const { activeGroupID, groups } = useAuthStore();
+  const { locale, t } = useI18n();
   const [items, setItems] = useState<GroupEnvVar[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -32,7 +34,7 @@ export default function EnvVarPage() {
       });
       setItems(list);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : '加载加密环境变量失败';
+      const msg = e instanceof ApiError ? e.message : translate(useI18nStore.getState().locale, 'envVars.toast.loadFailed');
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -42,6 +44,15 @@ export default function EnvVarPage() {
   useEffect(() => {
     loadItems();
   }, [loadItems]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen]);
 
   const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
 
@@ -65,11 +76,11 @@ export default function EnvVarPage() {
     const trimmedKey = formKey.trim();
     if (!editing) {
       if (!ENV_KEY_REGEX.test(trimmedKey)) {
-        toast.error('变量名必须以字母或下划线开头，仅包含字母、数字和下划线');
+        toast.error(t('envVars.toast.invalidKey'));
         return;
       }
       if (!formValue) {
-        toast.error('请输入变量值');
+        toast.error(t('envVars.toast.valueRequired'));
         return;
       }
     }
@@ -81,7 +92,7 @@ export default function EnvVarPage() {
           description: formDesc.trim(),
           ...(formValue ? { value: formValue } : {}),
         });
-        toast.success(formValue ? '变量已更新' : '变量说明已更新');
+        toast.success(formValue ? t('envVars.toast.updated') : t('envVars.toast.descUpdated'));
       } else {
         await envVarApi.create({
           group_id: activeGroupID || undefined,
@@ -89,12 +100,12 @@ export default function EnvVarPage() {
           value: formValue,
           description: formDesc.trim(),
         });
-        toast.success('变量已创建');
+        toast.success(t('envVars.toast.created'));
       }
       setModalOpen(false);
       await loadItems();
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : '保存失败';
+      const msg = e instanceof ApiError ? e.message : t('envVars.toast.saveFailed');
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -102,38 +113,37 @@ export default function EnvVarPage() {
   };
 
   const handleDelete = async (item: GroupEnvVar) => {
-    if (!window.confirm(`确认删除变量 "${item.key}"？引用该变量的脚本节点将无法继续读取。`)) {
+    if (!window.confirm(t('envVars.confirmDelete', { key: item.key }))) {
       return;
     }
     try {
       await envVarApi.delete(item.id);
-      toast.success(`已删除变量 ${item.key}`);
+      toast.success(t('envVars.toast.deleted', { key: item.key }));
       await loadItems();
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : '删除失败';
+      const msg = e instanceof ApiError ? e.message : t('envVars.toast.deleteFailed');
       toast.error(msg);
     }
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7">
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7">
       <div className="mb-6">
         <PageHeader
-          eyebrow="编排配置"
-          title="环境变量"
-          description="管理当前业务组的环境变量，供脚本节点按需引用，保存后不再明文展示"
+          title={t('envVars.title')}
+          description={t('envVars.description')}
           bottomBorder
           actions={
             <Button onClick={openCreateModal}>
-              <Plus size={14} /> 新建变量
+              <Plus size={14} /> {t('envVars.create')}
             </Button>
           }
         />
       </div>
 
       {/* Search bar */}
-      <div className="flex items-center justify-between gap-3 mb-5">
-        <div className="relative w-80">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="relative w-full sm:w-80">
           <Search
             size={14}
             className="absolute left-3 top-1/2 -translate-y-1/2"
@@ -143,8 +153,8 @@ export default function EnvVarPage() {
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="按变量名或说明搜索..."
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-[var(--radius-md)] border outline-none"
+            placeholder={t('envVars.searchPlaceholder')}
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-[var(--radius-md)] border outline-none transition-colors focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-primary)]/15"
             style={{
               background: 'var(--bg-input)',
               borderColor: 'var(--border-default)',
@@ -152,26 +162,23 @@ export default function EnvVarPage() {
             }}
           />
         </div>
-        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex items-center gap-2 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
           <Lock size={13} />
-          <span>共 {items.length} 个变量</span>
+          <span>{t('envVars.totalCount', { count: items.length })}</span>
         </div>
       </div>
 
       {/* Table */}
-      <div
-        className="rounded-[var(--radius-lg)] overflow-hidden"
-        style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
-      >
+      <div className="surface-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
-              <th className="text-left font-medium px-4 py-3 text-xs">变量名 (Key)</th>
-              <th className="text-left font-medium px-4 py-3 text-xs">业务组</th>
-              <th className="text-left font-medium px-4 py-3 text-xs">变量值</th>
-              <th className="text-left font-medium px-4 py-3 text-xs">说明</th>
-              <th className="text-left font-medium px-4 py-3 text-xs">更新时间</th>
-              <th className="text-right font-medium px-4 py-3 text-xs">操作</th>
+            <tr style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
+              <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.key')}</th>
+              <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.group')}</th>
+              <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.value')}</th>
+              <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.desc')}</th>
+              <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.updatedAt')}</th>
+              <th className="text-right font-medium px-4 py-3 text-xs">{t('envVars.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -179,6 +186,7 @@ export default function EnvVarPage() {
               <tr
                 key={item.id}
                 style={{ borderBottom: '1px solid var(--border-subtle)' }}
+                className="transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <td className="px-4 py-3 font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
                   <div className="flex items-center gap-2">
@@ -195,17 +203,23 @@ export default function EnvVarPage() {
                 <td className="px-4 py-3 text-xs max-w-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                   {item.description || '-'}
                 </td>
-                <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {item.update_time ? new Date(item.update_time).toLocaleString() : '-'}
+                <td className="px-4 py-3 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {item.update_time ? new Date(item.update_time).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US') : '-'}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
                     <Button variant="ghost" size="sm" onClick={() => openEditModal(item)}>
-                      <Pencil size={13} /> 编辑
+                      <Pencil size={13} /> {t('common.edit')}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleDelete(item)}>
-                      <Trash2 size={13} style={{ color: 'var(--status-error)' }} />
-                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item)}
+                      className="icon-btn icon-btn-danger w-8 h-8"
+                      title={t('common.delete')}
+                      aria-label={`${t('common.delete')} ${item.key}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -214,8 +228,8 @@ export default function EnvVarPage() {
               <tr>
                 <td colSpan={6} className="text-center py-14" style={{ color: 'var(--text-muted)' }}>
                   <KeyRound size={32} className="mx-auto mb-2 opacity-40" />
-                  <p className="text-sm">暂无环境变量</p>
-                  <p className="text-xs mt-1">点击右上角“新建变量”，创建后可在脚本节点中按需引用</p>
+                  <p className="text-sm">{t('envVars.empty.title')}</p>
+                  <p className="text-xs mt-1">{t('envVars.empty.desc')}</p>
                 </td>
               </tr>
             )}
@@ -225,19 +239,20 @@ export default function EnvVarPage() {
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--overlay-bg)' }}>
           <div
-            className="w-full max-w-md rounded-[var(--radius-lg)] p-5 shadow-xl"
-            style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-default)' }}
+            className="w-full max-w-md rounded-[var(--radius-lg)] p-5"
+            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', boxShadow: 'var(--shadow-lg)' }}
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {editing ? `编辑变量：${editing.key}` : '新建变量'}
+                {editing ? t('envVars.modal.editTitle', { key: editing.key }) : t('envVars.modal.createTitle')}
               </h3>
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded hover:opacity-80"
-                style={{ color: 'var(--text-muted)' }}
+                className="icon-btn p-1"
+                aria-label={t('common.closeModal')}
               >
                 <X size={16} />
               </button>
@@ -245,35 +260,35 @@ export default function EnvVarPage() {
 
             <div className="space-y-4">
               <Input
-                label="变量名 (Key)"
+                label={t('envVars.col.key')}
                 type="text"
                 value={formKey}
                 disabled={Boolean(editing)}
                 onChange={(e) => setFormKey(e.target.value)}
-                placeholder="例如：OPENAI_API_KEY"
+                placeholder={t('envVars.modal.keyPlaceholder')}
               />
               <Input
-                label={editing ? '新变量值（留空则保持不变）' : '变量值'}
+                label={editing ? t('envVars.modal.newValueLabel') : t('envVars.modal.valueLabel')}
                 type="password"
                 value={formValue}
                 onChange={(e) => setFormValue(e.target.value)}
-                placeholder={editing ? '留空表示不修改当前值' : '请输入变量值'}
+                placeholder={editing ? t('envVars.modal.newValuePlaceholder') : t('envVars.modal.valuePlaceholder')}
               />
               <Input
-                label="说明（可选）"
+                label={t('envVars.modal.descLabel')}
                 type="text"
                 value={formDesc}
                 onChange={(e) => setFormDesc(e.target.value)}
-                placeholder="用途说明，便于团队协作"
+                placeholder={t('envVars.modal.descPlaceholder')}
               />
             </div>
 
             <div className="flex justify-end gap-2 mt-6">
               <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={submitting}>
-                取消
+                {t('common.cancel')}
               </Button>
               <Button onClick={handleSubmit} disabled={submitting}>
-                {submitting ? '保存中...' : '保存'}
+                {submitting ? t('common.saving') : t('common.save')}
               </Button>
             </div>
           </div>

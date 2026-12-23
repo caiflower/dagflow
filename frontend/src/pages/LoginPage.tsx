@@ -1,22 +1,214 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowRight,
   Eye,
   EyeOff,
+  Languages,
   LogIn,
   Moon,
   ShieldCheck,
   Sun,
-  Workflow,
 } from 'lucide-react';
+import BrandLogo from '../components/ui/BrandLogo';
 import { authApi } from '../api/auth';
 import { useTheme } from '../components/themeContext';
 import { getFirstAccessibleRoute, useAuthStore } from '../store/authStore';
+import { useI18n } from '../i18n';
+
+function TopologyCanvas() {
+  const { t } = useI18n();
+  const monoFont = "'Geist Mono', 'SF Mono', Menlo, monospace";
+
+  return (
+    <svg
+      viewBox="0 0 540 340"
+      className="w-full max-w-[540px] h-auto select-none"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Static topology edges */}
+      <path
+        d="M122 170 C162 170, 166 92, 204 92"
+        stroke="var(--border-default)"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M122 170 C162 170, 166 248, 204 248"
+        stroke="var(--border-default)"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M342 92 C378 92, 382 170, 418 170"
+        stroke="var(--border-default)"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M342 248 C378 248, 382 170, 418 170"
+        stroke="var(--border-default)"
+        strokeWidth="1.5"
+      />
+
+      {/* Active signal flow along critical path */}
+      <path
+        d="M122 170 C162 170, 166 92, 204 92"
+        stroke="var(--accent-primary)"
+        strokeWidth="2"
+        className="animate-dag-signal"
+      />
+      <path
+        d="M342 92 C378 92, 382 170, 418 170"
+        stroke="var(--info)"
+        strokeWidth="2"
+        className="animate-dag-signal"
+      />
+
+      {/* Start node */}
+      <g transform="translate(18, 143)">
+        <rect
+          width="104"
+          height="54"
+          rx="10"
+          fill="var(--node-bg)"
+          stroke="var(--border-default)"
+          strokeWidth="1.2"
+        />
+        <circle cx="16" cy="27" r="4" fill="var(--success)" />
+        <text
+          x="28"
+          y="23"
+          fill="var(--text-primary)"
+          fontSize="12.5"
+          fontWeight="600"
+          letterSpacing="-0.015em"
+        >
+          {t('login.node.start')}
+        </text>
+        <text
+          x="28"
+          y="40"
+          fill="var(--text-secondary)"
+          fontSize="11"
+          fontWeight="500"
+          fontFamily={monoFont}
+          letterSpacing="-0.01em"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          start
+        </text>
+      </g>
+
+      {/* Upper task node: RemoteFunc */}
+      <g transform="translate(204, 60)">
+        <rect
+          width="138"
+          height="64"
+          rx="10"
+          fill="var(--node-bg)"
+          stroke="var(--accent-primary)"
+          strokeWidth="1.5"
+        />
+        <circle cx="16" cy="24" r="4" fill="var(--accent-primary)" />
+        <text
+          x="28"
+          y="28"
+          fill="var(--text-primary)"
+          fontSize="12.5"
+          fontWeight="600"
+          letterSpacing="-0.015em"
+        >
+          {t('login.node.infer')}
+        </text>
+        <text
+          x="16"
+          y="48"
+          fill="var(--text-secondary)"
+          fontSize="11"
+          fontWeight="500"
+          fontFamily={monoFont}
+          letterSpacing="-0.01em"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          remoteFunc · 84ms
+        </text>
+      </g>
+
+      {/* Lower task node: HTTP */}
+      <g transform="translate(204, 216)">
+        <rect
+          width="138"
+          height="64"
+          rx="10"
+          fill="var(--node-bg)"
+          stroke="var(--border-default)"
+          strokeWidth="1.2"
+        />
+        <circle cx="16" cy="24" r="4" fill="var(--info)" />
+        <text
+          x="28"
+          y="28"
+          fill="var(--text-primary)"
+          fontSize="12.5"
+          fontWeight="600"
+          letterSpacing="-0.015em"
+        >
+          {t('login.node.validate')}
+        </text>
+        <text
+          x="16"
+          y="48"
+          fill="var(--text-secondary)"
+          fontSize="11"
+          fontWeight="500"
+          fontFamily={monoFont}
+          letterSpacing="-0.01em"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          http · 22ms
+        </text>
+      </g>
+
+      {/* End node */}
+      <g transform="translate(418, 143)">
+        <rect
+          width="104"
+          height="54"
+          rx="10"
+          fill="var(--node-bg)"
+          stroke="var(--border-default)"
+          strokeWidth="1.2"
+        />
+        <circle cx="16" cy="27" r="4" fill="var(--purple)" />
+        <text
+          x="28"
+          y="23"
+          fill="var(--text-primary)"
+          fontSize="12.5"
+          fontWeight="600"
+          letterSpacing="-0.015em"
+        >
+          {t('login.node.end')}
+        </text>
+        <text
+          x="28"
+          y="40"
+          fill="var(--text-secondary)"
+          fontSize="11"
+          fontWeight="500"
+          fontFamily={monoFont}
+          letterSpacing="-0.01em"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          end
+        </text>
+      </g>
+    </svg>
+  );
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
+  const { locale, toggleLocale, t } = useI18n();
   const { config, loginWithPassword, loginWithSSOHeader } = useAuthStore();
 
   const [username, setUsername] = useState('admin');
@@ -27,40 +219,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
 
   const isDark = theme === 'dark';
-
-  const palette = isDark
-    ? {
-        pageBg: '#22211F',
-        cardBg: '#2A2926',
-        inputBg: '#1C1B19',
-        border: 'rgba(255, 255, 255, 0.1)',
-        borderStrong: 'rgba(255, 255, 255, 0.18)',
-        textPrimary: '#F5F4EF',
-        textSecondary: '#B8B5AC',
-        textMuted: '#8B8880',
-        brandAccent: '#D97757',
-        brandSoft: 'rgba(217, 119, 87, 0.16)',
-        btnPrimaryBg: '#F5F4EF',
-        btnPrimaryText: '#141413',
-        ssoBtnBg: '#1C1B19',
-        ssoBtnText: '#F5F4EF',
-      }
-    : {
-        pageBg: '#F0EEE6',
-        cardBg: '#FFFFFF',
-        inputBg: '#FAF9F5',
-        border: 'rgba(20, 20, 19, 0.08)',
-        borderStrong: 'rgba(20, 20, 19, 0.18)',
-        textPrimary: '#141413',
-        textSecondary: '#52514D',
-        textMuted: '#7A7872',
-        brandAccent: '#D97757',
-        brandSoft: 'rgba(217, 119, 87, 0.12)',
-        btnPrimaryBg: '#141413',
-        btnPrimaryText: '#FAF9F5',
-        ssoBtnBg: '#FFFFFF',
-        ssoBtnText: '#141413',
-      };
+  const langToggleTitle = locale === 'zh' ? t('lang.switchToEn') : t('lang.switchToZh');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,7 +229,7 @@ export default function LoginPage() {
       await loginWithPassword(username.trim(), password);
       navigate(getFirstAccessibleRoute(useAuthStore.getState().principal), { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登录失败，请检查账号或密码');
+      setError(err instanceof Error ? err.message : t('login.invalidCredentials'));
     } finally {
       setLoading(false);
     }
@@ -89,122 +248,159 @@ export default function LoginPage() {
       const { authUrl } = await authApi.ssoStart(redirectUri);
       window.location.href = authUrl;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'SSO 登录发起失败');
+      setError(err instanceof Error ? err.message : t('login.ssoStartFailed'));
       setSsoLoading(false);
     }
   };
 
   return (
     <div
-      className="min-h-screen w-screen flex flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 relative overflow-hidden"
-      style={{ background: palette.pageBg, color: palette.textPrimary }}
+      className="min-h-screen w-screen grid grid-cols-1 lg:grid-cols-12"
+      style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
     >
-      {/* Subtle Warm Radial Glow */}
-      <div
-        className="pointer-events-none absolute -top-32 -right-32 w-[480px] h-[480px] rounded-full blur-3xl opacity-35"
-        style={{ background: palette.brandAccent }}
-      />
-      <div
-        className="pointer-events-none absolute -bottom-40 -left-32 w-[420px] h-[420px] rounded-full blur-3xl opacity-20"
-        style={{ background: palette.brandAccent }}
-      />
-
-      {/* Top Bar */}
-      <header className="relative z-10 flex items-center justify-between">
+      {/* Left Architectural Topology Stage */}
+      <section
+        className="hidden lg:flex lg:col-span-7 flex-col justify-between p-10 xl:p-14 relative overflow-hidden"
+        style={{
+          background: 'var(--canvas-bg)',
+          borderRight: '1px solid var(--border-subtle)',
+          backgroundImage:
+            'radial-gradient(var(--canvas-grid) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center"
-            style={{ background: palette.brandSoft, color: palette.brandAccent }}
+            className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center"
+            style={{ background: 'var(--accent-subtle)' }}
           >
-            <Workflow size={18} strokeWidth={2.2} />
+            <BrandLogo size={23} />
           </div>
-          <span className="text-[17px] font-semibold tracking-tight">DAGFlow</span>
+          <span className="text-base font-semibold tracking-[-0.02em]">DAGFlow</span>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="p-2 rounded-full cursor-pointer transition-opacity hover:opacity-80"
-          style={{
-            background: palette.cardBg,
-            color: palette.textSecondary,
-            border: `1px solid ${palette.border}`,
-          }}
-          title={isDark ? '切换浅色模式' : '切换深色模式'}
-        >
-          {isDark ? <Sun size={15} /> : <Moon size={15} />}
-        </button>
-      </header>
+        <div className="my-auto py-8 flex flex-col items-start gap-8">
+          <TopologyCanvas />
 
-      {/* Centered Login Core */}
-      <main className="relative z-10 w-full max-w-[400px] mx-auto my-auto py-8 space-y-6">
-        <div className="space-y-2 text-center">
-          <h1
-            className="text-3xl font-normal tracking-tight"
-            style={{
-              fontFamily: 'Georgia, "Noto Serif SC", "Songti SC", serif',
-              color: palette.textPrimary,
-            }}
-          >
-            登录 DAGFlow
-          </h1>
-          <p className="text-sm" style={{ color: palette.textSecondary }}>
-            使用管理员账号或企业 SSO 继续
-          </p>
+          <div className="max-w-[48ch] space-y-3">
+            <h2
+              className="text-[32px] xl:text-[36px] font-semibold leading-[1.18] tracking-[-0.03em]"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {t('login.heroTitle')}
+            </h2>
+            <p
+              className="text-[15px] leading-relaxed"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('login.heroDesc')}
+            </p>
+          </div>
         </div>
 
-        <div
-          className="rounded-2xl p-6 sm:p-7 space-y-5"
-          style={{
-            background: palette.cardBg,
-            border: `1px solid ${palette.border}`,
-            boxShadow: isDark
-              ? '0 16px 40px rgba(0, 0, 0, 0.35)'
-              : '0 14px 36px rgba(20, 20, 19, 0.06)',
-          }}
-        >
+        <div className="flex items-center gap-6 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+          <span>{t('login.feature.multiProtocol')}</span>
+          <span>{t('login.feature.asyncCallback')}</span>
+          <span>{t('login.feature.concurrency')}</span>
+        </div>
+      </section>
+
+      {/* Right Authentication Panel */}
+      <section
+        className="lg:col-span-5 flex flex-col justify-between px-6 py-6 sm:px-10 sm:py-8"
+        style={{ background: 'var(--bg-secondary)' }}
+      >
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5 lg:invisible">
+            <div
+              className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center"
+              style={{ background: 'var(--accent-subtle)' }}
+            >
+              <BrandLogo size={21} />
+            </div>
+            <span className="text-[15px] font-semibold tracking-[-0.02em]">DAGFlow</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="icon-btn px-2.5 h-8 gap-1.5 text-xs font-medium"
+              style={{ border: '1px solid var(--border-subtle)' }}
+              title={langToggleTitle}
+              aria-label={langToggleTitle}
+            >
+              <Languages size={14} />
+              <span>{t('lang.shortLabel')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="icon-btn w-8 h-8"
+              style={{ border: '1px solid var(--border-subtle)' }}
+              title={isDark ? t('theme.switchToLight') : t('theme.switchToDark')}
+              aria-label={isDark ? t('theme.switchToLight') : t('theme.switchToDark')}
+            >
+              {isDark ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+        </header>
+
+        <main className="w-full max-w-[360px] mx-auto my-auto py-10 space-y-6">
+          <div className="space-y-2">
+            <h1
+              className="text-[24px] font-semibold leading-tight tracking-[-0.025em]"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {t('login.title')}
+            </h1>
+            <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t('login.subtitle')}
+            </p>
+          </div>
+
           {config.ssoEnabled && (
-            <>
+            <div className="space-y-4">
               <button
                 type="button"
                 onClick={handleSSO}
                 disabled={ssoLoading}
-                className="w-full h-11 px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60"
+                className="w-full h-10 px-4 rounded-[var(--radius-md)] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
                 style={{
-                  background: palette.ssoBtnBg,
-                  color: palette.ssoBtnText,
-                  border: `1px solid ${palette.borderStrong}`,
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-default)',
                 }}
               >
                 {config.ssoHeaderMode ? (
-                  <ShieldCheck size={16} style={{ color: palette.brandAccent }} />
+                  <ShieldCheck size={16} style={{ color: 'var(--accent-primary)' }} />
                 ) : (
-                  <LogIn size={16} style={{ color: palette.brandAccent }} />
+                  <LogIn size={16} style={{ color: 'var(--accent-primary)' }} />
                 )}
                 <span>
                   {ssoLoading
-                    ? '正在跳转认证...'
-                    : `使用 ${config.ssoDisplayName || 'SSO 单点登录'} 继续`}
+                    ? t('login.ssoRedirecting')
+                    : t('login.ssoContinue', { name: config.ssoDisplayName || t('login.ssoDefaultName') })}
                 </span>
               </button>
 
               <div className="flex items-center gap-3">
-                <div className="h-px flex-1" style={{ background: palette.border }} />
-                <span className="text-[11px]" style={{ color: palette.textMuted }}>
-                  或使用管理员账号
+                <div className="h-px flex-1" style={{ background: 'var(--border-subtle)' }} />
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {t('login.orPassword')}
                 </span>
-                <div className="h-px flex-1" style={{ background: palette.border }} />
+                <div className="h-px flex-1" style={{ background: 'var(--border-subtle)' }} />
               </div>
-            </>
+            </div>
           )}
 
           {error && (
             <div
-              className="px-3.5 py-2.5 rounded-xl text-xs leading-relaxed"
+              role="alert"
+              className="px-3.5 py-2.5 rounded-[var(--radius-md)] text-xs leading-relaxed"
               style={{
-                background: isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
-                color: isDark ? '#FCA5A5' : '#B91C1C',
-                border: `1px solid ${isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECACA'}`,
+                background: 'var(--danger-subtle)',
+                color: 'var(--danger)',
               }}
             >
               {error}
@@ -212,52 +408,61 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium" style={{ color: palette.textSecondary }}>
-                管理员账号
+            <div className="space-y-[6px]">
+              <label
+                htmlFor="login-username"
+                className="block text-[13px] font-medium"
+                style={{ color: 'var(--text-label)' }}
+              >
+                {t('login.usernameLabel')}
               </label>
               <input
+                id="login-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 autoComplete="username"
                 placeholder="admin"
-                className="w-full h-11 px-3.5 rounded-xl text-sm outline-none transition-colors"
+                className="w-full h-10 px-3 rounded-[var(--radius-md)] text-sm outline-none transition-colors border focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-primary)]/20"
                 style={{
-                  background: palette.inputBg,
-                  color: palette.textPrimary,
-                  border: `1px solid ${palette.borderStrong}`,
+                  background: 'var(--bg-input)',
+                  color: 'var(--text-primary)',
+                  borderColor: 'var(--border-default)',
                 }}
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium" style={{ color: palette.textSecondary }}>
-                密码
+            <div className="space-y-[6px]">
+              <label
+                htmlFor="login-password"
+                className="block text-[13px] font-medium"
+                style={{ color: 'var(--text-label)' }}
+              >
+                {t('login.passwordLabel')}
               </label>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   autoComplete="current-password"
-                  placeholder="输入管理员密码"
-                  className="w-full h-11 pl-3.5 pr-10 rounded-xl text-sm outline-none transition-colors"
+                  placeholder={t('login.passwordPlaceholder')}
+                  className="w-full h-10 pl-3 pr-10 rounded-[var(--radius-md)] text-sm outline-none transition-colors border focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-primary)]/20"
                   style={{
-                    background: palette.inputBg,
-                    color: palette.textPrimary,
-                    border: `1px solid ${palette.borderStrong}`,
+                    background: 'var(--bg-input)',
+                    color: 'var(--text-primary)',
+                    borderColor: 'var(--border-default)',
                   }}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                  style={{ color: palette.textMuted }}
+                  className="icon-btn p-1 absolute right-2 top-1/2 -translate-y-1/2"
                   tabIndex={-1}
-                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
                 >
                   {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -267,20 +472,21 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-11 px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="w-full h-10 px-4 rounded-[var(--radius-md)] text-sm font-medium flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
               style={{
-                background: palette.btnPrimaryBg,
-                color: palette.btnPrimaryText,
+                background: 'var(--accent-primary)',
+                color: 'var(--accent-on-primary)',
               }}
             >
-              <span>{loading ? '正在验证...' : '登录'}</span>
-              {!loading && <ArrowRight size={15} />}
+              {loading ? t('login.submitting') : t('login.submit')}
             </button>
           </form>
-        </div>
-      </main>
+        </main>
 
-      <div className="h-6" />
+        <footer className="text-xs font-medium text-center lg:text-left" style={{ color: 'var(--text-muted)' }}>
+          {t('login.footer')}
+        </footer>
+      </section>
     </div>
   );
 }

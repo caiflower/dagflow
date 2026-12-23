@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from '../store/toastStore';
-import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Radio, RadioTower, Code2, Search, X, Filter, RotateCcw } from 'lucide-react';
+import { Play, Zap, Clock, ChevronDown, ChevronRight, ChevronLeft, Terminal, Globe, Radio, RadioTower, Code2, Search, X, Filter, RotateCcw, Copy, Check } from 'lucide-react';
 import { useExecutionStore, isExecutionActive } from '../store';
 import { useFlowStore } from '../store';
 import { flowApi, executionApi, ApiError } from '../api/client';
@@ -10,6 +10,7 @@ import PageHeader from '../components/layout/PageHeader';
 import Badge from '../components/ui/Badge';
 import { TextArea } from '../components/ui/Input';
 import { stateBadgeVariant } from '../utils/stateColor';
+import { useI18n } from '../i18n';
 
 function formatDuration(ms: number): string {
   if (!ms || ms <= 0) return '-';
@@ -42,12 +43,73 @@ function renderProtocolIcon(protocol: string) {
   }
 }
 
-function NodeDetailPanel({ node }: { node: NodeStatus }) {
+function CopyJsonButton({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(formatJson(text)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {});
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className="icon-btn px-1.5 py-0.5 gap-1 text-[11px]"
+      title={t('executions.copyJson')}
+    >
+      {copied ? <Check size={12} style={{ color: 'var(--success)' }} /> : <Copy size={12} />}
+      <span>{copied ? t('executions.copied') : t('executions.copyJson')}</span>
+    </button>
+  );
+}
+
+interface TimelineBounds {
+  minStart: number;
+  totalSpanMs: number;
+}
+
+function parseTs(ts?: string): number | null {
+  if (!ts) return null;
+  const n = Date.parse(ts);
+  return Number.isFinite(n) ? n : null;
+}
+
+function NodeDetailPanel({ node, timeline }: { node: NodeStatus; timeline: TimelineBounds | null }) {
   const [expanded, setExpanded] = useState(false);
   const progress = Math.max(0, Math.min(100, node.progress ?? 0));
   const isWaiting = node.state === 'waiting';
   const showProgressBar = isWaiting || progress > 0 || Boolean(node.progress_message);
   const hasDetails = Boolean(node.input || node.output || node.duration_ms > 0 || node.start_time || node.progress_message);
+
+  let barLeftPct = 0;
+  let barWidthPct = 0;
+  if (timeline && timeline.totalSpanMs > 0) {
+    const startTs = parseTs(node.start_time);
+    const dur = node.duration_ms > 0 ? node.duration_ms : 0;
+    if (startTs !== null) {
+      const rawLeft = ((startTs - timeline.minStart) / timeline.totalSpanMs) * 100;
+      const rawWidth = (dur / timeline.totalSpanMs) * 100;
+      barWidthPct = Math.max(2.5, Math.min(100, rawWidth));
+      barLeftPct = Math.max(0, Math.min(100 - barWidthPct, rawLeft));
+    } else if (dur > 0) {
+      barWidthPct = Math.max(2.5, Math.min(100, (dur / timeline.totalSpanMs) * 100));
+    }
+  }
+
+  const barColor =
+    node.state === 'failed'
+      ? 'var(--danger)'
+      : node.state === 'succeeded'
+        ? 'var(--success)'
+        : node.state === 'cancelled'
+          ? 'var(--warning)'
+          : node.state === 'waiting'
+            ? 'var(--purple)'
+            : 'var(--accent-primary)';
 
   return (
     <div
@@ -55,38 +117,73 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
       style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
     >
       <button
-        className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-[var(--bg-hover)]"
+        type="button"
+        className="w-full grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_180px_64px_104px] items-center gap-3 px-3 py-2.5 text-left hover:bg-[var(--bg-hover)]"
         onClick={() => hasDetails && setExpanded(!expanded)}
         style={{ cursor: hasDetails ? 'pointer' : 'default' }}
       >
+        {/* Col 1: Node identity */}
         <div className="flex items-center gap-2.5 min-w-0">
           {hasDetails ? (
-            expanded ? <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} /> : <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+            expanded ? <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" /> : <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
           ) : (
-            <div style={{ width: 14 }} />
+            <div className="shrink-0" style={{ width: 14 }} />
           )}
-          <span className="text-xs font-mono px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)' }}>
+          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-[var(--radius-sm)] shrink-0" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
             {node.node_type || 'task'}
           </span>
           <span className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{node.name}</span>
           {node.protocol && (
-            <span className="flex items-center gap-1 text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+            <span className="hidden sm:flex items-center gap-1 text-xs font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
               {renderProtocolIcon(node.protocol)}
               {node.protocol}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2.5 shrink-0 ml-3">
-          {showProgressBar && progress > 0 && (
-            <span className="text-xs font-mono font-medium" style={{ color: 'var(--purple)' }}>
+
+        {/* Col 2: Fixed-width aligned Gantt waterfall track (omitted for start/end boundary nodes) */}
+        <div className="hidden md:flex items-center">
+          {node.node_type !== 'start' && node.node_type !== 'end' && timeline && timeline.totalSpanMs > 0 ? (
+            <div
+              className="w-full h-2.5 rounded-full relative overflow-hidden"
+              style={{
+                background: 'var(--border-subtle)',
+                boxShadow: 'inset 0 0 0 1px var(--border-default)',
+              }}
+              title={node.duration_ms > 0 ? formatDuration(node.duration_ms) : undefined}
+            >
+              {barWidthPct > 0 && (
+                <div
+                  className="absolute top-0 bottom-0 rounded-full"
+                  style={{
+                    left: `${barLeftPct}%`,
+                    width: `${barWidthPct}%`,
+                    background: barColor,
+                  }}
+                />
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Col 3: Fixed-width duration / progress column */}
+        <div className="hidden md:flex items-center justify-end gap-1.5 text-xs font-mono tabular-nums">
+          {showProgressBar && progress > 0 && progress < 100 ? (
+            <span className="font-medium" style={{ color: 'var(--purple)' }}>
               {progress}%
             </span>
-          )}
-          {node.duration_ms > 0 && (
-            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-              {formatDuration(node.duration_ms)}
+          ) : (
+            <span style={{ color: 'var(--text-muted)' }}>
+              {node.duration_ms > 0 ? formatDuration(node.duration_ms) : '—'}
             </span>
           )}
+        </div>
+
+        {/* Col 4: Fixed-width status badge (also holds duration on mobile) */}
+        <div className="flex items-center justify-end gap-2">
+          <span className="md:hidden text-xs font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            {node.duration_ms > 0 ? formatDuration(node.duration_ms) : ''}
+          </span>
           <Badge variant={stateBadgeVariant[node.state] || 'default'} dot>
             {node.state}
           </Badge>
@@ -144,18 +241,38 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
           )}
           {node.input && (
             <div>
-              <div className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Input</div>
-              <pre className="text-xs p-2 rounded-[var(--radius-sm)] overflow-x-auto max-h-32 whitespace-pre-wrap" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Input</span>
+                <CopyJsonButton text={node.input} />
+              </div>
+              <pre
+                className="text-xs font-mono p-2.5 rounded-[var(--radius-sm)] overflow-x-auto max-h-36 whitespace-pre-wrap"
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
                 {formatJson(node.input)}
               </pre>
             </div>
           )}
           {node.output && (
             <div>
-              <div className="text-xs font-medium mb-1" style={{ color: node.state === 'failed' ? 'var(--danger)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--text-muted)' }}>
-                {node.state === 'failed' ? 'Error' : node.state === 'cancelled' ? 'Cancelled' : 'Output'}
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-medium" style={{ color: node.state === 'failed' ? 'var(--danger)' : node.state === 'cancelled' ? 'var(--warning)' : 'var(--text-muted)' }}>
+                  {node.state === 'failed' ? 'Error' : node.state === 'cancelled' ? 'Cancelled' : 'Output'}
+                </span>
+                <CopyJsonButton text={node.output} />
               </div>
-              <pre className="text-xs p-2 rounded-[var(--radius-sm)] overflow-x-auto max-h-48 whitespace-pre-wrap" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+              <pre
+                className="text-xs font-mono p-2.5 rounded-[var(--radius-sm)] overflow-x-auto max-h-48 whitespace-pre-wrap"
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
                 {formatJson(node.output)}
               </pre>
             </div>
@@ -167,18 +284,51 @@ function NodeDetailPanel({ node }: { node: NodeStatus }) {
 }
 
 function ExecutionDetail({ exec }: { exec: Execution }) {
+  const { t } = useI18n();
+  const nodes = exec.nodes || [];
+
+  let minStart = Infinity;
+  let maxEnd = -Infinity;
+  let sumDuration = 0;
+  for (const n of nodes) {
+    if (n.node_type === 'start' || n.node_type === 'end') continue;
+    const st = parseTs(n.start_time);
+    const dur = n.duration_ms > 0 ? n.duration_ms : 0;
+    if (st !== null) {
+      minStart = Math.min(minStart, st);
+      const et = dur > 0 ? st + dur : (parseTs(n.end_time) ?? st);
+      maxEnd = Math.max(maxEnd, et);
+    }
+    if (dur > 0) sumDuration += dur;
+  }
+
+  const totalSpanMs = Number.isFinite(minStart) && maxEnd > minStart ? maxEnd - minStart : sumDuration;
+  const timeline: TimelineBounds | null =
+    totalSpanMs > 0
+      ? { minStart: Number.isFinite(minStart) ? minStart : 0, totalSpanMs }
+      : null;
+
   return (
-    <div
-      className="rounded-[var(--radius-lg)] p-5 animate-slide-up"
-      style={{ background: 'var(--bg-secondary)', border: '1px solid var(--accent-primary)', boxShadow: 'var(--shadow-glow-blue)' }}
-    >
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-          {exec.flow_name} — 执行详情
-        </h3>
-        <div className="flex items-center gap-2">
+    <div className="surface-card p-5 animate-slide-up">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h3 className="font-semibold text-sm tracking-[-0.015em] truncate" style={{ color: 'var(--text-primary)' }}>
+            {exec.flow_name}
+          </h3>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {t('executions.timeline')}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {totalSpanMs > 0 && (
+            <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              {t('executions.totalDuration')}: {formatDuration(totalSpanMs)}
+            </span>
+          )}
           {exec.task_id && (
-            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>task: {exec.task_id}</span>
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+              task: {exec.task_id}
+            </span>
           )}
           <Badge variant={stateBadgeVariant[exec.state] || 'default'} dot>
             {exec.state}
@@ -186,20 +336,34 @@ function ExecutionDetail({ exec }: { exec: Execution }) {
         </div>
       </div>
       <div className="mb-4">
-        <div className="flex justify-between text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
-          <span>整体进度</span>
-          <span>{Math.max(0, Math.min(100, exec.progress ?? 0))}%</span>
+        <div className="flex justify-between text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          <span>{t('executions.overallProgress')}</span>
+          <span className="font-mono tabular-nums">{Math.max(0, Math.min(100, exec.progress ?? 0))}%</span>
         </div>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-input)' }}>
+        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
           <div
             className="h-full rounded-full transition-all"
             style={{ width: `${Math.max(0, Math.min(100, exec.progress ?? 0))}%`, background: exec.state === 'failed' ? 'var(--danger)' : 'var(--success)' }}
           />
         </div>
       </div>
+      {timeline && timeline.totalSpanMs > 0 && nodes.length > 0 && (
+        <div
+          className="hidden md:grid md:grid-cols-[minmax(0,1fr)_180px_64px_104px] items-center gap-3 px-3 pb-1.5 text-[11px] font-mono tabular-nums"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <span />
+          <div className="flex items-center justify-between">
+            <span>0s</span>
+            <span>{formatDuration(timeline.totalSpanMs)}</span>
+          </div>
+          <span />
+          <span />
+        </div>
+      )}
       <div className="space-y-1.5">
-        {exec.nodes?.map((n) => (
-          <NodeDetailPanel key={n.id} node={n} />
+        {nodes.map((n) => (
+          <NodeDetailPanel key={n.id} node={n} timeline={timeline} />
         ))}
       </div>
     </div>
@@ -207,6 +371,7 @@ function ExecutionDetail({ exec }: { exec: Execution }) {
 }
 
 export default function ExecutionPage() {
+  const { t } = useI18n();
   const { executions, execDetails, currentExec, runFlow, setExecDetail, loadExecutions, pollExecution, stopPolling, stopAllPolling, total } = useExecutionStore();
   const { flows, loadFlows } = useFlowStore();
   const [page, setPage] = useState(1);
@@ -389,9 +554,8 @@ export default function ExecutionPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
       <PageHeader
-        eyebrow="编排"
-        title="执行记录"
-        description="触发运行、实时追踪节点进度与排查执行状态"
+        title={t('executions.title')}
+        description={t('executions.description')}
         bottomBorder
       />
 

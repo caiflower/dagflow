@@ -5,6 +5,8 @@ import { Plug, Globe, Radio, RadioTower, Settings, Code2 } from 'lucide-react';
 import { useProtocolStore } from '../store';
 import Badge from '../components/ui/Badge';
 import PageHeader from '../components/layout/PageHeader';
+import { translate, useI18n, useI18nStore } from '../i18n';
+import { getProtocolDescription, getProtocolFieldLabel } from '../i18n/protocol';
 
 const protocolIcons: Record<string, React.ComponentType<{ size?: number; style?: React.CSSProperties }>> = {
   http: Globe,
@@ -15,20 +17,21 @@ const protocolIcons: Record<string, React.ComponentType<{ size?: number; style?:
 
 export default function ProtocolPage() {
   const { protocols, loadProtocols } = useProtocolStore();
-  useEffect(() => { 
+  const { locale, t } = useI18n();
+
+  useEffect(() => {
     loadProtocols().catch((e) => {
-      const msg = e instanceof ApiError ? e.message : 'Failed to load protocols';
+      const msg = e instanceof ApiError ? e.message : translate(useI18nStore.getState().locale, 'protocols.loadFailed');
       toast.error(msg);
     });
   }, [loadProtocols]);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7">
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7">
       <div className="mb-6">
         <PageHeader
-          eyebrow="观测与节点"
-          title="协议注册"
-          description="查看系统支持的节点执行协议与配置项"
+          title={t('protocols.title')}
+          description={t('protocols.description')}
           bottomBorder
         />
       </div>
@@ -39,10 +42,7 @@ export default function ProtocolPage() {
           const Icon = protocolIcons[p.name] || Settings;
           const supportsAsync = p.config_schema.fields.some((f) => f.name === 'execMode');
           return (
-            <div
-              key={p.name}
-              className="surface-card-interactive p-5"
-            >
+            <div key={p.name} className="surface-card p-5">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div className="flex items-center gap-3">
                   <div
@@ -58,16 +58,20 @@ export default function ProtocolPage() {
                     <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{p.name}</span>
                   </div>
                 </div>
-                {supportsAsync && <Badge variant="purple">支持异步长任务</Badge>}
+                {supportsAsync && <Badge variant="purple">{t('protocols.supportsAsync')}</Badge>}
               </div>
-              <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>{p.description}</p>
+              <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
+                {getProtocolDescription(locale, p.name, p.description)}
+              </p>
               <div>
-                <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>配置字段</span>
+                <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                  {t('protocols.configFields')}
+                </span>
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {p.config_schema.fields.map((f) => (
                     <Badge key={f.name} variant={f.required ? 'subtle' : 'default'}>
-                      {f.label}
-                      <span className="opacity-60">({f.type})</span>
+                      {getProtocolFieldLabel(locale, p.name, f.name, f.label)}
+                      <span className="opacity-65">({f.type})</span>
                     </Badge>
                   ))}
                 </div>
@@ -76,9 +80,9 @@ export default function ProtocolPage() {
           );
         })}
         {protocols.length === 0 && (
-          <div className="col-span-2 text-center py-16 rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-secondary)', border: '1px dashed var(--border-default)' }}>
-            <Plug size={40} className="mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-            <p style={{ color: 'var(--text-muted)' }}>暂无协议</p>
+          <div className="col-span-full surface-card text-center py-16">
+            <Plug size={36} className="mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('protocols.empty')}</p>
           </div>
         )}
       </div>

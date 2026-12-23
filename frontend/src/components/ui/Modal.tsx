@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface ModalProps {
   open: boolean;
@@ -11,6 +12,7 @@ interface ModalProps {
 }
 
 export default function Modal({ open, onClose, title, children, footer, width = 480 }: ModalProps) {
+  const { t } = useI18n();
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -58,17 +60,10 @@ export default function Modal({ open, onClose, title, children, footer, width = 
               {title}
             </h3>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-[var(--radius-sm)] transition-colors"
-              style={{ color: 'var(--text-muted)' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'var(--bg-secondary)';
-                e.currentTarget.style.color = 'var(--text-primary)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = '';
-                e.currentTarget.style.color = 'var(--text-muted)';
-              }}
+              className="icon-btn p-1"
+              aria-label={t('common.closeModal')}
             >
               <X size={16} />
             </button>

@@ -13,6 +13,8 @@ import { ArrowLeft, Save, Play, Download, Settings, GitBranch, Circle, Square, P
 import { DAGViewer } from '../components/dag';
 import { useFlowStore, useExecutionStore } from '../store';
 import { useAuthStore } from '../store/authStore';
+import { useI18n } from '../i18n';
+import { getProtocolFieldDescription, getProtocolFieldLabel } from '../i18n/protocol';
 import { flowApi, protocolApi, envVarApi, ApiError, type GroupEnvVar } from '../api/client';
 import type { FlowNode as FlowNodeType, Protocol, ConfigField, NodeInput } from '../types';
 import {
@@ -252,28 +254,28 @@ export default function FlowEditorPage() {
       {/* Top Bar */}
       <div
         className="flex items-center justify-between px-4 h-12 flex-shrink-0"
-        style={{ borderBottom: '1px solid var(--border-subtle)' }}
+        style={{
+          background: 'var(--bg-secondary)',
+          borderBottom: '1px solid var(--border-subtle)',
+        }}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
+            type="button"
             onClick={() => navigate('/flows')}
-            className="flex items-center gap-1.5 text-sm px-2 py-1 rounded-[var(--radius-sm)] transition-colors"
-            style={{ color: 'var(--text-secondary)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'var(--bg-secondary)';
-              e.currentTarget.style.color = 'var(--text-primary)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = '';
-              e.currentTarget.style.color = 'var(--text-secondary)';
-            }}
+            className="icon-btn px-2 py-1 gap-1.5 text-xs font-medium"
           >
-            <ArrowLeft size={15} />
+            <ArrowLeft size={14} />
             返回
           </button>
-          <div className="w-px h-5" style={{ background: 'var(--border-default)' }} />
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{currentFlow.name}</h2>
-          <Badge variant="default">v{currentFlow.version}</Badge>
+          <div className="w-px h-4" style={{ background: 'var(--border-subtle)' }} />
+          <h2
+            className="text-sm font-semibold tracking-[-0.015em] truncate"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {currentFlow.name}
+          </h2>
+          <Badge variant="default" className="font-mono tabular-nums">v{currentFlow.version}</Badge>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -306,7 +308,7 @@ export default function FlowEditorPage() {
           className="w-52 flex-shrink-0 overflow-y-auto p-3 space-y-1.5"
           style={{ borderRight: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)' }}
         >
-          <div className="text-[11px] font-medium uppercase tracking-wider px-2 mb-2" style={{ color: 'var(--text-muted)' }}>
+          <div className="text-xs font-medium px-2 mb-2" style={{ color: 'var(--text-muted)' }}>
             添加节点
           </div>
           {NODE_TEMPLATES.map((t) => {
@@ -541,6 +543,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
               .map((field: ConfigField) => (
                 <ConfigFieldInput
                   key={field.name}
+                  protocolName={protocol}
                   field={field}
                   value={config[field.name]}
                   onChange={(v) => onUpdate(`config.${field.name}`, v)}
@@ -590,15 +593,28 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
   );
 }
 
-const SELECT_OPTION_LABELS: Record<string, Record<string, string>> = {
+const SELECT_OPTION_LABELS: Record<string, Record<string, { zh: string; en: string }>> = {
   execMode: {
-    sync: '同步执行 (sync)',
-    async: '异步长任务 (async)',
+    sync: { zh: '同步执行 (sync)', en: 'Synchronous (sync)' },
+    async: { zh: '异步长任务 (async)', en: 'Async long-task (async)' },
   },
 };
 
 // ===== Config Field Input =====
-function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; value: unknown; onChange: (v: unknown) => void }) {
+function ConfigFieldInput({
+  protocolName,
+  field,
+  value,
+  onChange,
+}: {
+  protocolName: string;
+  field: ConfigField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const { locale } = useI18n();
+  const fieldLabel = getProtocolFieldLabel(locale, protocolName, field.name, field.label);
+  const fieldDesc = getProtocolFieldDescription(locale, protocolName, field.name, field.description);
   const defaultVal = field.default_value ?? field.default ?? '';
   const strValue = value !== undefined && value !== null ? String(value) : defaultVal;
   const activeGroupID = useAuthStore((s) => s.activeGroupID);
@@ -627,12 +643,12 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
     return (
       <div className="space-y-2">
         <Input
-          label={field.label}
+          label={fieldLabel}
           type="text"
           value={value !== undefined && value !== null ? String(value) : ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder="API_KEY,WEBHOOK_URL"
-          hint={field.description}
+          hint={fieldDesc}
         />
         {groupEnvVars.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -664,12 +680,12 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
   if (field.type === 'textarea') {
     return (
       <TextArea
-        label={field.label}
+        label={fieldLabel}
         value={strValue}
         onChange={(e) => onChange(e.target.value)}
         rows={field.name === 'code' ? 8 : 3}
         className={field.name === 'code' ? 'font-mono text-xs' : undefined}
-        placeholder={field.description}
+        placeholder={fieldDesc}
       />
     );
   }
@@ -679,7 +695,7 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
     return (
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          {field.label} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
+          {fieldLabel} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
         </label>
         <select
           value={strValue}
@@ -691,14 +707,14 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
             color: 'var(--text-primary)',
           }}
         >
-          {!defaultVal && <option value="">选择...</option>}
+          {!defaultVal && <option value="">{locale === 'zh' ? '选择...' : 'Select...'}</option>}
           {field.options.map((opt) => (
-            <option key={opt} value={opt}>{optionLabels?.[opt] || opt}</option>
+            <option key={opt} value={opt}>{optionLabels?.[opt]?.[locale] || opt}</option>
           ))}
         </select>
-        {field.description && (
+        {fieldDesc && (
           <span className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-            {field.description}
+            {fieldDesc}
           </span>
         )}
       </div>
@@ -709,7 +725,7 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
     return (
       <div className="flex items-center justify-between py-1">
         <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          {field.label} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
+          {fieldLabel} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
         </label>
         <input
           type="checkbox"
@@ -723,7 +739,7 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
 
   return (
     <Input
-      label={field.label}
+      label={fieldLabel}
       type={field.type === 'number' ? 'number' : 'text'}
       value={value !== undefined && value !== null ? String(value) : ''}
       onChange={(e) => {
@@ -733,8 +749,8 @@ function ConfigFieldInput({ field, value, onChange }: { field: ConfigField; valu
           onChange(e.target.value);
         }
       }}
-      placeholder={defaultVal ? `默认 ${defaultVal}` : field.description}
-      hint={field.description}
+      placeholder={defaultVal ? (locale === 'zh' ? `默认 ${defaultVal}` : `Default ${defaultVal}`) : fieldDesc}
+      hint={fieldDesc}
     />
   );
 }

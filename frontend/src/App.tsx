@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import Layout from './components/layout/Layout';
 import ToastProvider from './components/ui/Toast';
 import { getFirstAccessibleRoute, useAuthStore } from './store/authStore';
+import { useI18n } from './i18n';
 
 const FlowListPage = lazy(() => import('./pages/FlowListPage'));
 const FlowEditorPage = lazy(() => import('./pages/FlowEditorPage'));
@@ -18,21 +19,23 @@ const SSOCallbackPage = lazy(() => import('./pages/SSOCallbackPage'));
 const AccessControlPage = lazy(() => import('./pages/AccessControlPage'));
 
 function PageFallback() {
+  const { t } = useI18n();
   return (
     <div className="flex items-center justify-center py-24 text-sm" style={{ color: 'var(--text-muted)' }}>
-      加载中...
+      {t('common.loading')}
     </div>
   );
 }
 
 function NoAccessPage() {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col items-center justify-center h-full p-8 text-center space-y-2">
       <h2 className="text-base font-medium" style={{ color: 'var(--text-primary)' }}>
-        暂无可访问菜单
+        {t('app.noAccessTitle')}
       </h2>
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-        当前账号尚未分配业务组或菜单权限，请联系系统管理员配置。
+        {t('app.noAccessDesc')}
       </p>
     </div>
   );
@@ -40,6 +43,7 @@ function NoAccessPage() {
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { initialized, configError, config, token, bootstrap } = useAuthStore();
+  const { t } = useI18n();
   if (!initialized) {
     return <PageFallback />;
   }
@@ -55,7 +59,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
           className="px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
           style={{ background: 'var(--accent-primary)', color: 'var(--accent-on-primary)' }}
         >
-          重试连接
+          {t('common.retry')}
         </button>
       </div>
     );

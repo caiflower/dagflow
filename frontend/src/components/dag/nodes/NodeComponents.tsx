@@ -177,8 +177,11 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
           <div className="space-y-1.5">
             {primary && (
               <div
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px]"
-                style={{ background: 'var(--bg-secondary)' }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-sm)]"
+                style={{
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--border-subtle)',
+                }}
                 title={primary}
               >
                 <span
@@ -188,7 +191,7 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
                   {visual.prefix}
                 </span>
                 <span
-                  className="text-[11px] font-mono truncate"
+                  className="text-[11px] font-mono tabular-nums truncate"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {primary}
@@ -200,7 +203,7 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
                 {pills.map((pill) => (
                   <span
                     key={pill.label}
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-[6px]${pill.accent ? ' font-semibold' : ''}`}
+                    className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-[var(--radius-sm)]${pill.accent ? ' font-semibold' : ''}`}
                     style={
                       pill.accent
                         ? {
@@ -208,8 +211,8 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
                             color: 'var(--purple)',
                           }
                         : {
-                            background: 'var(--bg-secondary)',
-                            color: 'var(--text-muted)',
+                            background: 'var(--bg-tertiary)',
+                            color: 'var(--text-secondary)',
                           }
                     }
                   >
@@ -240,8 +243,11 @@ export function BranchNode({ data }: NodeProps<Node<BaseNodeData>>) {
       icon={<GitBranch size={14} strokeWidth={2.2} />}
       extra={
         <div
-          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[10px]"
-          style={{ background: 'var(--bg-secondary)' }}
+          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)]"
+          style={{
+            background: 'var(--bg-primary)',
+            border: '1px solid var(--border-subtle)',
+          }}
           title={summary || '路由分支'}
         >
           <span

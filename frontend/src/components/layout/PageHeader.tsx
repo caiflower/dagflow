@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface PageHeaderProps {
+  /** Retained for backwards compatibility; no longer rendered as an uppercase eyebrow. */
   eyebrow?: string;
   title: string;
   badge?: ReactNode;
@@ -10,7 +11,6 @@ interface PageHeaderProps {
 }
 
 export default function PageHeader({
-  eyebrow,
   title,
   badge,
   description,
@@ -23,17 +23,9 @@ export default function PageHeader({
       style={bottomBorder ? { borderBottom: '1px solid var(--border-subtle)' } : undefined}
     >
       <div className="min-w-0">
-        {eyebrow && (
-          <div
-            className="text-[11px] font-medium uppercase tracking-wider mb-1"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {eyebrow}
-          </div>
-        )}
         <div className="flex items-center gap-2.5 flex-wrap">
           <h1
-            className="text-[22px] font-semibold tracking-tight leading-snug"
+            className="text-[22px] font-semibold tracking-[-0.02em] leading-tight"
             style={{ color: 'var(--text-primary)' }}
           >
             {title}
@@ -41,7 +33,10 @@ export default function PageHeader({
           {badge}
         </div>
         {description && (
-          <p className="text-[13px] mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          <p
+            className="text-[13px] mt-1.5 leading-relaxed max-w-[65ch]"
+            style={{ color: 'var(--text-muted)' }}
+          >
             {description}
           </p>
         )}

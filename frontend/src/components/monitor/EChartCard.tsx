@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import type { TimeSeries } from '../../api/monitor';
 import { useTheme } from '../themeContext';
+import { useI18n } from '../../i18n';
 
 interface EChartCardProps {
   title: string;
@@ -13,24 +14,25 @@ interface EChartCardProps {
   stacked?: boolean;
   height?: number;
   loading?: boolean;
+  syncGroup?: string;
 }
 
 const LIGHT_PALETTE = [
-  '#1a73e8',
-  '#1e8e3e',
-  '#f9ab00',
-  '#d93025',
-  '#8430ce',
-  '#12b5cb',
+  '#3b49df',
+  '#0f766e',
+  '#0891b2',
+  '#b45309',
+  '#be123c',
+  '#6d28d9',
 ];
 
 const DARK_PALETTE = [
-  '#8ab4f8',
-  '#81c995',
-  '#fdd663',
-  '#f28b82',
-  '#c58af9',
-  '#78d9ec',
+  '#7c8cff',
+  '#34d399',
+  '#38bdf8',
+  '#fbbf24',
+  '#fb7185',
+  '#c084fc',
 ];
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -63,10 +65,12 @@ export default function EChartCard({
   stacked = false,
   height = 250,
   loading = false,
+  syncGroup = 'dagflow-monitor',
 }: EChartCardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const { theme } = useTheme();
+  const { t } = useI18n();
 
   const hasData = series.some((s) => s.points && s.points.length > 0);
 
@@ -76,6 +80,10 @@ export default function EChartCard({
 
     const chart = echarts.init(el);
     chartRef.current = chart;
+    if (syncGroup) {
+      chart.group = syncGroup;
+      echarts.connect(syncGroup);
+    }
 
     const ro = new ResizeObserver(() => {
       if (!chart.isDisposed()) {
@@ -89,7 +97,7 @@ export default function EChartCard({
       chart.dispose();
       chartRef.current = null;
     };
-  }, []);
+  }, [syncGroup]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -97,12 +105,12 @@ export default function EChartCard({
 
     const isDark = theme === 'dark';
     const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
-    const textColor = isDark ? '#c4c7c5' : '#5f6368';
-    const splitLineColor = isDark ? '#2e3033' : '#eceef1';
-    const axisPointerColor = isDark ? '#5f6368' : '#bdc1c6';
-    const tooltipBg = isDark ? '#282a2c' : '#ffffff';
-    const tooltipBorder = isDark ? '#3c4043' : '#dadce0';
-    const tooltipText = isDark ? '#e3e3e3' : '#1f1f1f';
+    const textColor = isDark ? '#b6c2d2' : '#526071';
+    const splitLineColor = isDark ? '#222d3d' : '#e8edf3';
+    const axisPointerColor = isDark ? '#475870' : '#94a3b8';
+    const tooltipBg = isDark ? '#1c2533' : '#ffffff';
+    const tooltipBorder = isDark ? '#303e52' : '#cbd5e1';
+    const tooltipText = isDark ? '#e8eef5' : '#0f172a';
 
     const option: echarts.EChartsOption = {
       color: palette,
@@ -215,7 +223,7 @@ export default function EChartCard({
             className="absolute inset-0 flex items-center justify-center text-xs pointer-events-none"
             style={{ color: 'var(--text-muted)' }}
           >
-            暂无时序数据
+            {t('common.noData')}
           </div>
         )}
       </div>

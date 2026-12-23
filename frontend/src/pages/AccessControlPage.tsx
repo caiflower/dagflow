@@ -25,6 +25,7 @@ import {
 import { useToastStore } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import PageHeader from '../components/layout/PageHeader';
+import { useI18n } from '../i18n';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 
@@ -68,6 +69,7 @@ type TabKey = 'groups' | 'roles' | 'users' | 'access-keys';
 type ScopePresetMode = 'worker_minimal' | 'full' | 'custom';
 
 export default function AccessControlPage() {
+  const { t } = useI18n();
   const addToast = useToastStore((s) => s.addToast);
   const [tab, setTab] = useState<TabKey>('groups');
 
@@ -356,9 +358,8 @@ export default function AccessControlPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
       <PageHeader
-        eyebrow="系统"
-        title="权限管理"
-        description="业务组负责数据隔离，角色负责组内菜单权限；支持按岗位为同组成员分配不同菜单视图"
+        title={t('accessControl.title')}
+        description={t('accessControl.description')}
       />
 
       {/* Tier 2: Underline Tabs */}

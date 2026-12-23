@@ -17,7 +17,7 @@ const variantStyles: Record<Variant, string> = {
   ghost:
     'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:brightness-95 cursor-pointer',
   danger:
-    'bg-[var(--danger)] text-white shadow-xs hover:brightness-110 active:brightness-95 cursor-pointer',
+    'bg-[var(--danger)] text-[var(--danger-on-primary)] shadow-xs hover:brightness-110 active:brightness-95 cursor-pointer',
 };
 
 const sizeStyles: Record<Size, string> = {

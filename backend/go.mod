@@ -7,7 +7,7 @@ toolchain go1.24.13
 require (
 	github.com/IBM/sarama v1.46.3
 	github.com/alicebob/miniredis/v2 v2.38.0
-	github.com/caiflower/common-tools v0.0.0-20261222114913-4a3b650b6b86
+	github.com/caiflower/common-tools v0.0.0-20261225124813-423bc6bb0379
 	github.com/coreos/go-oidc/v3 v3.14.1
 	github.com/dop251/goja v0.0.0-20250309171923-bcd7cc6bf64c
 	github.com/maypok86/otter/v2 v2.4.0
@@ -55,7 +55,6 @@ require (
 	github.com/eapache/go-resiliency v1.7.0 // indirect
 	github.com/eapache/go-xerial-snappy v0.0.0-20230731223053-c322873962e3 // indirect
 	github.com/eapache/queue v1.1.0 // indirect
-	github.com/favadi/protoc-go-inject-tag v1.4.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.3 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-sql-driver/mysql v1.7.1 // indirect

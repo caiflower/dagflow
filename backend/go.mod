@@ -7,7 +7,7 @@ toolchain go1.24.13
 require (
 	github.com/IBM/sarama v1.46.3
 	github.com/alicebob/miniredis/v2 v2.38.0
-	github.com/caiflower/common-tools v0.0.0-20261225124813-423bc6bb0379
+	github.com/caiflower/common-tools v0.0.0-20261225141033-8ecc0c030117
 	github.com/coreos/go-oidc/v3 v3.14.1
 	github.com/dop251/goja v0.0.0-20250309171923-bcd7cc6bf64c
 	github.com/maypok86/otter/v2 v2.4.0

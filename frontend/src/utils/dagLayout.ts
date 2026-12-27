@@ -1,41 +1,37 @@
-/**
- * DAG 自动布局算法 — 基于拓扑排序的层级布局
- */
 import type { FlowNode, FlowEdge } from '../types';
 
 interface LayoutOptions {
-  /** 节点间水平间距 */
   horizontalGap?: number;
-  /** 节点间垂直间距 */
   verticalGap?: number;
-  /** 起始 X 偏移 */
   offsetX?: number;
-  /** 起始 Y 偏移 */
   offsetY?: number;
-  /** 节点宽度 */
   nodeWidth?: number;
-  /** 节点高度 */
   nodeHeight?: number;
 }
 
 const defaultOpts: Required<LayoutOptions> = {
-  horizontalGap: 80,
-  verticalGap: 100,
-  offsetX: 50,
-  offsetY: 50,
-  nodeWidth: 160,
-  nodeHeight: 60,
+  horizontalGap: 72,
+  verticalGap: 62,
+  offsetX: 60,
+  offsetY: 48,
+  nodeWidth: 276,
+  nodeHeight: 136,
 };
 
-/**
- * 对 DAG 节点进行拓扑排序层级布局
- * 返回带更新后 position 的节点数组
- */
+function getVisualWidth(node: FlowNode, defaultWidth: number): number {
+  return node.type === 'start' || node.type === 'end' ? 104 : defaultWidth;
+}
+
+function getVisualHeight(node: FlowNode, defaultHeight: number): number {
+  return node.type === 'start' || node.type === 'end' ? 38 : defaultHeight;
+}
+
+// Compute symmetrical top-to-bottom layered layout centered around the widest rank.
 export function autoLayout(nodes: FlowNode[], edges: FlowEdge[], opts?: LayoutOptions): FlowNode[] {
   const o = { ...defaultOpts, ...opts };
   if (nodes.length === 0) return [];
 
-  // 1. 构建邻接表和入度
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
   const inDeg = new Map<string, number>();
   for (const n of nodes) {
@@ -47,7 +43,6 @@ export function autoLayout(nodes: FlowNode[], edges: FlowEdge[], opts?: LayoutOp
     inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1);
   }
 
-  // 2. BFS 拓扑排序 → 分层
   const levels: string[][] = [];
   const visited = new Set<string>();
   let queue = nodes.filter((n) => (inDeg.get(n.id) || 0) === 0).map((n) => n.id);
@@ -67,37 +62,46 @@ export function autoLayout(nodes: FlowNode[], edges: FlowEdge[], opts?: LayoutOp
     queue = next;
   }
 
-  // 处理未访问的节点（存在环或孤立节点）
   for (const n of nodes) {
     if (!visited.has(n.id)) {
       levels.push([n.id]);
     }
   }
 
-  // 3. 按层级分配坐标
+  const levelWidths = levels.map((ids) => {
+    const sumW = ids.reduce((acc, id) => {
+      const n = nodeById.get(id);
+      return acc + (n ? getVisualWidth(n, o.nodeWidth) : o.nodeWidth);
+    }, 0);
+    return sumW + Math.max(0, ids.length - 1) * o.horizontalGap;
+  });
+  const maxWidth = Math.max(...levelWidths, o.nodeWidth);
+
   const posMap = new Map<string, { x: number; y: number }>();
+  let cursorY = o.offsetY;
   for (let level = 0; level < levels.length; level++) {
     const ids = levels[level];
-    const startX = o.offsetX;
+    const rowWidth = levelWidths[level];
+    let cursorX = o.offsetX + (maxWidth - rowWidth) / 2;
+    let maxRowH = 0;
 
-    for (let i = 0; i < ids.length; i++) {
-      posMap.set(ids[i], {
-        x: startX + i * (o.nodeWidth + o.horizontalGap),
-        y: o.offsetY + level * (o.nodeHeight + o.verticalGap),
-      });
+    for (const id of ids) {
+      const n = nodeById.get(id);
+      const w = n ? getVisualWidth(n, o.nodeWidth) : o.nodeWidth;
+      const h = n ? getVisualHeight(n, o.nodeHeight) : o.nodeHeight;
+      posMap.set(id, { x: Math.round(cursorX), y: Math.round(cursorY) });
+      cursorX += w + o.horizontalGap;
+      if (h > maxRowH) maxRowH = h;
     }
+    cursorY += maxRowH + o.verticalGap;
   }
 
-  // 4. 返回更新后的节点
   return nodes.map((n) => ({
     ...n,
     position: posMap.get(n.id) || n.position || { x: o.offsetX, y: o.offsetY },
   }));
 }
 
-/**
- * 居中布局 — 让 DAG 在画布中心展开
- */
 export function centerLayout(
   nodes: FlowNode[],
   edges: FlowEdge[],
@@ -107,17 +111,18 @@ export function centerLayout(
   const laid = autoLayout(nodes, edges, opts);
   if (laid.length === 0) return [];
 
-  // 计算包围盒
-  let minX = Infinity, maxX = -Infinity;
+  let minX = Infinity;
+  let maxX = -Infinity;
   for (const n of laid) {
+    const w = getVisualWidth(n, opts?.nodeWidth || defaultOpts.nodeWidth);
     minX = Math.min(minX, n.position!.x);
-    maxX = Math.max(maxX, n.position!.x + (opts?.nodeWidth || defaultOpts.nodeWidth));
+    maxX = Math.max(maxX, n.position!.x + w);
   }
   const dagWidth = maxX - minX;
   const shiftX = Math.max(0, (canvasWidth - dagWidth) / 2 - minX);
 
   return laid.map((n) => ({
     ...n,
-    position: { x: n.position!.x + shiftX, y: n.position!.y },
+    position: { x: Math.round(n.position!.x + shiftX), y: n.position!.y },
   }));
 }

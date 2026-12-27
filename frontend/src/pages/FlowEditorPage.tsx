@@ -9,12 +9,24 @@ import {
   type Edge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowLeft, Save, Play, Download, Settings, GitBranch, Circle, Square, Plus } from 'lucide-react';
+import {
+  ArrowLeft,
+  Save,
+  Play,
+  Download,
+  Plus,
+  Trash2,
+  X,
+  Copy,
+  Check,
+  ChevronDown,
+} from 'lucide-react';
 import { DAGViewer } from '../components/dag';
+import NodeBadgeIcon from '../components/dag/nodes/NodeBadgeIcon';
 import { useFlowStore, useExecutionStore } from '../store';
 import { useAuthStore } from '../store/authStore';
 import { useI18n, type TranslationKey } from '../i18n';
-import { getProtocolDescription, getProtocolFieldDescription, getProtocolFieldLabel } from '../i18n/protocol';
+import { getProtocolFieldDescription, getProtocolFieldLabel } from '../i18n/protocol';
 import { flowApi, protocolApi, envVarApi, ApiError, type GroupEnvVar } from '../api/client';
 import type { FlowNode as FlowNodeType, Protocol, ConfigField, NodeInput } from '../types';
 import {
@@ -29,16 +41,7 @@ import {
 import { autoLayout } from '../utils/dagLayout';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
-import Input from '../components/ui/Input';
-import { TextArea } from '../components/ui/Input';
-import Badge from '../components/ui/Badge';
-
-const NODE_TEMPLATES: { type: FlowNodeType['type']; labelKey: TranslationKey; icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }> }[] = [
-  { type: 'task', labelKey: 'editor.nodeTemplate.task', icon: Settings },
-  { type: 'branch', labelKey: 'editor.nodeTemplate.branch', icon: GitBranch },
-  { type: 'start', labelKey: 'editor.nodeTemplate.start', icon: Circle },
-  { type: 'end', labelKey: 'editor.nodeTemplate.end', icon: Square },
-];
+import Input, { TextArea } from '../components/ui/Input';
 
 let nodeCounter = 0;
 
@@ -58,10 +61,12 @@ export default function FlowEditorPage() {
   const [protocols, setProtocols] = useState<Protocol[]>([]);
 
   useEffect(() => {
-    if (id) loadFlow(id).catch((e) => {
-      const msg = e instanceof ApiError ? e.message : 'Failed to load flow';
-      toast.error(msg);
-    });
+    if (id) {
+      loadFlow(id).catch((e) => {
+        const msg = e instanceof ApiError ? e.message : 'Failed to load flow';
+        toast.error(msg);
+      });
+    }
   }, [id, loadFlow]);
 
   useEffect(() => {
@@ -127,7 +132,7 @@ export default function FlowEditorPage() {
       const newNode: Node = {
         id: `${type}_${Date.now()}`,
         type,
-        position: { x: 250 + nodeCounter * 30, y: 150 + nodeCounter * 80 },
+        position: { x: 260 + nodeCounter * 32, y: 140 + nodeCounter * 76 },
         data: {
           label: `${t(prefixKey)} ${nodeCounter}`,
           nodeType: type,
@@ -137,9 +142,21 @@ export default function FlowEditorPage() {
         },
       };
       setNodes((prev) => [...prev, newNode]);
+      setSelectedNodeId(newNode.id);
     },
     [setNodes, protocols, t],
   );
+
+  const handleAutoLayout = useCallback(() => {
+    const laid = autoLayout(reactFlowToFlowNodes(nodes), reactFlowToFlowEdges(edges));
+    const posById = new Map(laid.map((n) => [n.id, n.position]));
+    setNodes((prev) =>
+      prev.map((n) => {
+        const pos = posById.get(n.id);
+        return pos ? { ...n, position: pos } : n;
+      }),
+    );
+  }, [nodes, edges, setNodes]);
 
   const updateNodeProp = useCallback(
     (field: string, value: unknown) => {
@@ -162,7 +179,7 @@ export default function FlowEditorPage() {
             data.config = {};
           } else if (field.startsWith('config.')) {
             const key = field.slice(7);
-            const config = { ...(data.config as Record<string, unknown> || {}) };
+            const config = { ...((data.config as Record<string, unknown>) || {}) };
             if (value === '' || value === undefined || value === null) {
               delete config[key];
             } else {
@@ -191,8 +208,8 @@ export default function FlowEditorPage() {
   const inputNodes = useMemo(() => {
     return nodes.filter((n) => {
       const data = n.data as Record<string, unknown>;
-      const t = data?.nodeType as string;
-      return t === 'task' || t === 'branch';
+      const nt = data?.nodeType as string;
+      return nt === 'task' || nt === 'branch';
     });
   }, [nodes]);
 
@@ -251,12 +268,14 @@ export default function FlowEditorPage() {
     }
   }, [currentFlow, runNodeInputs, runFlow, navigate]);
 
-  if (!currentFlow) return (
-    <div className="flex items-center justify-center h-full" style={{ color: 'var(--text-muted)' }}>
-      <div className="animate-spin w-6 h-6 border-2 border-current border-t-transparent rounded-full mr-3" />
-      {t('common.loading')}
-    </div>
-  );
+  if (!currentFlow) {
+    return (
+      <div className="flex items-center justify-center h-full" style={{ color: 'var(--text-muted)' }}>
+        <div className="animate-spin w-6 h-6 border-2 border-current border-t-transparent rounded-full mr-3" />
+        {t('common.loading')}
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col">
@@ -268,7 +287,7 @@ export default function FlowEditorPage() {
           borderBottom: '1px solid var(--border-subtle)',
         }}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/flows')}
@@ -284,78 +303,59 @@ export default function FlowEditorPage() {
           >
             {currentFlow.name}
           </h2>
-          <Badge variant="default" className="font-mono tabular-nums">v{currentFlow.version}</Badge>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleExportJSON}
+          <span
+            className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded-[var(--radius-sm)]"
+            style={{
+              background: 'var(--bg-tertiary)',
+              color: 'var(--text-secondary)',
+            }}
           >
+            v{currentFlow.version}
+          </span>
+          <span
+            className="hidden sm:inline text-xs tabular-nums"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {t('editor.stats', { nodes: nodes.length, edges: edges.length })}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={handleExportJSON}>
             <Download size={14} /> {t('editor.exportJson')}
           </Button>
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => { setRunNodeInputs({}); setShowRunModal(true); }}
+            onClick={() => {
+              setRunNodeInputs({});
+              setShowRunModal(true);
+            }}
           >
-            <Play size={14} /> {t('editor.run')}
+            <Play size={13} /> {t('editor.run')}
           </Button>
-          <Button
-            size="sm"
-            onClick={handleSave}
-            loading={saving}
-          >
-            <Save size={14} /> {saving ? t('common.saving') : t('common.save')}
+          <Button size="sm" onClick={handleSave} loading={saving}>
+            <Save size={13} /> {saving ? t('common.saving') : t('common.save')}
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Panel: Add Nodes */}
-        <div
-          className="w-52 flex-shrink-0 overflow-y-auto p-3 space-y-1.5"
-          style={{ borderRight: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)' }}
-        >
-          <div className="text-xs font-medium px-2 mb-2" style={{ color: 'var(--text-muted)' }}>
-            {t('editor.addNode')}
-          </div>
-          {NODE_TEMPLATES.map((tpl) => {
-            const Icon = tpl.icon;
-            return (
-              <button
-                key={tpl.type}
-                onClick={() => addNode(tpl.type)}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-[var(--radius-md)] transition-all duration-150 cursor-pointer"
-                style={{ color: 'var(--text-primary)' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
-              >
-                <div className="p-1 rounded-[var(--radius-sm)]" style={{ background: 'var(--accent-subtle)' }}>
-                  <Icon size={14} style={{ color: 'var(--accent-primary)' }} />
-                </div>
-                <span>{t(tpl.labelKey)}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Full-bleed Canvas + Floating Inspector */}
+      <div className="flex-1 relative overflow-hidden">
+        <DAGViewer
+          nodes={nodes}
+          edges={edges}
+          mode="editor"
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onNodeClick={handleNodeClick}
+          onPaneClick={handlePaneClick}
+          onAddNode={addNode}
+          onAutoLayout={handleAutoLayout}
+          selectedNodeId={selectedNodeId || undefined}
+        />
 
-        {/* Canvas */}
-        <div className="flex-1 min-w-0">
-          <DAGViewer
-            nodes={nodes}
-            edges={edges}
-            mode="editor"
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={handleNodeClick}
-            onPaneClick={handlePaneClick}
-            selectedNodeId={selectedNodeId || undefined}
-          />
-        </div>
-
-        {/* Right Panel: Node Properties */}
         {selectedNode && (
           <NodePropsPanel
             node={selectedNode}
@@ -371,12 +371,21 @@ export default function FlowEditorPage() {
       {/* Run Modal */}
       <Modal
         open={showRunModal}
-        onClose={() => { setShowRunModal(false); setRunNodeInputs({}); }}
+        onClose={() => {
+          setShowRunModal(false);
+          setRunNodeInputs({});
+        }}
         title={t('editor.runModal.title')}
         width={520}
         footer={
           <>
-            <Button variant="secondary" onClick={() => { setShowRunModal(false); setRunNodeInputs({}); }}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setShowRunModal(false);
+                setRunNodeInputs({});
+              }}
+            >
               {t('common.cancel')}
             </Button>
             <Button onClick={handleRun} loading={running}>
@@ -415,7 +424,33 @@ export default function FlowEditorPage() {
   );
 }
 
-// ===== Node Properties Panel =====
+// ===== Floating Node Inspector =====
+
+const EXECUTION_FIELD_NAMES = new Set([
+  'execMode',
+  'timeout',
+  'retry',
+  'retryInterval',
+  'taskTimeout',
+  'heartbeatTimeout',
+  'uncancellable',
+  'allowHttp',
+]);
+
+const SILENT_DESC_FIELDS = new Set([
+  'url',
+  'method',
+  'funcName',
+  'address',
+  'service',
+  'timeout',
+  'retry',
+  'retryInterval',
+  'execMode',
+  'taskTimeout',
+  'heartbeatTimeout',
+]);
+
 interface NodePropsPanelProps {
   node: Node;
   protocols: Protocol[];
@@ -425,143 +460,375 @@ interface NodePropsPanelProps {
   onClose: () => void;
 }
 
-function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, onClose }: NodePropsPanelProps) {
+function NodePropsPanel({
+  node,
+  protocols,
+  protocolSchema,
+  onUpdate,
+  onDelete,
+  onClose,
+}: NodePropsPanelProps) {
   const { locale, t } = useI18n();
+  const [copiedId, setCopiedId] = useState(false);
+
   const data = node.data as Record<string, unknown>;
   const nodeType = (data.nodeType as string) || 'task';
   const protocol = (data.protocol as string) || '';
   const config = (data.config as Record<string, unknown>) || {};
   const isEditable = nodeType === 'task' || nodeType === 'branch';
 
+  const badgeKind =
+    nodeType === 'start' || nodeType === 'end' || nodeType === 'branch'
+      ? nodeType
+      : protocol || 'default';
+
+  const handleCopyId = () => {
+    navigator.clipboard?.writeText(node.id).then(() => {
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1400);
+    }).catch(() => {});
+  };
+
+  const allSchemaFields = useMemo(() => {
+    if (!protocolSchema?.config_schema?.fields) return [];
+    return protocolSchema.config_schema.fields.filter((field: ConfigField) => {
+      if (field.name === 'taskTimeout' || field.name === 'heartbeatTimeout') {
+        return config.execMode === 'async';
+      }
+      return true;
+    });
+  }, [protocolSchema, config.execMode]);
+
+  const primaryFields = useMemo(
+    () => allSchemaFields.filter((f) => !EXECUTION_FIELD_NAMES.has(f.name)),
+    [allSchemaFields],
+  );
+  const executionFields = useMemo(
+    () => allSchemaFields.filter((f) => EXECUTION_FIELD_NAMES.has(f.name)),
+    [allSchemaFields],
+  );
+
+  // Pair HTTP method + url into a single compact request bar when both exist.
+  const httpMethodField =
+    protocol === 'http' ? primaryFields.find((f) => f.name === 'method') : undefined;
+  const httpUrlField =
+    protocol === 'http' ? primaryFields.find((f) => f.name === 'url') : undefined;
+  const remainingPrimaryFields = useMemo(() => {
+    if (httpMethodField && httpUrlField) {
+      return primaryFields.filter((f) => f.name !== 'method' && f.name !== 'url');
+    }
+    return primaryFields;
+  }, [primaryFields, httpMethodField, httpUrlField]);
+
+  const execModeField = executionFields.find((f) => f.name === 'execMode');
+  const coreMetricFields = executionFields.filter(
+    (f) => f.name === 'timeout' || f.name === 'retry' || f.name === 'retryInterval',
+  );
+  const asyncMetricFields = executionFields.filter(
+    (f) => f.name === 'taskTimeout' || f.name === 'heartbeatTimeout',
+  );
+  const booleanFields = executionFields.filter((f) => f.type === 'boolean');
+
   return (
     <div
-      className="w-72 flex-shrink-0 flex flex-col overflow-hidden"
-      style={{ borderLeft: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)' }}
+      className="dag-inspector-sheet animate-scale-in absolute top-3 right-3 bottom-3 w-[328px] z-20 flex flex-col rounded-[14px] overflow-hidden"
+      style={{
+        boxShadow: 'var(--shadow-lg)',
+      }}
     >
-      {/* Header */}
+      {/* Inspector Header */}
       <div
-        className="flex items-center justify-between px-4 h-12"
+        className="px-4 py-3 flex items-start justify-between gap-2 flex-shrink-0"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
-        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{t('editor.props.title')}</span>
-        <button
-          onClick={onClose}
-          className="p-1 rounded-[var(--radius-sm)] transition-colors"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'var(--bg-tertiary)';
-            e.currentTarget.style.color = 'var(--text-primary)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = '';
-            e.currentTarget.style.color = 'var(--text-muted)';
-          }}
-        >
-          ✕
-        </button>
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="mt-0.5 flex-shrink-0">
+            <NodeBadgeIcon kind={badgeKind} size={32} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="text-[13.5px] font-semibold tracking-[-0.015em] truncate"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {(data.label as string) || t('editor.props.title')}
+              </span>
+              <span
+                className="text-[10px] font-mono px-1.5 py-[1px] rounded-[4px] flex-shrink-0"
+                style={{
+                  background: 'var(--bg-tertiary)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {nodeType}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyId}
+              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-mono transition-colors cursor-pointer max-w-full"
+              style={{ color: 'var(--text-muted)' }}
+              title={copiedId ? t('editor.props.copiedId') : node.id}
+            >
+              <span className="truncate">{node.id}</span>
+              {copiedId ? (
+                <Check size={10} style={{ color: 'var(--success)' }} className="flex-shrink-0" />
+              ) : (
+                <Copy size={10} className="opacity-60 flex-shrink-0" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-0.5 flex-shrink-0">
+          <button
+            type="button"
+            onClick={onDelete}
+            className="icon-btn icon-btn-danger w-7 h-7"
+            title={t('editor.props.deleteNode')}
+          >
+            <Trash2 size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="icon-btn w-7 h-7"
+            title={t('common.closeModal')}
+          >
+            <X size={14} />
+          </button>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* ID (read-only) */}
-        <div>
-          <label className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>ID</label>
-          <div
-            className="text-xs font-mono px-2.5 py-1.5 rounded-[var(--radius-sm)]"
-            style={{ background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
-          >
-            {node.id}
-          </div>
-        </div>
-
-        {/* Name */}
-        <Input
-          label={t('editor.props.name')}
-          type="text"
-          value={(data.label as string) || ''}
-          onChange={(e) => onUpdate('label', e.target.value)}
-        />
-
-        {/* Type (read-only) */}
-        <div>
-          <label className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('editor.props.type')}</label>
-          <Badge variant="default">{nodeType}</Badge>
-        </div>
-
-        {(nodeType === 'task' || nodeType === 'branch') && (
+      {/* Scrollable Inspector Body */}
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+        {/* General Section */}
+        <div className="space-y-3">
           <Input
-            label={t('editor.props.progressWeight')}
-            type="number"
-            min={0}
-            max={100}
-            placeholder={t('editor.props.progressWeightPlaceholder')}
-            value={data.progressWeight === undefined ? '' : String(data.progressWeight)}
-            onChange={(e) => onUpdate('progressWeight', e.target.value)}
+            label={t('editor.props.name')}
+            type="text"
+            value={(data.label as string) || ''}
+            onChange={(e) => onUpdate('label', e.target.value)}
           />
-        )}
 
-        {/* Protocol select */}
-        {isEditable && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{t('editor.props.protocol')}</label>
-            <select
-              value={protocol}
-              onChange={(e) => onUpdate('protocol', e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-[var(--radius-md)] border outline-none transition-all"
-              style={{
-                background: 'var(--bg-input)',
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-primary)',
-              }}
-              onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
-            >
-              <option value="">{t('editor.props.selectProtocol')}</option>
-              {protocols.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.display_name || p.name}
-                </option>
-              ))}
-            </select>
-            {protocolSchema && (
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {getProtocolDescription(locale, protocolSchema.name, protocolSchema.description)}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Config fields */}
-        {isEditable && protocolSchema && protocolSchema.config_schema?.fields.length > 0 && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                {t('editor.props.configParams')}
+          {isEditable && (
+            <div className="grid grid-cols-12 gap-2.5">
+              <div className="col-span-7 flex flex-col gap-1.5">
+                <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  {t('editor.props.protocol')}
+                </label>
+                <div className="relative">
+                  <select
+                    value={protocol}
+                    onChange={(e) => onUpdate('protocol', e.target.value)}
+                    className="w-full h-9 pl-2.5 pr-7 text-[13px] rounded-[var(--radius-md)] border appearance-none outline-none transition-colors cursor-pointer"
+                    style={{
+                      background: 'var(--bg-input)',
+                      borderColor: 'var(--border-default)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <option value="">{t('editor.props.selectProtocol')}</option>
+                    {protocols.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.display_name || p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                    style={{ color: 'var(--text-muted)' }}
+                  />
+                </div>
               </div>
-              {config.execMode === 'async' && <Badge variant="purple">{t('editor.props.asyncTask')}</Badge>}
+
+              <div className="col-span-5 flex flex-col gap-1.5">
+                <label className="text-[11px] font-medium truncate" style={{ color: 'var(--text-muted)' }}>
+                  {t('editor.props.progressWeight')}
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder="auto"
+                    value={data.progressWeight === undefined ? '' : String(data.progressWeight)}
+                    onChange={(e) => onUpdate('progressWeight', e.target.value)}
+                    className="w-full h-9 pl-2.5 pr-6 text-[13px] font-mono tabular-nums rounded-[var(--radius-md)] border outline-none transition-colors"
+                    style={{
+                      background: 'var(--bg-input)',
+                      borderColor: 'var(--border-default)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    %
+                  </span>
+                </div>
+              </div>
             </div>
-            {protocolSchema.config_schema.fields
-              .filter((field: ConfigField) => {
-                if (field.name === 'taskTimeout' || field.name === 'heartbeatTimeout') {
-                  return config.execMode === 'async';
-                }
-                return true;
-              })
-              .map((field: ConfigField) => (
-                <ConfigFieldInput
-                  key={field.name}
-                  protocolName={protocol}
-                  field={field}
-                  value={config[field.name]}
-                  onChange={(v) => onUpdate(`config.${field.name}`, v)}
-                />
-              ))}
+          )}
+        </div>
+
+        {/* Primary Protocol Parameters */}
+        {isEditable && protocolSchema && primaryFields.length > 0 && (
+          <div className="pt-3.5 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              {t('editor.props.configParams')}
+            </div>
+
+            {httpMethodField && httpUrlField && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  {getProtocolFieldLabel(locale, protocol, httpUrlField.name, httpUrlField.label)}
+                </label>
+                <div
+                  className="flex items-center rounded-[var(--radius-md)] border overflow-hidden focus-within:border-[var(--accent-primary)] transition-colors"
+                  style={{
+                    background: 'var(--bg-input)',
+                    borderColor: 'var(--border-default)',
+                  }}
+                >
+                  <div className="relative flex-shrink-0" style={{ borderRight: '1px solid var(--border-subtle)' }}>
+                    <select
+                      value={
+                        config.method !== undefined && config.method !== null
+                          ? String(config.method)
+                          : httpMethodField.default_value ?? httpMethodField.default ?? 'POST'
+                      }
+                      onChange={(e) => onUpdate('config.method', e.target.value)}
+                      className="h-9 pl-2.5 pr-6 text-[11.5px] font-mono font-semibold appearance-none outline-none bg-transparent cursor-pointer"
+                      style={{ color: 'var(--proto-http)' }}
+                    >
+                      {(httpMethodField.options || ['GET', 'POST', 'PUT', 'DELETE']).map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={11}
+                      className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={config.url !== undefined && config.url !== null ? String(config.url) : ''}
+                    onChange={(e) => onUpdate('config.url', e.target.value)}
+                    placeholder="https://api.example.com/hook"
+                    className="flex-1 min-w-0 h-9 px-2.5 text-xs font-mono bg-transparent outline-none"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {remainingPrimaryFields.map((field: ConfigField) => (
+              <ConfigFieldInput
+                key={field.name}
+                protocolName={protocol}
+                field={field}
+                value={config[field.name]}
+                onChange={(v) => onUpdate(`config.${field.name}`, v)}
+              />
+            ))}
           </div>
         )}
 
-        {/* Manual config editing */}
+        {/* Execution & Reliability Section */}
+        {isEditable && protocolSchema && executionFields.length > 0 && (
+          <div className="pt-3.5 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              {t('editor.props.section.execution')}
+            </div>
+
+            {execModeField && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  {getProtocolFieldLabel(locale, protocol, execModeField.name, execModeField.label)}
+                </label>
+                <div
+                  className="grid grid-cols-2 p-0.5 rounded-[var(--radius-md)]"
+                  style={{
+                    background: 'var(--node-well)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  {(['sync', 'async'] as const).map((mode) => {
+                    const currentMode = (config.execMode as string) || execModeField.default_value || execModeField.default || 'sync';
+                    const active = currentMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => onUpdate('config.execMode', mode)}
+                        className="h-7 rounded-[5px] text-xs font-medium transition-all cursor-pointer"
+                        style={{
+                          background: active ? 'var(--bg-secondary)' : 'transparent',
+                          color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                          border: active ? '1px solid var(--border-subtle)' : '1px solid transparent',
+                          boxShadow: active ? 'var(--shadow-sm)' : 'none',
+                        }}
+                      >
+                        {mode === 'sync' ? t('editor.props.mode.sync') : t('editor.props.mode.async')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {coreMetricFields.length > 0 && (
+              <div className={`grid gap-2 ${coreMetricFields.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {coreMetricFields.map((field) => (
+                  <CompactMetricInput
+                    key={field.name}
+                    protocolName={protocol}
+                    field={field}
+                    value={config[field.name]}
+                    unit={field.name === 'retry' ? '×' : 's'}
+                    onChange={(v) => onUpdate(`config.${field.name}`, v)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {asyncMetricFields.length > 0 && (
+              <div className="grid grid-cols-2 gap-2">
+                {asyncMetricFields.map((field) => (
+                  <CompactMetricInput
+                    key={field.name}
+                    protocolName={protocol}
+                    field={field}
+                    value={config[field.name]}
+                    unit="s"
+                    onChange={(v) => onUpdate(`config.${field.name}`, v)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {booleanFields.map((field) => (
+              <ToggleFieldRow
+                key={field.name}
+                protocolName={protocol}
+                field={field}
+                value={config[field.name]}
+                onChange={(v) => onUpdate(`config.${field.name}`, v)}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Manual config fallback when schema is absent */}
         {isEditable && protocol && !protocolSchema && (
-          <div className="space-y-3">
-            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+          <div className="pt-3.5 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
               {t('editor.props.configParams')}
             </div>
             {Object.entries(config).map(([k, v]) => (
@@ -574,37 +841,125 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
               />
             ))}
             <button
+              type="button"
               onClick={() => {
                 const key = prompt(t('editor.props.paramPrompt'));
                 if (key) onUpdate(`config.${key}`, '');
               }}
-              className="flex items-center gap-1 text-xs font-medium px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors"
+              className="flex items-center gap-1 text-xs font-medium px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer"
               style={{ color: 'var(--accent-primary)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--accent-subtle)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'var(--accent-subtle)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = '';
+              }}
             >
               <Plus size={12} /> {t('editor.props.addParam')}
             </button>
           </div>
         )}
       </div>
+    </div>
+  );
+}
 
-      {/* Footer */}
-      <div className="p-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-        <Button variant="danger" size="sm" className="w-full" onClick={onDelete}>
-          {t('editor.props.deleteNode')}
-        </Button>
+function CompactMetricInput({
+  protocolName,
+  field,
+  value,
+  unit,
+  onChange,
+}: {
+  protocolName: string;
+  field: ConfigField;
+  value: unknown;
+  unit: string;
+  onChange: (v: unknown) => void;
+}) {
+  const { locale } = useI18n();
+  const rawLabel = getProtocolFieldLabel(locale, protocolName, field.name, field.label);
+  const shortLabel = rawLabel.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  const defaultVal = field.default_value ?? field.default ?? '';
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label
+        className="text-[10.5px] font-medium truncate"
+        style={{ color: 'var(--text-muted)' }}
+        title={rawLabel}
+      >
+        {shortLabel}
+      </label>
+      <div className="relative">
+        <input
+          type="number"
+          value={value !== undefined && value !== null ? String(value) : ''}
+          placeholder={defaultVal || '0'}
+          onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+          className="w-full h-8 pl-2 pr-5 text-xs font-mono tabular-nums rounded-[var(--radius-md)] border outline-none transition-colors focus:border-[var(--accent-primary)]"
+          style={{
+            background: 'var(--bg-input)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-primary)',
+          }}
+        />
+        <span
+          className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {unit}
+        </span>
       </div>
     </div>
   );
 }
 
-const SELECT_OPTION_LABELS: Record<string, Record<string, { zh: string; en: string }>> = {
-  execMode: {
-    sync: { zh: '同步执行 (sync)', en: 'Synchronous (sync)' },
-    async: { zh: '异步长任务 (async)', en: 'Async long-task (async)' },
-  },
-};
+function ToggleFieldRow({
+  protocolName,
+  field,
+  value,
+  onChange,
+}: {
+  protocolName: string;
+  field: ConfigField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const { locale } = useI18n();
+  const label = getProtocolFieldLabel(locale, protocolName, field.name, field.label);
+  const desc = getProtocolFieldDescription(locale, protocolName, field.name, field.description);
+  const defaultVal = field.default_value ?? field.default ?? '';
+  const strValue = value !== undefined && value !== null ? String(value) : defaultVal;
+  const checked = strValue === 'true' || strValue === '1';
+
+  return (
+    <div className="flex items-center justify-between gap-3 py-1" title={desc}>
+      <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+        {label}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(checked ? 'false' : 'true')}
+        className="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors cursor-pointer"
+        style={{
+          background: checked ? 'var(--accent-primary)' : 'var(--border-default)',
+        }}
+      >
+        <span
+          className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+          style={{
+            background: '#ffffff',
+            transform: checked ? 'translateX(19px)' : 'translateX(3px)',
+            boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+          }}
+        />
+      </button>
+    </div>
+  );
+}
 
 // ===== Config Field Input =====
 function ConfigFieldInput({
@@ -621,6 +976,7 @@ function ConfigFieldInput({
   const { locale } = useI18n();
   const fieldLabel = getProtocolFieldLabel(locale, protocolName, field.name, field.label);
   const fieldDesc = getProtocolFieldDescription(locale, protocolName, field.name, field.description);
+  const showHint = Boolean(fieldDesc && !SILENT_DESC_FIELDS.has(field.name));
   const defaultVal = field.default_value ?? field.default ?? '';
   const strValue = value !== undefined && value !== null ? String(value) : defaultVal;
   const activeGroupID = useAuthStore((s) => s.activeGroupID);
@@ -629,10 +985,15 @@ function ConfigFieldInput({
   useEffect(() => {
     if (field.name !== 'envKeys') return;
     let active = true;
-    envVarApi.list({ group_id: activeGroupID || undefined }).then((items) => {
-      if (active) setGroupEnvVars(items);
-    }).catch(() => {});
-    return () => { active = false; };
+    envVarApi
+      .list({ group_id: activeGroupID || undefined })
+      .then((items) => {
+        if (active) setGroupEnvVars(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [field.name, activeGroupID]);
 
   if (field.name === 'envKeys') {
@@ -654,7 +1015,7 @@ function ConfigFieldInput({
           value={value !== undefined && value !== null ? String(value) : ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder="API_KEY,WEBHOOK_URL"
-          hint={fieldDesc}
+          hint={showHint ? fieldDesc : undefined}
         />
         {groupEnvVars.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -665,7 +1026,7 @@ function ConfigFieldInput({
                   key={item.id}
                   type="button"
                   onClick={() => toggleKey(item.key)}
-                  className="px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors"
+                  className="px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer"
                   style={{
                     background: active ? 'var(--accent-subtle)' : 'var(--bg-input)',
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-default)',
@@ -673,7 +1034,8 @@ function ConfigFieldInput({
                   }}
                   title={item.description || item.key}
                 >
-                  {active ? '✓ ' : '+ '}{item.key}
+                  {active ? '✓ ' : '+ '}
+                  {item.key}
                 </button>
               );
             })}
@@ -690,55 +1052,42 @@ function ConfigFieldInput({
         value={strValue}
         onChange={(e) => onChange(e.target.value)}
         rows={field.name === 'code' ? 8 : 3}
-        className={field.name === 'code' ? 'font-mono text-xs' : undefined}
+        className="font-mono text-xs"
         placeholder={fieldDesc}
       />
     );
   }
 
   if (field.type === 'select' && field.options?.length) {
-    const optionLabels = SELECT_OPTION_LABELS[field.name];
     return (
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
           {fieldLabel} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
         </label>
-        <select
-          value={strValue}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full px-3 py-2 text-sm rounded-[var(--radius-md)] border outline-none transition-all"
-          style={{
-            background: 'var(--bg-input)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          {!defaultVal && <option value="">{locale === 'zh' ? '选择...' : 'Select...'}</option>}
-          {field.options.map((opt) => (
-            <option key={opt} value={opt}>{optionLabels?.[opt]?.[locale] || opt}</option>
-          ))}
-        </select>
-        {fieldDesc && (
-          <span className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-            {fieldDesc}
-          </span>
-        )}
-      </div>
-    );
-  }
-
-  if (field.type === 'boolean') {
-    return (
-      <div className="flex items-center justify-between py-1">
-        <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          {fieldLabel} {field.required && <span style={{ color: 'var(--danger)' }}>*</span>}
-        </label>
-        <input
-          type="checkbox"
-          checked={strValue === 'true' || strValue === '1'}
-          onChange={(e) => onChange(e.target.checked ? 'true' : 'false')}
-          className="rounded"
-        />
+        <div className="relative">
+          <select
+            value={strValue}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full h-9 pl-2.5 pr-7 text-[13px] rounded-[var(--radius-md)] border appearance-none outline-none transition-colors cursor-pointer"
+            style={{
+              background: 'var(--bg-input)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {!defaultVal && <option value="">{locale === 'zh' ? '选择...' : 'Select...'}</option>}
+            {field.options.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={13}
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--text-muted)' }}
+          />
+        </div>
       </div>
     );
   }
@@ -755,8 +1104,9 @@ function ConfigFieldInput({
           onChange(e.target.value);
         }
       }}
+      className={field.name === 'funcName' || field.name === 'address' || field.name === 'service' ? 'font-mono text-xs' : undefined}
       placeholder={defaultVal ? (locale === 'zh' ? `默认 ${defaultVal}` : `Default ${defaultVal}`) : fieldDesc}
-      hint={fieldDesc}
+      hint={showHint ? fieldDesc : undefined}
     />
   );
 }

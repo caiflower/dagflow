@@ -60,18 +60,53 @@
   --glass-border: rgba(18, 21, 19, 0.10);
   --overlay-bg: rgba(18, 21, 19, 0.44);
 
-  /* DAG canvas */
-  --canvas-bg: #f6f5f1;
-  --canvas-grid: #dad6cd;
+  /* DAG canvas — Ceramic & Obsidian Instrument Board */
+  --canvas-bg: #f2f0ea;
+  --canvas-grid: #cfc9bd;
+  --canvas-vignette: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(255, 255, 255, 0.72) 0%, rgba(242, 240, 234, 0) 72%);
   --node-bg: #ffffff;
-  --node-border: #d6d2c9;
+  --node-well: #f6f4ef;
+  --node-footer: #faf9f6;
+  --node-border: rgba(24, 23, 21, 0.14);
+  --node-border-hover: rgba(24, 23, 21, 0.28);
+  --node-divider: rgba(24, 23, 21, 0.08);
   --node-selected-border: #1652f0;
+  --node-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(24, 23, 21, 0.06), 0 8px 20px -8px rgba(24, 23, 21, 0.09);
+  --node-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(24, 23, 21, 0.08), 0 16px 30px -12px rgba(24, 23, 21, 0.15);
+  --node-shadow-selected: 0 0 0 1.5px #1652f0, 0 0 0 5px rgba(22, 82, 240, 0.12), 0 14px 30px -10px rgba(22, 82, 240, 0.22);
 
-  /* Controls / MiniMap */
-  --control-bg: #ffffff;
-  --control-border: #c7cdc6;
-  --control-hover-bg: #eaede9;
-  --control-text: #39403b;
+  --node-terminal-start-bg: #181715;
+  --node-terminal-start-fg: #faf9f6;
+  --node-terminal-start-border: rgba(24, 23, 21, 0.95);
+  --node-terminal-start-dot: #34d399;
+  --node-terminal-end-bg: #ffffff;
+  --node-terminal-end-fg: #181715;
+  --node-terminal-end-dot: #d9483b;
+
+  --handle-ring: #8f897e;
+  --edge-control: #aba498;
+  --edge-data: #6d84a8;
+  --edge-mixed: #8b8478;
+  --edge-active: #1652f0;
+
+  --proto-remote: #4338ca;
+  --proto-http: #1652f0;
+  --proto-grpc: #0f766e;
+  --proto-local: #292524;
+  --proto-script: #b45309;
+  --proto-mcp: #7e22ce;
+  --proto-branch: #b85d00;
+
+  /* Controls / MiniMap / Inspector */
+  --control-bg: rgba(255, 255, 255, 0.92);
+  --control-border: rgba(24, 23, 21, 0.11);
+  --control-hover-bg: #f1efe9;
+  --control-text: #181715;
+  --inspector-bg: rgba(255, 255, 255, 0.95);
+  --minimap-bg: rgba(255, 255, 255, 0.90);
+  --minimap-mask: rgba(24, 23, 21, 0.055);
+  --minimap-node: #cfc9be;
+  --minimap-terminal: #181715;
 }
 
 [data-theme="dark"] {
@@ -125,18 +160,53 @@
   --glass-border: rgba(255, 255, 255, 0.09);
   --overlay-bg: rgba(4, 7, 11, 0.72);
 
-  /* DAG canvas */
-  --canvas-bg: #141413;
+  /* DAG canvas — Anodized Graphite Darkroom */
+  --canvas-bg: #10100f;
   --canvas-grid: #2b2926;
-  --node-bg: #1c1b1a;
-  --node-border: #373430;
-  --node-selected-border: #4f8bff;
+  --canvas-vignette: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(255, 255, 255, 0.035) 0%, rgba(16, 16, 15, 0) 72%);
+  --node-bg: #1c1b19;
+  --node-well: #141312;
+  --node-footer: #161514;
+  --node-border: rgba(244, 243, 238, 0.115);
+  --node-border-hover: rgba(244, 243, 238, 0.25);
+  --node-divider: rgba(244, 243, 238, 0.075);
+  --node-selected-border: #5b91ff;
+  --node-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 2px 10px rgba(0, 0, 0, 0.45), 0 10px 24px -10px rgba(0, 0, 0, 0.55);
+  --node-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -8px rgba(0, 0, 0, 0.68);
+  --node-shadow-selected: 0 0 0 1.5px #5b91ff, 0 0 0 5px rgba(91, 145, 255, 0.18), 0 16px 32px -8px rgba(0, 0, 0, 0.72);
 
-  /* Controls / MiniMap */
-  --control-bg: #131820;
-  --control-border: #2d3848;
-  --control-hover-bg: #1d2531;
-  --control-text: #b2becf;
+  --node-terminal-start-bg: #f3f1ec;
+  --node-terminal-start-fg: #141413;
+  --node-terminal-start-border: rgba(243, 241, 236, 0.92);
+  --node-terminal-start-dot: #0d7a5f;
+  --node-terminal-end-bg: #1c1b19;
+  --node-terminal-end-fg: #f0eee8;
+  --node-terminal-end-dot: #f05243;
+
+  --handle-ring: #6e6960;
+  --edge-control: #524d46;
+  --edge-data: #6683b0;
+  --edge-mixed: #6e685f;
+  --edge-active: #5b91ff;
+
+  --proto-remote: #818cf8;
+  --proto-http: #60a5fa;
+  --proto-grpc: #2dd4bf;
+  --proto-local: #b8b3aa;
+  --proto-script: #fbbf24;
+  --proto-mcp: #c084fc;
+  --proto-branch: #f59e0b;
+
+  /* Controls / MiniMap / Inspector */
+  --control-bg: rgba(28, 27, 25, 0.92);
+  --control-border: rgba(244, 243, 238, 0.11);
+  --control-hover-bg: #272523;
+  --control-text: #f0eee8;
+  --inspector-bg: rgba(26, 25, 23, 0.95);
+  --minimap-bg: rgba(28, 27, 25, 0.90);
+  --minimap-mask: rgba(0, 0, 0, 0.42);
+  --minimap-node: #43403a;
+  --minimap-terminal: #e0ddd5;
 }
 
 /* ============================================
@@ -152,8 +222,46 @@
 }
 
 .dag-handle {
-  --handle-accent: var(--border-default);
+  --handle-accent: var(--accent-primary);
+  background: var(--node-bg) !important;
+  border-color: var(--handle-ring) !important;
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 .dag-handle:hover {
-  background: var(--handle-accent) !important;
+  background: var(--accent-primary) !important;
+  border-color: var(--node-bg) !important;
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+.dag-canvas-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--canvas-bg);
+  background-image: var(--canvas-vignette);
+}
+
+.dag-inspector-sheet {
+  background: var(--inspector-bg);
+  border: 1px solid var(--control-border);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+}
+
+.dag-dock-pill {
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+.react-flow__edge-path {
+  transition: stroke 160ms ease, stroke-width 160ms ease, opacity 160ms ease;
+}
+
+.react-flow__minimap {
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
 }

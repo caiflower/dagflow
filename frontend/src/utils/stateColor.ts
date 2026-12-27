@@ -3,32 +3,32 @@
  * 与 theme.css CSS variables 对齐
  */
 
-/** 节点类型颜色 */
+/** Node type colors aligned with theme.css tokens */
 export const nodeTypeColorMap: Record<string, { bg: string; border: string; text: string }> = {
-  start:  { bg: '#0a3a1a', border: '#34c759', text: '#d1fae5' },
-  end:    { bg: '#3a1010', border: '#ff3b30', text: '#fecaca' },
-  task:   { bg: '#0a2a4a', border: '#2997ff', text: '#bfdbfe' },
-  branch: { bg: '#3a2a00', border: '#ff9f0a', text: '#fef3c7' },
-  remoteFunc: { bg: '#1a1a2e', border: '#7b68ee', text: '#d4ccff' },
-  script: { bg: '#261e12', border: '#f59e0b', text: '#fde68a' },
+  start:      { bg: 'var(--node-terminal-start-bg)', border: 'var(--node-terminal-start-dot)', text: 'var(--node-terminal-start-fg)' },
+  end:        { bg: 'var(--node-terminal-end-bg)', border: 'var(--node-terminal-end-dot)', text: 'var(--node-terminal-end-fg)' },
+  task:       { bg: 'var(--node-bg)', border: 'var(--accent-primary)', text: 'var(--text-primary)' },
+  branch:     { bg: 'var(--node-bg)', border: 'var(--proto-branch)', text: 'var(--text-primary)' },
+  remoteFunc: { bg: 'var(--node-bg)', border: 'var(--proto-remote)', text: 'var(--text-primary)' },
+  script:     { bg: 'var(--node-bg)', border: 'var(--proto-script)', text: 'var(--text-primary)' },
 };
 
-/** 节点运行状态颜色 */
+/** Node runtime state colors */
 export const nodeStateColorMap: Record<string, { bg: string; border: string; glow: string }> = {
-  pending:   { bg: '#1c1c1e', border: '#636366', glow: 'none' },
-  running:   { bg: '#0a2a4a', border: '#40a0ff', glow: '0 0 8px #40a0ff80' },
-  waiting:   { bg: '#2e1065', border: '#a78bfa', glow: '0 0 8px #a78bfa80' },
-  succeeded: { bg: '#0a3a1a', border: '#30d158', glow: '0 0 8px #30d15880' },
-  failed:    { bg: '#3a1010', border: '#ff453a', glow: '0 0 8px #ff453a80' },
-  skipped:   { bg: '#1c1c1e', border: '#545458', glow: 'none' },
-  cancelled: { bg: '#3a2a00', border: '#ff9f0a', glow: 'none' },
+  pending:   { bg: 'var(--node-bg)', border: 'var(--node-border)', glow: 'none' },
+  running:   { bg: 'var(--accent-subtle)', border: 'var(--accent-primary)', glow: '0 0 0 3px var(--accent-subtle)' },
+  waiting:   { bg: 'var(--purple-subtle)', border: 'var(--purple)', glow: '0 0 0 3px var(--purple-subtle)' },
+  succeeded: { bg: 'var(--success-subtle)', border: 'var(--success)', glow: '0 0 0 2px var(--success-subtle)' },
+  failed:    { bg: 'var(--danger-subtle)', border: 'var(--danger)', glow: '0 0 0 3px var(--danger-subtle)' },
+  skipped:   { bg: 'var(--node-well)', border: 'var(--border-default)', glow: 'none' },
+  cancelled: { bg: 'var(--warning-subtle)', border: 'var(--warning)', glow: 'none' },
 };
 
-/** 边类型颜色 */
+/** Edge type semantic strokes */
 export const edgeColorMap: Record<string, { stroke: string; label?: string }> = {
-  control:        { stroke: '#636366' },
-  data:           { stroke: '#ff9f0a', label: 'data' },
-  'control+data': { stroke: '#bf5af2', label: 'ctrl+data' },
+  control:        { stroke: 'var(--edge-control)' },
+  data:           { stroke: 'var(--edge-data)', label: 'data' },
+  'control+data': { stroke: 'var(--edge-mixed)' },
 };
 
 /** 获取节点类型颜色（带 fallback） */

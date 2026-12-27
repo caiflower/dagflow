@@ -3,7 +3,7 @@
  */
 import type { Node, Edge } from '@xyflow/react';
 import type { FlowNode, FlowEdge } from '../types';
-import { getEdgeColor, getProtocolIcon } from './stateColor';
+import { getProtocolIcon } from './stateColor';
 
 // ===== Flow → ReactFlow =====
 
@@ -30,19 +30,13 @@ export function flowNodesToReactFlow(nodes: FlowNode[], nodeStates?: Record<stri
 
 /** FlowEdge[] → ReactFlow Edge[] */
 export function flowEdgesToReactFlow(edges: FlowEdge[]): Edge[] {
-  return edges.map((fe) => {
-    const colors = getEdgeColor(fe.type);
-    return {
-      id: fe.id,
-      source: fe.source,
-      target: fe.target,
-      type: fe.type === 'data' ? 'data' : fe.type === 'control+data' ? 'mixed' : 'control',
-      label: colors.label,
-      style: { stroke: colors.stroke, strokeWidth: 2 },
-      animated: fe.type === 'data',
-      data: { edgeType: fe.type, expr: fe.expr },
-    };
-  });
+  return edges.map((fe) => ({
+    id: fe.id,
+    source: fe.source,
+    target: fe.target,
+    type: fe.type === 'data' ? 'data' : fe.type === 'control+data' ? 'mixed' : 'control',
+    data: { edgeType: fe.type, expr: fe.expr },
+  }));
 }
 
 // ===== ReactFlow → Flow =====

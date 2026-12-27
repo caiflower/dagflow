@@ -24,7 +24,7 @@ import EChartCard from '../components/monitor/EChartCard';
 import PageHeader from '../components/layout/PageHeader';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
-import { useI18n } from '../i18n';
+import { translate, useI18n, useI18nStore } from '../i18n';
 
 type DimensionTab = 'tasks' | 'subtasks' | 'workers';
 
@@ -43,13 +43,16 @@ function fmtDuration(sec: number): string {
   return `${(sec / 60).toFixed(1)}m`;
 }
 
-function fmtHeartbeat(ts: number): string {
+function fmtHeartbeat(
+  ts: number,
+  t: (key: 'common.justNow' | 'common.secondsAgo' | 'common.minutesAgo' | 'common.hoursAgo', params?: Record<string, string | number>) => string,
+): string {
   if (!ts) return '-';
   const diff = Math.max(0, Math.floor((Date.now() - ts * 1000) / 1000));
-  if (diff < 5) return '刚刚';
-  if (diff < 60) return `${diff}s 前`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m 前`;
-  return `${Math.floor(diff / 3600)}h 前`;
+  if (diff < 5) return t('common.justNow');
+  if (diff < 60) return t('common.secondsAgo', { n: diff });
+  if (diff < 3600) return t('common.minutesAgo', { n: Math.floor(diff / 60) });
+  return t('common.hoursAgo', { n: Math.floor(diff / 3600) });
 }
 
 function extractSparkline(series?: { points?: { value: number }[] }[], index = 0): number[] | undefined {
@@ -212,7 +215,7 @@ export default function MonitorPage() {
       }
     } catch (err: unknown) {
       if (axios.isCancel(err)) return;
-      setError(err instanceof Error ? err.message : '加载监控数据失败');
+      setError(err instanceof Error ? err.message : translate(useI18nStore.getState().locale, 'monitor.loadFailed'));
     } finally {
       if (abortRef.current === controller) {
         setLoading(false);
@@ -311,13 +314,13 @@ export default function MonitorPage() {
                 background: autoRefresh ? 'var(--success-subtle)' : 'transparent',
                 color: autoRefresh ? 'var(--success)' : 'var(--text-muted)',
               }}
-              title="切换 15 秒自动刷新"
+              title={t('monitor.liveRefreshTitle')}
             >
               <span
                 className="w-1.5 h-1.5 rounded-full"
                 style={{ background: autoRefresh ? 'var(--success)' : 'var(--text-muted)' }}
               />
-              15s 实时
+              {t('monitor.liveRefresh')}
             </button>
 
             <Button variant="secondary" size="sm" onClick={fetchMetrics} disabled={loading}>
@@ -367,7 +370,7 @@ export default function MonitorPage() {
               className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
               style={filterInputStyle}
             >
-              <option value="">全部 Flow</option>
+              <option value="">{t('monitor.filter.allFlows')}</option>
               {(config?.flows || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -380,7 +383,7 @@ export default function MonitorPage() {
             <>
               <input
                 type="text"
-                placeholder="筛选子任务名..."
+                placeholder={t('monitor.filter.subtaskPlaceholder')}
                 value={subtaskFilter}
                 onChange={(e) => setSubtaskFilter(e.target.value)}
                 className="h-8 text-xs rounded-lg px-2.5 outline-none w-40"
@@ -392,7 +395,7 @@ export default function MonitorPage() {
                 className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
                 style={filterInputStyle}
               >
-                <option value="">全部协议</option>
+                <option value="">{t('monitor.filter.allProtocols')}</option>
                 <option value="remoteFunc">remoteFunc</option>
                 <option value="script">script</option>
                 <option value="http">http</option>
@@ -411,7 +414,7 @@ export default function MonitorPage() {
                 className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
                 style={filterInputStyle}
               >
-                <option value="">全部函数</option>
+                <option value="">{t('monitor.filter.allFuncs')}</option>
                 {(config?.funcs || []).map((fn) => (
                   <option key={fn} value={fn}>
                     {fn}
@@ -424,7 +427,7 @@ export default function MonitorPage() {
                 className="h-8 text-xs rounded-lg px-2.5 outline-none cursor-pointer"
                 style={filterInputStyle}
               >
-                <option value="">全部 Worker 节点</option>
+                <option value="">{t('monitor.filter.allNodes')}</option>
                 {(config?.nodes || []).map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -460,31 +463,31 @@ export default function MonitorPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard
-              label="当前任务并发度"
+              label={t('monitor.tasks.kpi.concurrency')}
               value={String(Math.round(taskData?.summary.activeConcurrency ?? 0))}
-              sub="running 状态活跃任务数"
+              sub={t('monitor.tasks.kpi.concurrencySub')}
               icon={Activity}
               trend={extractSparkline(taskData?.concurrency, 0)}
             />
             <KpiCard
-              label="到期积压任务"
+              label={t('monitor.tasks.kpi.overdue')}
               value={String(Math.round(taskData?.summary.pendingOverdue ?? 0))}
-              sub={`未到期定时任务：${Math.round(taskData?.summary.pendingScheduled ?? 0)}`}
+              sub={t('monitor.tasks.kpi.overdueSub', { count: Math.round(taskData?.summary.pendingScheduled ?? 0) })}
               icon={Zap}
               tone={(taskData?.summary.pendingOverdue ?? 0) > 50 ? 'warn' : 'default'}
               trend={extractSparkline(taskData?.concurrency, 1)}
             />
             <KpiCard
-              label="任务排队耗时 P95"
+              label={t('monitor.tasks.kpi.queueP95')}
               value={fmtDuration(taskData?.summary.queueP95Sec ?? 0)}
-              sub={`执行耗时 P95：${fmtDuration(taskData?.summary.execP95Sec ?? 0)}`}
+              sub={t('monitor.tasks.kpi.queueP95Sub', { val: fmtDuration(taskData?.summary.execP95Sec ?? 0) })}
               icon={Clock}
               trend={extractSparkline(taskData?.queueDuration, 1)}
             />
             <KpiCard
-              label="窗口内成功率"
+              label={t('monitor.tasks.kpi.successRate')}
               value={`${(taskData?.summary.successRate ?? 0).toFixed(1)}%`}
-              sub={`累计完成：${Math.round(taskData?.summary.totalCompleted ?? 0)}`}
+              sub={t('monitor.tasks.kpi.successRateSub', { count: Math.round(taskData?.summary.totalCompleted ?? 0) })}
               icon={CheckCircle2}
               trend={extractSparkline(taskData?.throughput, 0)}
               tone={
@@ -501,7 +504,7 @@ export default function MonitorPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <EChartCard
-              title="任务排队时间（P50 / P95 / P99）"
+              title={t('monitor.tasks.chart.queueTitle')}
               subtitle="first_run_time - max(create_time, execute_time)"
               series={taskData?.queueDuration}
               timeRange={taskTimeRange}
@@ -510,7 +513,7 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="任务执行时间（P50 / P95 / P99）"
+              title={t('monitor.tasks.chart.execTitle')}
               subtitle="finish_time - first_run_time"
               series={taskData?.execDuration}
               timeRange={taskTimeRange}
@@ -519,8 +522,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="任务并发度与积压趋势"
-              subtitle="区分 running、到期积压与定时待调度"
+              title={t('monitor.tasks.chart.concurrencyTitle')}
+              subtitle={t('monitor.tasks.chart.concurrencySub')}
               series={taskData?.concurrency}
               timeRange={taskTimeRange}
               area
@@ -528,8 +531,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="任务吞吐与终态速率"
-              subtitle="每秒完成任务数（按状态拆分）"
+              title={t('monitor.tasks.chart.throughputTitle')}
+              subtitle={t('monitor.tasks.chart.throughputSub')}
               series={taskData?.throughput}
               timeRange={taskTimeRange}
               unit="/s"
@@ -545,27 +548,27 @@ export default function MonitorPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard
-              label="子任务 Running 并发"
+              label={t('monitor.subtasks.kpi.running')}
               value={String(Math.round(subtaskData?.summary.runningConcurrency ?? 0))}
-              sub={`Async Waiting 并发：${Math.round(subtaskData?.summary.waitingConcurrency ?? 0)}`}
+              sub={t('monitor.subtasks.kpi.runningSub', { count: Math.round(subtaskData?.summary.waitingConcurrency ?? 0) })}
               icon={Layers}
             />
             <KpiCard
-              label="子任务排队耗时 P95"
+              label={t('monitor.subtasks.kpi.queueP95')}
               value={fmtDuration(subtaskData?.summary.queueP95Sec ?? 0)}
-              sub="start_time - ready_time（排除上游依赖等待）"
+              sub={t('monitor.subtasks.kpi.queueP95Sub')}
               icon={Clock}
             />
             <KpiCard
-              label="子任务执行耗时 P95"
+              label={t('monitor.subtasks.kpi.execP95')}
               value={fmtDuration(subtaskData?.summary.execP95Sec ?? 0)}
-              sub="含 Sync 与 Async 真实执行耗时"
+              sub={t('monitor.subtasks.kpi.execP95Sub')}
               icon={Gauge}
             />
             <KpiCard
-              label="Worker Busy 退避速率"
+              label={t('monitor.subtasks.kpi.busyRate')}
               value={`${(subtaskData?.summary.busyRequeueRate ?? 0).toFixed(2)}/s`}
-              sub={`引擎内部队列深度：${Math.round(subtaskData?.summary.receiverQueueDepth ?? 0)}`}
+              sub={t('monitor.subtasks.kpi.busyRateSub', { count: Math.round(subtaskData?.summary.receiverQueueDepth ?? 0) })}
               icon={Zap}
               tone={(subtaskData?.summary.busyRequeueRate ?? 0) > 1 ? 'warn' : 'default'}
             />
@@ -573,8 +576,8 @@ export default function MonitorPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <EChartCard
-              title="子任务排队时间（P50 / P95 / P99）"
-              subtitle="前置依赖就绪到 Worker 开始执行"
+              title={t('monitor.subtasks.chart.queueTitle')}
+              subtitle={t('monitor.subtasks.chart.queueSub')}
               series={subtaskData?.queueDuration}
               timeRange={subtaskTimeRange}
               unit="s"
@@ -582,8 +585,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="子任务执行时间（P50 / P95 / P99）"
-              subtitle="按协议与执行模式统计"
+              title={t('monitor.subtasks.chart.execTitle')}
+              subtitle={t('monitor.subtasks.chart.execSub')}
               series={subtaskData?.execDuration}
               timeRange={subtaskTimeRange}
               unit="s"
@@ -591,8 +594,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="子任务并发度（Running vs Waiting）"
-              subtitle="Running 占用引擎 goroutine，Waiting 占用异步租约"
+              title={t('monitor.subtasks.chart.concurrencyTitle')}
+              subtitle={t('monitor.subtasks.chart.concurrencySub')}
               series={subtaskData?.concurrency}
               timeRange={subtaskTimeRange}
               area
@@ -600,8 +603,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="Worker Busy 退避重排速率"
-              subtitle="ErrWorkerBusy 触发重排频次，反映算力瓶颈"
+              title={t('monitor.subtasks.chart.busyTitle')}
+              subtitle={t('monitor.subtasks.chart.busySub')}
               series={subtaskData?.busyRequeue}
               timeRange={subtaskTimeRange}
               unit="/s"
@@ -615,10 +618,10 @@ export default function MonitorPage() {
             <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
               <div>
                 <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  慢子任务与高退避排行（Top 10）
+                  {t('monitor.subtasks.top.title')}
                 </h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  按窗口内执行耗时 P95 与排队 P95 排序
+                  {t('monitor.subtasks.top.sub')}
                 </p>
               </div>
             </div>
@@ -626,18 +629,18 @@ export default function MonitorPage() {
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
-                    <th className="py-2.5 px-5 font-semibold">Flow / Task</th>
-                    <th className="py-2.5 px-4 font-semibold">子任务名</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">排队 P95</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">执行 P95</th>
-                    <th className="py-2.5 px-5 font-semibold text-right">Busy 退避次数</th>
+                    <th className="py-2.5 px-5 font-semibold">{t('monitor.subtasks.top.colFlow')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{t('monitor.subtasks.top.colSubtask')}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{t('monitor.subtasks.top.colQueueP95')}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{t('monitor.subtasks.top.colExecP95')}</th>
+                    <th className="py-2.5 px-5 font-semibold text-right">{t('monitor.subtasks.top.colBusyCount')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(subtaskData?.topSubtasks || []).length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>
-                        暂无排行数据
+                        {t('monitor.subtasks.top.empty')}
                       </td>
                     </tr>
                   ) : (
@@ -667,16 +670,19 @@ export default function MonitorPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard
-              label="在线 Worker 节点"
+              label={t('monitor.workers.kpi.online')}
               value={`${workerData?.summary.onlineNodes ?? 0} / ${workerData?.summary.totalNodes ?? 0}`}
-              sub={`离线节点：${workerData?.summary.offlineNodes ?? 0}`}
+              sub={t('monitor.workers.kpi.onlineSub', { count: workerData?.summary.offlineNodes ?? 0 })}
               icon={Server}
               tone={(workerData?.summary.offlineNodes ?? 0) > 0 ? 'warn' : 'good'}
             />
             <KpiCard
-              label="集群总并发饱和度"
+              label={t('monitor.workers.kpi.saturation')}
               value={`${(workerData?.summary.saturationPct ?? 0).toFixed(1)}%`}
-              sub={`实时并发：${workerData?.summary.totalActive ?? 0} / ${workerData?.summary.totalMax ?? 0}`}
+              sub={t('monitor.workers.kpi.saturationSub', {
+                active: workerData?.summary.totalActive ?? 0,
+                max: workerData?.summary.totalMax ?? 0,
+              })}
               icon={Gauge}
               tone={
                 (workerData?.summary.saturationPct ?? 0) >= 85
@@ -687,15 +693,15 @@ export default function MonitorPage() {
               }
             />
             <KpiCard
-              label="RemoteFunc 调用 P95"
+              label={t('monitor.workers.kpi.callP95')}
               value={fmtDuration(workerData?.summary.callP95Sec ?? 0)}
-              sub="引擎至 Worker gRPC 耗时"
+              sub={t('monitor.workers.kpi.callP95Sub')}
               icon={Clock}
             />
             <KpiCard
-              label="调用错误率"
+              label={t('monitor.workers.kpi.errorRate')}
               value={`${(workerData?.summary.callErrorRate ?? 0).toFixed(2)}%`}
-              sub="不含 Busy 正常背压重试"
+              sub={t('monitor.workers.kpi.errorRateSub')}
               icon={AlertTriangle}
               tone={(workerData?.summary.callErrorRate ?? 0) > 5 ? 'danger' : 'default'}
             />
@@ -703,8 +709,8 @@ export default function MonitorPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <EChartCard
-              title="函数级并发饱和度趋势（%）"
-              subtitle="按 func_name 聚合集群 active / max"
+              title={t('monitor.workers.chart.saturationTitle')}
+              subtitle={t('monitor.workers.chart.saturationSub')}
               series={workerData?.funcSaturation}
               timeRange={workerTimeRange}
               unit="%"
@@ -712,8 +718,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="RemoteFunc 调用耗时（P50 / P95 / P99）"
-              subtitle="含 Sync Execute 与 Async Submit"
+              title={t('monitor.workers.chart.callDurationTitle')}
+              subtitle={t('monitor.workers.chart.callDurationSub')}
               series={workerData?.callDuration}
               timeRange={workerTimeRange}
               unit="s"
@@ -721,8 +727,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="调用结果速率（ok / busy / error）"
-              subtitle="区分业务成功、算力饱和与真实错误"
+              title={t('monitor.workers.chart.callRateTitle')}
+              subtitle={t('monitor.workers.chart.callRateSub')}
               series={workerData?.callRate}
               timeRange={workerTimeRange}
               unit="/s"
@@ -730,8 +736,8 @@ export default function MonitorPage() {
               loading={loading}
             />
             <EChartCard
-              title="P2C Failover 与背压事件速率"
-              subtitle="busy_retry / failover_ok / exhausted"
+              title={t('monitor.workers.chart.failoverTitle')}
+              subtitle={t('monitor.workers.chart.failoverSub')}
               series={workerData?.failoverRate}
               timeRange={workerTimeRange}
               unit="/s"
@@ -745,10 +751,10 @@ export default function MonitorPage() {
             <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
               <div>
                 <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  RemoteFunc Worker 实时负载明细
+                  {t('monitor.workers.table.title')}
                 </h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  来自 NodeRegistry 实时心跳快照，支持节点级与函数级两级并发水位监控
+                  {t('monitor.workers.table.sub')}
                 </p>
               </div>
             </div>
@@ -756,19 +762,19 @@ export default function MonitorPage() {
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
-                    <th className="py-2.5 px-5 font-semibold">节点 ID</th>
-                    <th className="py-2.5 px-4 font-semibold">状态</th>
-                    <th className="py-2.5 px-4 font-semibold">地址</th>
-                    <th className="py-2.5 px-4 font-semibold">节点级并发</th>
-                    <th className="py-2.5 px-4 font-semibold">函数级两级并发</th>
-                    <th className="py-2.5 px-5 font-semibold text-right">最近心跳</th>
+                    <th className="py-2.5 px-5 font-semibold">{t('monitor.workers.table.colNodeId')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{t('monitor.workers.table.colStatus')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{t('monitor.workers.table.colAddress')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{t('monitor.workers.table.colNodeConcurrency')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{t('monitor.workers.table.colFuncConcurrency')}</th>
+                    <th className="py-2.5 px-5 font-semibold text-right">{t('monitor.workers.table.colLastHeartbeat')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(workerData?.nodes || []).length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>
-                        当前暂无已注册的 RemoteFunc Worker 节点
+                        {t('monitor.workers.table.empty')}
                       </td>
                     </tr>
                   ) : (
@@ -841,7 +847,7 @@ export default function MonitorPage() {
                             </div>
                           </td>
                           <td className="py-3 px-5 text-right font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                            {fmtHeartbeat(node.lastHeartbeat)}
+                            {fmtHeartbeat(node.lastHeartbeat, t)}
                           </td>
                         </tr>
                       );

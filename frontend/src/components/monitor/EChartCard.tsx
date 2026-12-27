@@ -211,7 +211,7 @@ export default function EChartCard({
             className="text-[11px] font-medium px-2 py-0.5 rounded-full"
             style={{ background: 'var(--accent-subtle)', color: 'var(--accent-primary)' }}
           >
-            同步中
+            {t('monitor.syncing')}
           </span>
         )}
       </div>

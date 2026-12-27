@@ -93,7 +93,6 @@ export default function NodeRegistryPage() {
     <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6 animate-fade-in">
       <PageHeader
         title={t('nodes.title')}
-        description={t('nodes.description')}
         bottomBorder
         actions={
           <>

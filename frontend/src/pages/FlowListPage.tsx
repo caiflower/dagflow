@@ -210,7 +210,6 @@ export default function FlowListPage() {
       <PageHeader
         title={t('flows.title')}
         badge={<Badge variant="default" className="tabular-nums">{t('flows.countBadge', { count: total })}</Badge>}
-        description={t('flows.description')}
         bottomBorder
         actions={
           <>

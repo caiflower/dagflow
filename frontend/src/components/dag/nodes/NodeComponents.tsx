@@ -1,6 +1,7 @@
 import type { NodeProps, Node } from '@xyflow/react';
 import { Play, Square, Settings, GitBranch, Globe, Radio, Terminal, Link, RadioTower, Code2 } from 'lucide-react';
 import BaseNode, { type BaseNodeData } from './BaseNode';
+import { useI18n } from '../../../i18n';
 
 interface ProtocolVisual {
   accent: string;
@@ -113,7 +114,6 @@ export function StartNode({ data }: NodeProps<Node<BaseNodeData>>) {
       compact
       accentColor="#10b981"
       iconBg="linear-gradient(135deg, #34d399 0%, #059669 100%)"
-      subtitle="工作流入口"
       icon={<Play size={13} fill="currentColor" strokeWidth={2} />}
     />
   );
@@ -126,7 +126,6 @@ export function EndNode({ data }: NodeProps<Node<BaseNodeData>>) {
       compact
       accentColor="#f43f5e"
       iconBg="linear-gradient(135deg, #fb7185 0%, #e11d48 100%)"
-      subtitle="工作流结束"
       icon={<Square size={11} fill="currentColor" strokeWidth={2} />}
     />
   );
@@ -141,6 +140,7 @@ function formatSecondsShort(val: unknown): string {
 }
 
 export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
+  const { t } = useI18n();
   const protocol = (data.protocol as string) || '';
   const visual = getProtocolVisual(protocol);
   const cfg = data.config;
@@ -151,10 +151,10 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
   if (isAsync) {
     pills.push({ label: 'ASYNC', accent: true });
     if (cfg?.taskTimeout !== undefined && cfg.taskTimeout !== '') {
-      pills.push({ label: `总超时 ${formatSecondsShort(cfg.taskTimeout)}` });
+      pills.push({ label: t('dag.node.taskTimeout', { val: formatSecondsShort(cfg.taskTimeout) }) });
     }
     if (cfg?.heartbeatTimeout !== undefined && cfg.heartbeatTimeout !== '') {
-      pills.push({ label: `保活 ${formatSecondsShort(cfg.heartbeatTimeout)}` });
+      pills.push({ label: t('dag.node.heartbeatTimeout', { val: formatSecondsShort(cfg.heartbeatTimeout) }) });
     }
   }
   if (cfg?.timeout !== undefined && cfg.timeout !== '') {
@@ -170,7 +170,7 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
       data={data}
       accentColor={visual.accent}
       iconBg={visual.gradient}
-      subtitle={isAsync ? `${visual.label} · 异步` : visual.label}
+      subtitle={isAsync ? `${visual.label} · ${t('dag.node.async')}` : visual.label}
       icon={renderProtocolIcon(protocol)}
       extra={
         primary || pills.length > 0 ? (
@@ -229,6 +229,7 @@ export function TaskNode({ data }: NodeProps<Node<BaseNodeData>>) {
 }
 
 export function BranchNode({ data }: NodeProps<Node<BaseNodeData>>) {
+  const { t } = useI18n();
   const protocol = (data.protocol as string) || '';
   const summary = data.config?.condition
     ? String(data.config.condition)
@@ -239,7 +240,7 @@ export function BranchNode({ data }: NodeProps<Node<BaseNodeData>>) {
       data={data}
       accentColor="#f59e0b"
       iconBg="linear-gradient(135deg, #fbbf24 0%, #d97706 100%)"
-      subtitle={protocol ? `条件分支 · ${protocol}` : '条件分支'}
+      subtitle={protocol ? `${t('dag.node.branch')} · ${protocol}` : t('dag.node.branch')}
       icon={<GitBranch size={14} strokeWidth={2.2} />}
       extra={
         <div
@@ -248,7 +249,7 @@ export function BranchNode({ data }: NodeProps<Node<BaseNodeData>>) {
             background: 'var(--bg-primary)',
             border: '1px solid var(--border-subtle)',
           }}
-          title={summary || '路由分支'}
+          title={summary || t('dag.node.routeBranch')}
         >
           <span
             className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-[5px] flex-shrink-0"
@@ -263,7 +264,7 @@ export function BranchNode({ data }: NodeProps<Node<BaseNodeData>>) {
             className="text-[11px] font-mono truncate"
             style={{ color: summary ? 'var(--text-primary)' : 'var(--text-muted)' }}
           >
-            {summary || '条件路由'}
+            {summary || t('dag.node.conditionalRoute')}
           </span>
         </div>
       }

@@ -22,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { nodeTypes } from './nodes';
 import { edgeTypes } from './edges';
 import { getNodeTypeColor } from '../../utils/stateColor';
+import { useI18n } from '../../i18n';
 
 interface DAGViewerProps {
   nodes: Node[];
@@ -47,6 +48,7 @@ export default function DAGViewer({
   onPaneClick,
   selectedNodeId,
 }: DAGViewerProps) {
+  const { t } = useI18n();
   const isReadOnly = mode === 'preview';
 
   const nodesWithSelection = useMemo(
@@ -126,31 +128,23 @@ export default function DAGViewer({
             border: '1px solid var(--border-subtle)',
           }}
         >
-          <div className="font-medium mb-1" style={{ color: 'var(--text-muted)' }}>节点类型</div>
+          <div className="font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{t('dag.legend.title')}</div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full" style={{ background: getNodeTypeColor('start').border }} />
-            <span style={{ color: 'var(--text-secondary)' }}>开始</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{t('dag.nodeType.start')}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full" style={{ background: getNodeTypeColor('task').border }} />
-            <span style={{ color: 'var(--text-secondary)' }}>任务</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{t('dag.nodeType.task')}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full" style={{ background: getNodeTypeColor('branch').border }} />
-            <span style={{ color: 'var(--text-secondary)' }}>分支</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{t('dag.nodeType.branch')}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full" style={{ background: getNodeTypeColor('end').border }} />
-            <span style={{ color: 'var(--text-secondary)' }}>结束</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{t('dag.nodeType.end')}</span>
           </div>
-          {mode === 'editor' && (
-            <div
-              className="mt-2 pt-2 text-[10px]"
-              style={{ borderTop: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}
-            >
-              拖拽移动 · 连线创建
-            </div>
-          )}
         </div>
       </Panel>
     </ReactFlow>

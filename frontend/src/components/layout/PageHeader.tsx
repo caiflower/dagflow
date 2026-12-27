@@ -19,7 +19,7 @@ export default function PageHeader({
 }: PageHeaderProps) {
   return (
     <div
-      className={`flex flex-wrap items-end justify-between gap-4 ${bottomBorder ? 'pb-5' : 'pb-1'}`}
+      className={`flex flex-wrap ${description ? 'items-end' : 'items-center'} justify-between gap-4 ${bottomBorder ? 'pb-4' : 'pb-1'}`}
       style={bottomBorder ? { borderBottom: '1px solid var(--border-subtle)' } : undefined}
     >
       <div className="min-w-0">

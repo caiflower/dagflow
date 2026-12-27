@@ -13,8 +13,8 @@ import { ArrowLeft, Save, Play, Download, Settings, GitBranch, Circle, Square, P
 import { DAGViewer } from '../components/dag';
 import { useFlowStore, useExecutionStore } from '../store';
 import { useAuthStore } from '../store/authStore';
-import { useI18n } from '../i18n';
-import { getProtocolFieldDescription, getProtocolFieldLabel } from '../i18n/protocol';
+import { useI18n, type TranslationKey } from '../i18n';
+import { getProtocolDescription, getProtocolFieldDescription, getProtocolFieldLabel } from '../i18n/protocol';
 import { flowApi, protocolApi, envVarApi, ApiError, type GroupEnvVar } from '../api/client';
 import type { FlowNode as FlowNodeType, Protocol, ConfigField, NodeInput } from '../types';
 import {
@@ -33,11 +33,11 @@ import Input from '../components/ui/Input';
 import { TextArea } from '../components/ui/Input';
 import Badge from '../components/ui/Badge';
 
-const NODE_TEMPLATES: { type: FlowNodeType['type']; label: string; icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }> }[] = [
-  { type: 'task', label: '任务节点', icon: Settings },
-  { type: 'branch', label: '分支节点', icon: GitBranch },
-  { type: 'start', label: '开始节点', icon: Circle },
-  { type: 'end', label: '结束节点', icon: Square },
+const NODE_TEMPLATES: { type: FlowNodeType['type']; labelKey: TranslationKey; icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }> }[] = [
+  { type: 'task', labelKey: 'editor.nodeTemplate.task', icon: Settings },
+  { type: 'branch', labelKey: 'editor.nodeTemplate.branch', icon: GitBranch },
+  { type: 'start', labelKey: 'editor.nodeTemplate.start', icon: Circle },
+  { type: 'end', labelKey: 'editor.nodeTemplate.end', icon: Square },
 ];
 
 let nodeCounter = 0;
@@ -45,6 +45,7 @@ let nodeCounter = 0;
 export default function FlowEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { currentFlow, loadFlow } = useFlowStore();
   const { runFlow } = useExecutionStore();
   const [saving, setSaving] = useState(false);
@@ -115,12 +116,20 @@ export default function FlowEditorPage() {
     (type: FlowNodeType['type']) => {
       nodeCounter++;
       const defaultProtocol = type === 'task' ? (protocols[0]?.name || 'http') : '';
+      const prefixKey: TranslationKey =
+        type === 'task'
+          ? 'dag.nodeType.task'
+          : type === 'branch'
+            ? 'dag.nodeType.branch'
+            : type === 'start'
+              ? 'dag.nodeType.start'
+              : 'dag.nodeType.end';
       const newNode: Node = {
         id: `${type}_${Date.now()}`,
         type,
         position: { x: 250 + nodeCounter * 30, y: 150 + nodeCounter * 80 },
         data: {
-          label: `${type === 'task' ? '任务' : type === 'branch' ? '分支' : type === 'start' ? '开始' : '结束'} ${nodeCounter}`,
+          label: `${t(prefixKey)} ${nodeCounter}`,
           nodeType: type,
           protocol: defaultProtocol,
           config: {},
@@ -129,7 +138,7 @@ export default function FlowEditorPage() {
       };
       setNodes((prev) => [...prev, newNode]);
     },
-    [setNodes, protocols],
+    [setNodes, protocols, t],
   );
 
   const updateNodeProp = useCallback(
@@ -202,8 +211,8 @@ export default function FlowEditorPage() {
     link.download = `${currentFlow.name.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') || currentFlow.id}.json`;
     link.click();
     URL.revokeObjectURL(url);
-    toast.success('已导出 Flow JSON');
-  }, [currentFlow, nodes, edges]);
+    toast.success(t('editor.toast.exported'));
+  }, [currentFlow, nodes, edges, t]);
 
   const handleSave = useCallback(async () => {
     if (!currentFlow) return;
@@ -217,14 +226,14 @@ export default function FlowEditorPage() {
         edges: updatedEdges,
       });
       loadFlow(currentFlow.id);
-      toast.success('Flow saved');
+      toast.success(t('editor.toast.saved'));
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : 'Failed to save flow';
+      const msg = e instanceof ApiError ? e.message : t('editor.toast.saveFailed');
       toast.error(msg);
     } finally {
       setSaving(false);
     }
-  }, [currentFlow, nodes, edges, loadFlow]);
+  }, [currentFlow, nodes, edges, loadFlow, t]);
 
   const handleRun = useCallback(async () => {
     if (!currentFlow) return;
@@ -245,7 +254,7 @@ export default function FlowEditorPage() {
   if (!currentFlow) return (
     <div className="flex items-center justify-center h-full" style={{ color: 'var(--text-muted)' }}>
       <div className="animate-spin w-6 h-6 border-2 border-current border-t-transparent rounded-full mr-3" />
-      加载中...
+      {t('common.loading')}
     </div>
   );
 
@@ -266,7 +275,7 @@ export default function FlowEditorPage() {
             className="icon-btn px-2 py-1 gap-1.5 text-xs font-medium"
           >
             <ArrowLeft size={14} />
-            返回
+            {t('editor.back')}
           </button>
           <div className="w-px h-4" style={{ background: 'var(--border-subtle)' }} />
           <h2
@@ -283,21 +292,21 @@ export default function FlowEditorPage() {
             size="sm"
             onClick={handleExportJSON}
           >
-            <Download size={14} /> 导出 JSON
+            <Download size={14} /> {t('editor.exportJson')}
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => { setRunNodeInputs({}); setShowRunModal(true); }}
           >
-            <Play size={14} /> 运行
+            <Play size={14} /> {t('editor.run')}
           </Button>
           <Button
             size="sm"
             onClick={handleSave}
             loading={saving}
           >
-            <Save size={14} /> {saving ? '保存中...' : '保存'}
+            <Save size={14} /> {saving ? t('common.saving') : t('common.save')}
           </Button>
         </div>
       </div>
@@ -309,15 +318,15 @@ export default function FlowEditorPage() {
           style={{ borderRight: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)' }}
         >
           <div className="text-xs font-medium px-2 mb-2" style={{ color: 'var(--text-muted)' }}>
-            添加节点
+            {t('editor.addNode')}
           </div>
-          {NODE_TEMPLATES.map((t) => {
-            const Icon = t.icon;
+          {NODE_TEMPLATES.map((tpl) => {
+            const Icon = tpl.icon;
             return (
               <button
-                key={t.type}
-                onClick={() => addNode(t.type)}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-[var(--radius-md)] transition-all duration-150"
+                key={tpl.type}
+                onClick={() => addNode(tpl.type)}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-[var(--radius-md)] transition-all duration-150 cursor-pointer"
                 style={{ color: 'var(--text-primary)' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
@@ -325,16 +334,10 @@ export default function FlowEditorPage() {
                 <div className="p-1 rounded-[var(--radius-sm)]" style={{ background: 'var(--accent-subtle)' }}>
                   <Icon size={14} style={{ color: 'var(--accent-primary)' }} />
                 </div>
-                <span>{t.label}</span>
+                <span>{t(tpl.labelKey)}</span>
               </button>
             );
           })}
-          <div
-            className="text-[11px] mt-4 pt-3 px-2 leading-relaxed"
-            style={{ borderTop: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}
-          >
-            点击添加到画布，<br />拖拽调整位置，<br />连接 Handle 创建边
-          </div>
         </div>
 
         {/* Canvas */}
@@ -369,22 +372,22 @@ export default function FlowEditorPage() {
       <Modal
         open={showRunModal}
         onClose={() => { setShowRunModal(false); setRunNodeInputs({}); }}
-        title="运行 Flow"
+        title={t('editor.runModal.title')}
         width={520}
         footer={
           <>
             <Button variant="secondary" onClick={() => { setShowRunModal(false); setRunNodeInputs({}); }}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button onClick={handleRun} loading={running}>
-              <Play size={14} /> {running ? '执行中...' : '确认执行'}
+              <Play size={14} /> {running ? t('executions.running') : t('editor.runModal.confirm')}
             </Button>
           </>
         }
       >
         {inputNodes.length === 0 ? (
           <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-            无可设置输入的节点
+            {t('editor.runModal.noInputNodes')}
           </div>
         ) : (
           <div className="space-y-4">
@@ -401,7 +404,7 @@ export default function FlowEditorPage() {
                   value={runNodeInputs[name] || ''}
                   onChange={(e) => setRunNodeInputs((prev) => ({ ...prev, [name]: e.target.value }))}
                   rows={2}
-                  placeholder={`输入 JSON 参数，例如: {"key": "value"}`}
+                  placeholder={t('editor.runModal.jsonPlaceholder')}
                 />
               );
             })}
@@ -423,6 +426,7 @@ interface NodePropsPanelProps {
 }
 
 function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, onClose }: NodePropsPanelProps) {
+  const { locale, t } = useI18n();
   const data = node.data as Record<string, unknown>;
   const nodeType = (data.nodeType as string) || 'task';
   const protocol = (data.protocol as string) || '';
@@ -439,7 +443,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
         className="flex items-center justify-between px-4 h-12"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
-        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>节点属性</span>
+        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{t('editor.props.title')}</span>
         <button
           onClick={onClose}
           className="p-1 rounded-[var(--radius-sm)] transition-colors"
@@ -471,7 +475,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
 
         {/* Name */}
         <Input
-          label="名称"
+          label={t('editor.props.name')}
           type="text"
           value={(data.label as string) || ''}
           onChange={(e) => onUpdate('label', e.target.value)}
@@ -479,17 +483,17 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
 
         {/* Type (read-only) */}
         <div>
-          <label className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>类型</label>
+          <label className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('editor.props.type')}</label>
           <Badge variant="default">{nodeType}</Badge>
         </div>
 
         {(nodeType === 'task' || nodeType === 'branch') && (
           <Input
-            label="进度占比 (%)"
+            label={t('editor.props.progressWeight')}
             type="number"
             min={0}
             max={100}
-            placeholder="留空则按节点数平均分配"
+            placeholder={t('editor.props.progressWeightPlaceholder')}
             value={data.progressWeight === undefined ? '' : String(data.progressWeight)}
             onChange={(e) => onUpdate('progressWeight', e.target.value)}
           />
@@ -498,7 +502,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
         {/* Protocol select */}
         {isEditable && (
           <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>协议</label>
+            <label className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{t('editor.props.protocol')}</label>
             <select
               value={protocol}
               onChange={(e) => onUpdate('protocol', e.target.value)}
@@ -511,15 +515,17 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
               onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
               onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
             >
-              <option value="">选择协议...</option>
+              <option value="">{t('editor.props.selectProtocol')}</option>
               {protocols.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.display_name || p.name}
                 </option>
               ))}
             </select>
-            {protocolSchema?.description && (
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{protocolSchema.description}</p>
+            {protocolSchema && (
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {getProtocolDescription(locale, protocolSchema.name, protocolSchema.description)}
+              </p>
             )}
           </div>
         )}
@@ -528,10 +534,10 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
         {isEditable && protocolSchema && protocolSchema.config_schema?.fields.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                配置参数
+              <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                {t('editor.props.configParams')}
               </div>
-              {config.execMode === 'async' && <Badge variant="purple">异步长任务</Badge>}
+              {config.execMode === 'async' && <Badge variant="purple">{t('editor.props.asyncTask')}</Badge>}
             </div>
             {protocolSchema.config_schema.fields
               .filter((field: ConfigField) => {
@@ -555,8 +561,8 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
         {/* Manual config editing */}
         {isEditable && protocol && !protocolSchema && (
           <div className="space-y-3">
-            <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              配置参数
+            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              {t('editor.props.configParams')}
             </div>
             {Object.entries(config).map(([k, v]) => (
               <Input
@@ -569,7 +575,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
             ))}
             <button
               onClick={() => {
-                const key = prompt('输入参数名:');
+                const key = prompt(t('editor.props.paramPrompt'));
                 if (key) onUpdate(`config.${key}`, '');
               }}
               className="flex items-center gap-1 text-xs font-medium px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors"
@@ -577,7 +583,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
               onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--accent-subtle)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
             >
-              <Plus size={12} /> 添加参数
+              <Plus size={12} /> {t('editor.props.addParam')}
             </button>
           </div>
         )}
@@ -586,7 +592,7 @@ function NodePropsPanel({ node, protocols, protocolSchema, onUpdate, onDelete, o
       {/* Footer */}
       <div className="p-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
         <Button variant="danger" size="sm" className="w-full" onClick={onDelete}>
-          删除节点
+          {t('editor.props.deleteNode')}
         </Button>
       </div>
     </div>

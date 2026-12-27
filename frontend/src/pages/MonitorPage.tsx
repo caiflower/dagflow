@@ -263,7 +263,7 @@ export default function MonitorPage() {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-5">
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6">
       {/* Tier 1: Page Header & Global Time Controls */}
       <PageHeader
         title={t('monitor.title')}
@@ -274,7 +274,6 @@ export default function MonitorPage() {
             </Badge>
           )
         }
-        description={t('monitor.description')}
         actions={
           <>
             {/* Segmented Time Range Control */}
@@ -465,7 +464,6 @@ export default function MonitorPage() {
             <KpiCard
               label={t('monitor.tasks.kpi.concurrency')}
               value={String(Math.round(taskData?.summary.activeConcurrency ?? 0))}
-              sub={t('monitor.tasks.kpi.concurrencySub')}
               icon={Activity}
               trend={extractSparkline(taskData?.concurrency, 0)}
             />
@@ -514,7 +512,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.tasks.chart.execTitle')}
-              subtitle="finish_time - first_run_time"
               series={taskData?.execDuration}
               timeRange={taskTimeRange}
               unit="s"
@@ -523,7 +520,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.tasks.chart.concurrencyTitle')}
-              subtitle={t('monitor.tasks.chart.concurrencySub')}
               series={taskData?.concurrency}
               timeRange={taskTimeRange}
               area
@@ -532,7 +528,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.tasks.chart.throughputTitle')}
-              subtitle={t('monitor.tasks.chart.throughputSub')}
               series={taskData?.throughput}
               timeRange={taskTimeRange}
               unit="/s"
@@ -562,7 +557,6 @@ export default function MonitorPage() {
             <KpiCard
               label={t('monitor.subtasks.kpi.execP95')}
               value={fmtDuration(subtaskData?.summary.execP95Sec ?? 0)}
-              sub={t('monitor.subtasks.kpi.execP95Sub')}
               icon={Gauge}
             />
             <KpiCard
@@ -586,7 +580,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.subtasks.chart.execTitle')}
-              subtitle={t('monitor.subtasks.chart.execSub')}
               series={subtaskData?.execDuration}
               timeRange={subtaskTimeRange}
               unit="s"
@@ -604,7 +597,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.subtasks.chart.busyTitle')}
-              subtitle={t('monitor.subtasks.chart.busySub')}
               series={subtaskData?.busyRequeue}
               timeRange={subtaskTimeRange}
               unit="/s"
@@ -616,14 +608,9 @@ export default function MonitorPage() {
           {/* Top Subtasks Table */}
           <div className="surface-card overflow-hidden">
             <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-              <div>
-                <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {t('monitor.subtasks.top.title')}
-                </h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {t('monitor.subtasks.top.sub')}
-                </p>
-              </div>
+              <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {t('monitor.subtasks.top.title')}
+              </h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
@@ -695,7 +682,6 @@ export default function MonitorPage() {
             <KpiCard
               label={t('monitor.workers.kpi.callP95')}
               value={fmtDuration(workerData?.summary.callP95Sec ?? 0)}
-              sub={t('monitor.workers.kpi.callP95Sub')}
               icon={Clock}
             />
             <KpiCard
@@ -710,7 +696,6 @@ export default function MonitorPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <EChartCard
               title={t('monitor.workers.chart.saturationTitle')}
-              subtitle={t('monitor.workers.chart.saturationSub')}
               series={workerData?.funcSaturation}
               timeRange={workerTimeRange}
               unit="%"
@@ -719,7 +704,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.workers.chart.callDurationTitle')}
-              subtitle={t('monitor.workers.chart.callDurationSub')}
               series={workerData?.callDuration}
               timeRange={workerTimeRange}
               unit="s"
@@ -728,7 +712,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.workers.chart.callRateTitle')}
-              subtitle={t('monitor.workers.chart.callRateSub')}
               series={workerData?.callRate}
               timeRange={workerTimeRange}
               unit="/s"
@@ -737,7 +720,6 @@ export default function MonitorPage() {
             />
             <EChartCard
               title={t('monitor.workers.chart.failoverTitle')}
-              subtitle={t('monitor.workers.chart.failoverSub')}
               series={workerData?.failoverRate}
               timeRange={workerTimeRange}
               unit="/s"
@@ -749,14 +731,9 @@ export default function MonitorPage() {
           {/* Live Worker Nodes Table */}
           <div className="surface-card overflow-hidden">
             <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-              <div>
-                <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {t('monitor.workers.table.title')}
-                </h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {t('monitor.workers.table.sub')}
-                </p>
-              </div>
+              <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {t('monitor.workers.table.title')}
+              </h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">

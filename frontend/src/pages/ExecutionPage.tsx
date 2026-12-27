@@ -79,6 +79,7 @@ function parseTs(ts?: string): number | null {
 }
 
 function NodeDetailPanel({ node, timeline }: { node: NodeStatus; timeline: TimelineBounds | null }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const progress = Math.max(0, Math.min(100, node.progress ?? 0));
   const isWaiting = node.state === 'waiting';
@@ -210,7 +211,7 @@ function NodeDetailPanel({ node, timeline }: { node: NodeStatus; timeline: Timel
           </div>
           <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
             <span className="truncate">
-              {node.progress_message || (isWaiting ? '等待异步回调...' : '')}
+              {node.progress_message || (isWaiting ? t('executions.waitingAsync') : '')}
             </span>
             {isWaiting && progress === 0 && (
               <span className="shrink-0 font-mono" style={{ color: 'var(--purple)' }}>async</span>
@@ -396,9 +397,9 @@ export default function ExecutionPage() {
     try {
       const result = await executionApi.cancel(execId);
       if (result.success) {
-        const baseMsg = `任务已取消（已取消 ${result.cancelled_subtasks_count} 个子任务）`;
+        const baseMsg = t('executions.toast.cancelled', { count: result.cancelled_subtasks_count });
         const hasExtraDetail = Boolean(result.message) && !result.message.startsWith('Execution cancelled successfully') && !result.message.startsWith('Execution already cancelled');
-        toast.success(hasExtraDetail ? `${baseMsg}：${result.message}` : baseMsg);
+        toast.success(hasExtraDetail ? `${baseMsg}: ${result.message}` : baseMsg);
         await loadExecutions(page, pageSize, filterFlowId || undefined);
         let latestExec: Execution | null = null;
         if (expandedExecId === execId || currentExec?.id === execId) {
@@ -415,10 +416,10 @@ export default function ExecutionPage() {
           stopPolling(execId);
         }
       } else {
-        toast.error(result.message || '取消失败');
+        toast.error(result.message || t('executions.toast.cancelFailed'));
       }
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : '取消失败';
+      const msg = err instanceof ApiError ? err.message : t('executions.toast.cancelFailed');
       toast.error(msg);
     } finally {
       setCancellingExecId(null);
@@ -431,7 +432,7 @@ export default function ExecutionPage() {
     try {
       const result = await executionApi.retry(execId);
       if (result.success) {
-        toast.success(`重试成功，已重置 ${result.reset_subtasks_count} 个子任务`);
+        toast.success(t('executions.toast.retried', { count: result.reset_subtasks_count }));
         // Reload the execution to show updated state
         await loadExecutions(page, pageSize, filterFlowId || undefined);
         // If this execution is expanded, refresh its detail
@@ -444,10 +445,10 @@ export default function ExecutionPage() {
           }
         }
       } else {
-        toast.error(result.message || '重试失败');
+        toast.error(result.message || t('executions.toast.retryFailed'));
       }
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : '重试失败';
+      const msg = e instanceof ApiError ? e.message : t('executions.toast.retryFailed');
       toast.error(msg);
     } finally {
       setRetryingExecId(null);
@@ -552,10 +553,9 @@ export default function ExecutionPage() {
     : null;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6">
       <PageHeader
         title={t('executions.title')}
-        description={t('executions.description')}
         bottomBorder
       />
 
@@ -582,7 +582,7 @@ export default function ExecutionPage() {
             onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
             onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
           >
-            <option value="">选择 Flow...</option>
+            <option value="">{t('executions.selectFlow')}</option>
             {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
           <Button
@@ -592,7 +592,7 @@ export default function ExecutionPage() {
             loading={running}
           >
             <Play size={14} />
-            {running ? '执行中...' : '执行'}
+            {running ? t('executions.running') : t('executions.run')}
           </Button>
         </div>
 
@@ -601,7 +601,7 @@ export default function ExecutionPage() {
           <div className="mt-4 pt-4 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
             <div className="flex items-center gap-2 mb-2">
               <Zap size={14} style={{ color: 'var(--accent-primary)' }} />
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>节点输入参数</span>
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{t('executions.nodeInputs')}</span>
             </div>
             {flowNodes.map((node) => {
               const isAsync = node.config?.execMode === 'async';
@@ -613,7 +613,7 @@ export default function ExecutionPage() {
                   value={nodeInputs[node.name] || ''}
                   onChange={(e) => updateInput(node.name, e.target.value)}
                   rows={2}
-                  placeholder={`为 "${node.name}" 输入 JSON 参数`}
+                  placeholder={t('executions.nodeInputPlaceholder', { name: node.name })}
                 />
               );
             })}
@@ -641,7 +641,7 @@ export default function ExecutionPage() {
             value={searchId}
             onChange={(e) => { setSearchId(e.target.value); setSearchError(''); }}
             onKeyDown={(e) => e.key === 'Enter' && handleSearchExec()}
-            placeholder="执行 ID 查询..."
+            placeholder={t('executions.searchIdPlaceholder')}
             className="w-full pl-7 pr-7 py-1.5 text-xs rounded-[var(--radius-sm)] border outline-none transition-all"
             style={{
               background: 'var(--bg-input)',
@@ -674,7 +674,7 @@ export default function ExecutionPage() {
               color: 'var(--text-primary)',
             }}
           >
-            <option value="">全部 Flow</option>
+            <option value="">{t('monitor.filter.allFlows')}</option>
             {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
           {filterFlowId && (
@@ -691,7 +691,7 @@ export default function ExecutionPage() {
         <div className="w-px h-4 mx-1" style={{ background: 'var(--border-subtle)' }} />
         {/* Count + Error */}
         <span className="text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
-          {total > 0 ? `${total} 条` : ''}
+          {total > 0 ? t('executions.totalCount', { count: total }) : ''}
         </span>
         {searchError && (
           <span className="text-xs whitespace-nowrap" style={{ color: 'var(--danger)' }}>{searchError}</span>
@@ -738,7 +738,7 @@ export default function ExecutionPage() {
                     disabled={cancellingExecId === exec.id}
                   >
                     <X size={12} />
-                    取消
+                    {t('common.cancel')}
                   </Button>
                 )}
                 {exec.state === 'failed' && (
@@ -750,7 +750,7 @@ export default function ExecutionPage() {
                     disabled={retryingExecId === exec.id}
                   >
                     <RotateCcw size={12} />
-                    重试
+                    {t('executions.retry')}
                   </Button>
                 )}
                 <Badge variant={stateBadgeVariant[exec.state] || 'default'} dot>
@@ -763,7 +763,7 @@ export default function ExecutionPage() {
             {expandedExecId === exec.id && (
               <div className="mt-2 ml-4">
                 {loadingDetail && !displayedExpandedExec ? (
-                  <div className="text-center py-4 text-sm" style={{ color: 'var(--text-muted)' }}>加载中...</div>
+                  <div className="text-center py-4 text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>
                 ) : displayedExpandedExec ? (
                   <ExecutionDetail exec={displayedExpandedExec} />
                 ) : null}
@@ -774,7 +774,7 @@ export default function ExecutionPage() {
         {executions.length === 0 && (
           <div className="text-center py-16 rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-secondary)', border: '1px dashed var(--border-default)' }}>
             <Play size={40} className="mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-            <p style={{ color: 'var(--text-muted)' }}>暂无执行记录</p>
+            <p style={{ color: 'var(--text-muted)' }}>{t('executions.empty')}</p>
           </div>
         )}
       </div>
@@ -788,10 +788,10 @@ export default function ExecutionPage() {
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
-            <ChevronLeft size={14} /> 上一页
+            <ChevronLeft size={14} /> {t('executions.prevPage')}
           </button>
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            第 {page}/{totalPages} 页
+            {t('executions.pageIndicator', { page, total: totalPages })}
           </span>
           <button
             className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-[var(--radius-sm)] transition-colors"
@@ -799,7 +799,7 @@ export default function ExecutionPage() {
             disabled={page >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >
-            下一页 <ChevronRight size={14} />
+            {t('executions.nextPage')} <ChevronRight size={14} />
           </button>
         </div>
       )}

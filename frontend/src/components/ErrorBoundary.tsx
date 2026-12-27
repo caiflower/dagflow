@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { translate, useI18nStore } from '../i18n';
 
 interface Props {
   children: ReactNode;
@@ -22,6 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const locale = useI18nStore.getState().locale;
       return (
         <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg-primary)' }}>
           <div
@@ -29,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
             style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-default)' }}
           >
             <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              页面渲染异常
+              {translate(locale, 'errorBoundary.title')}
             </h2>
             <p className="text-xs font-mono break-all" style={{ color: 'var(--text-muted)' }}>
               {this.state.message}
@@ -39,7 +41,7 @@ export class ErrorBoundary extends Component<Props, State> {
               style={{ background: 'var(--accent-primary)', color: '#fff', cursor: 'pointer' }}
               onClick={() => window.location.reload()}
             >
-              重新加载
+              {translate(locale, 'errorBoundary.reload')}
             </button>
           </div>
         </div>

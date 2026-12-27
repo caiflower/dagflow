@@ -25,51 +25,38 @@ import {
 import { useToastStore } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import PageHeader from '../components/layout/PageHeader';
-import { useI18n } from '../i18n';
+import { translate, useI18n, useI18nStore, type TranslationKey } from '../i18n';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 
-const MENU_OPTIONS = [
-  { key: 'flows', label: 'Flows 编排' },
-  { key: 'executions', label: '执行记录' },
-  { key: 'monitor', label: '监控中心' },
-  { key: 'nodes', label: '节点管理' },
-  { key: 'protocols', label: '协议注册' },
-  { key: 'env_vars', label: '环境变量' },
+const MENU_OPTIONS: { key: string; labelKey: TranslationKey }[] = [
+  { key: 'flows', labelKey: 'nav.flows' },
+  { key: 'executions', labelKey: 'nav.executions' },
+  { key: 'monitor', labelKey: 'nav.monitor' },
+  { key: 'nodes', labelKey: 'nav.nodes' },
+  { key: 'protocols', labelKey: 'nav.protocols' },
+  { key: 'env_vars', labelKey: 'nav.envVars' },
 ];
 
 const WORKER_MINIMAL_SCOPES = ['worker:register', 'execution:run', 'execution:read'];
 
-const SCOPE_OPTIONS = [
-  { key: 'worker:register', label: 'Worker 节点', desc: '节点注册、心跳与查询' },
-  { key: 'execution:run', label: '执行触发', desc: '运行、重试与取消任务' },
-  { key: 'execution:read', label: '执行查询', desc: '查看执行列表与详情' },
-  { key: 'flow:read', label: 'Flow 只读', desc: '查看与校验 Flow 拓扑' },
-  { key: 'flow:write', label: 'Flow 写操作', desc: '创建、修改与删除 Flow' },
-  { key: 'protocol:read', label: '协议只读', desc: '查看协议配置列表' },
-  { key: 'monitor:read', label: '监控只读', desc: '查询任务与节点监控指标' },
-  { key: 'env:read', label: '环境变量只读', desc: '查看业务组变量列表' },
-  { key: 'env:write', label: '环境变量写操作', desc: '创建、更新与删除业务组变量' },
+const SCOPE_OPTIONS: { key: string; labelKey: TranslationKey; descKey: TranslationKey }[] = [
+  { key: 'worker:register', labelKey: 'ac.scope.workerRegister', descKey: 'ac.scope.workerRegisterDesc' },
+  { key: 'execution:run', labelKey: 'ac.scope.execRun', descKey: 'ac.scope.execRunDesc' },
+  { key: 'execution:read', labelKey: 'ac.scope.execRead', descKey: 'ac.scope.execReadDesc' },
+  { key: 'flow:read', labelKey: 'ac.scope.flowRead', descKey: 'ac.scope.flowReadDesc' },
+  { key: 'flow:write', labelKey: 'ac.scope.flowWrite', descKey: 'ac.scope.flowWriteDesc' },
+  { key: 'protocol:read', labelKey: 'ac.scope.protocolRead', descKey: 'ac.scope.protocolReadDesc' },
+  { key: 'monitor:read', labelKey: 'ac.scope.monitorRead', descKey: 'ac.scope.monitorReadDesc' },
+  { key: 'env:read', labelKey: 'ac.scope.envRead', descKey: 'ac.scope.envReadDesc' },
+  { key: 'env:write', labelKey: 'ac.scope.envWrite', descKey: 'ac.scope.envWriteDesc' },
 ];
-
-const SCOPE_LABEL_MAP: Record<string, string> = {
-  '*': '全量权限 (*)',
-  'worker:register': 'worker:register',
-  'execution:run': 'execution:run',
-  'execution:read': 'execution:read',
-  'flow:read': 'flow:read',
-  'flow:write': 'flow:write',
-  'protocol:read': 'protocol:read',
-  'monitor:read': 'monitor:read',
-  'env:read': 'env:read',
-  'env:write': 'env:write',
-};
 
 type TabKey = 'groups' | 'roles' | 'users' | 'access-keys';
 type ScopePresetMode = 'worker_minimal' | 'full' | 'custom';
 
 export default function AccessControlPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const addToast = useToastStore((s) => s.addToast);
   const [tab, setTab] = useState<TabKey>('groups');
 
@@ -122,15 +109,37 @@ export default function AccessControlPage() {
       setNewAKGroupID((prev) => (gList.length > 0 && !gList.some((g) => g.id === prev) ? gList[0].id : prev));
       setNewRoleGroupID((prev) => (prev && !gList.some((g) => g.id === prev) ? '' : prev));
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '加载权限数据失败');
+      addToast('error', err instanceof Error ? err.message : translate(useI18nStore.getState().locale, 'ac.toast.loadFailed'));
     } finally {
       setLoading(false);
     }
   }, [addToast]);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    let active = true;
+    Promise.all([
+      authApi.listGroups(),
+      authApi.listRoles(),
+      authApi.listUsers(),
+      authApi.listAccessKeys(),
+    ])
+      .then(([gList, rList, uList, akList]) => {
+        if (!active) return;
+        setGroups(gList);
+        setRoles(rList);
+        setUsers(uList);
+        setAccessKeys(akList);
+        setNewAKGroupID((prev) => (gList.length > 0 && !gList.some((g) => g.id === prev) ? gList[0].id : prev));
+        setNewRoleGroupID((prev) => (prev && !gList.some((g) => g.id === prev) ? '' : prev));
+      })
+      .catch((err) => {
+        if (!active) return;
+        addToast('error', err instanceof Error ? err.message : translate(useI18nStore.getState().locale, 'ac.toast.loadFailed'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [addToast]);
 
   const toggleMenuInList = (list: string[], key: string) =>
     list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
@@ -144,11 +153,13 @@ export default function AccessControlPage() {
     return rd?.id || candidates[0]?.id || 'role_rd';
   };
 
+  const formatScopeTag = (sc: string) => (sc === '*' ? t('ac.scope.allTag') : sc);
+
   // --- Group Handlers ---
   const handleCreateGroup = async () => {
     if (submitting) return;
     if (!newGroupCode.trim() || !newGroupName.trim()) {
-      addToast('error', '组编码和组名称不能为空');
+      addToast('error', t('ac.toast.groupRequired'));
       return;
     }
     setSubmitting(true);
@@ -161,10 +172,10 @@ export default function AccessControlPage() {
       setNewGroupCode('');
       setNewGroupName('');
       setNewGroupDesc('');
-      addToast('success', '业务组创建成功');
+      addToast('success', t('ac.toast.groupCreated'));
       await Promise.all([loadAll(), useAuthStore.getState().refreshMe()]);
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '创建业务组失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.groupCreateFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -172,16 +183,16 @@ export default function AccessControlPage() {
 
   const handleDeleteGroup = async (g: GroupItem) => {
     if (submitting) return;
-    if (!window.confirm(`确认删除业务组「${g.name}」吗？该组的私有角色与 AK/SK 凭证将同时被清理。`)) {
+    if (!window.confirm(t('ac.confirm.deleteGroup', { name: g.name }))) {
       return;
     }
     setSubmitting(true);
     try {
       await authApi.deleteGroup(g.id);
-      addToast('success', `已删除组「${g.name}」`);
+      addToast('success', t('ac.toast.groupDeleted', { name: g.name }));
       await Promise.all([loadAll(), useAuthStore.getState().refreshMe()]);
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '删除业务组失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.groupDeleteFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -190,7 +201,7 @@ export default function AccessControlPage() {
   // --- Role Handlers ---
   const handleCreateRole = async () => {
     if (!newRoleCode.trim() || !newRoleName.trim()) {
-      addToast('error', '角色编码和角色名称不能为空');
+      addToast('error', t('ac.toast.roleRequired'));
       return;
     }
     try {
@@ -204,10 +215,10 @@ export default function AccessControlPage() {
       setNewRoleCode('');
       setNewRoleName('');
       setNewRoleDesc('');
-      addToast('success', '角色创建成功');
+      addToast('success', t('ac.toast.roleCreated'));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '创建角色失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.roleCreateFailed'));
     }
   };
 
@@ -220,22 +231,22 @@ export default function AccessControlPage() {
         menus: nextMenus,
       });
       setRoles((prev) => prev.map((item) => (item.id === r.id ? { ...item, menus: nextMenus } : item)));
-      addToast('success', `已更新角色「${r.name}」的菜单权限`);
+      addToast('success', t('ac.toast.roleUpdated', { name: r.name }));
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '更新角色菜单失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.roleUpdateFailed'));
     }
   };
 
   const handleDeleteRole = async (r: RoleItem) => {
-    if (!window.confirm(`确认删除角色「${r.name}」吗？`)) {
+    if (!window.confirm(t('ac.confirm.deleteRole', { name: r.name }))) {
       return;
     }
     try {
       await authApi.deleteRole(r.id);
-      addToast('success', `已删除角色「${r.name}」`);
+      addToast('success', t('ac.toast.roleDeleted', { name: r.name }));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '删除角色失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.roleDeleteFailed'));
     }
   };
 
@@ -250,10 +261,10 @@ export default function AccessControlPage() {
         u.id,
         nextGroups.map((g) => ({ groupID: g.groupID, roleID: g.roleID })),
       );
-      addToast('success', `已更新用户「${u.username}」的业务组`);
+      addToast('success', t('ac.toast.userGroupsUpdated', { username: u.username }));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '更新用户组失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.userGroupsFailed'));
     }
   };
 
@@ -263,10 +274,10 @@ export default function AccessControlPage() {
     );
     try {
       await authApi.setUserGroups(u.id, nextGroups);
-      addToast('success', `已更新用户「${u.username}」的组内角色`);
+      addToast('success', t('ac.toast.userRoleUpdated', { username: u.username }));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '更新组内角色失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.userRoleFailed'));
     }
   };
 
@@ -274,10 +285,10 @@ export default function AccessControlPage() {
     const nextStatus = u.status === 1 ? 0 : 1;
     try {
       await authApi.updateUserStatus(u.id, nextStatus);
-      addToast('success', nextStatus === 1 ? '已启用用户' : '已禁用用户');
+      addToast('success', nextStatus === 1 ? t('ac.toast.userEnabled') : t('ac.toast.userDisabled'));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '更新用户状态失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.userStatusFailed'));
     }
   };
 
@@ -285,11 +296,11 @@ export default function AccessControlPage() {
   const handleCreateAccessKey = async () => {
     if (submitting) return;
     if (!newAKName.trim() || !newAKGroupID) {
-      addToast('error', '凭证名称与所属组不能为空');
+      addToast('error', t('ac.toast.akRequired'));
       return;
     }
     if (resolvedScopes.length === 0) {
-      addToast('error', '请至少选择一项权限范围（Scope）');
+      addToast('error', t('ac.toast.akScopeRequired'));
       return;
     }
     setSubmitting(true);
@@ -301,10 +312,10 @@ export default function AccessControlPage() {
       });
       setCreatedAK(res);
       setNewAKName('');
-      addToast('success', 'AK/SK 创建成功，请立即保存 SecretKey');
+      addToast('success', t('ac.toast.akCreated'));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '创建 AK/SK 失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.akCreateFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -320,34 +331,35 @@ export default function AccessControlPage() {
     const nextStatus = ak.status === 1 ? 0 : 1;
     try {
       await authApi.updateAccessKeyStatus(ak.id, nextStatus);
-      addToast('success', nextStatus === 1 ? '凭证已启用' : '凭证已禁用');
+      addToast('success', nextStatus === 1 ? t('ac.toast.akEnabled') : t('ac.toast.akDisabled'));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '更新凭证状态失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.akStatusFailed'));
     }
   };
 
   const handleDeleteAK = async (ak: AccessKeyItem) => {
-    if (!window.confirm(`确认永久删除凭证「${ak.name}」(${ak.accessKey}) 吗？`)) {
+    if (!window.confirm(t('ac.confirm.deleteAk', { name: ak.name, ak: ak.accessKey }))) {
       return;
     }
     try {
       await authApi.deleteAccessKey(ak.id);
-      addToast('success', '凭证已删除');
+      addToast('success', t('ac.toast.akDeleted'));
       await loadAll();
     } catch (err) {
-      addToast('error', err instanceof Error ? err.message : '删除凭证失败');
+      addToast('error', err instanceof Error ? err.message : t('ac.toast.akDeleteFailed'));
     }
   };
 
   const copyText = (text: string, label: string) => {
     navigator.clipboard
       .writeText(text)
-      .then(() => addToast('success', `已复制 ${label}`))
-      .catch(() => addToast('error', `复制 ${label} 失败，请手动复制`));
+      .then(() => addToast('success', t('ac.toast.copied', { label })))
+      .catch(() => addToast('error', t('ac.toast.copyFailed', { label })));
   };
 
   const groupNameByID = (id: string) => groups.find((g) => g.id === id)?.name || id;
+  const dateLocale = locale === 'zh' ? 'zh-CN' : 'en-US';
 
   const inputStyle = {
     background: 'var(--bg-input)',
@@ -356,22 +368,19 @@ export default function AccessControlPage() {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-8 py-7 space-y-6">
-      <PageHeader
-        title={t('accessControl.title')}
-        description={t('accessControl.description')}
-      />
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6">
+      <PageHeader title={t('accessControl.title')} />
 
       {/* Tier 2: Underline Tabs */}
       <div
-        className="flex items-center gap-7"
+        className="flex flex-wrap items-center gap-7"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
         {[
-          { key: 'groups' as TabKey, label: '业务组', count: groups.length, icon: Layers },
-          { key: 'roles' as TabKey, label: '角色管理', count: roles.length, icon: UserCog },
-          { key: 'users' as TabKey, label: '用户管理', count: users.length, icon: Users },
-          { key: 'access-keys' as TabKey, label: 'AK/SK 凭证', count: accessKeys.length, icon: KeyRound },
+          { key: 'groups' as TabKey, label: t('ac.tab.groups'), count: groups.length, icon: Layers },
+          { key: 'roles' as TabKey, label: t('ac.tab.roles'), count: roles.length, icon: UserCog },
+          { key: 'users' as TabKey, label: t('ac.tab.users'), count: users.length, icon: Users },
+          { key: 'access-keys' as TabKey, label: t('ac.tab.accessKeys'), count: accessKeys.length, icon: KeyRound },
         ].map(({ key, label, count, icon: Icon }) => {
           const active = tab === key;
           return (
@@ -389,7 +398,7 @@ export default function AccessControlPage() {
               <Icon size={14} style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }} />
               <span>{label}</span>
               <span
-                className="px-1.5 py-0.5 rounded-md text-[11px] font-mono leading-none"
+                className="px-1.5 py-0.5 rounded-md text-[11px] font-mono leading-none tabular-nums"
                 style={{
                   background: active ? 'var(--accent-subtle)' : 'var(--bg-tertiary)',
                   color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
@@ -404,87 +413,83 @@ export default function AccessControlPage() {
 
       {loading && (
         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          正在同步权限数据...
+          {t('common.loading')}
         </div>
       )}
 
-      {/* ==================== Tab 1: Groups (Pure Data Isolation) ==================== */}
+      {/* ==================== Tab 1: Groups ==================== */}
       {tab === 'groups' && (
         <div className="space-y-6">
-          <div
-            className="rounded-xl p-5 space-y-4"
-            style={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)' }}
-          >
+          <div className="surface-card p-5 space-y-4">
             <div>
               <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                新建业务组
+                {t('ac.groups.newTitle')}
               </h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                每个业务组是独立的数据隔离空间（Flow、执行记录与 RemoteFunc Worker 互不可见）
+                {t('ac.groups.isolationHint')}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  组编码 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.groups.codeLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <input
                   value={newGroupCode}
                   onChange={(e) => setNewGroupCode(e.target.value)}
-                  placeholder="例如 billing"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.groups.codePlaceholder')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  组名称 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.groups.nameLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <input
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
-                  placeholder="例如 计费团队"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.groups.namePlaceholder')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  备注描述
+                  {t('ac.common.descLabel')}
                 </label>
                 <input
                   value={newGroupDesc}
                   onChange={(e) => setNewGroupDesc(e.target.value)}
-                  placeholder="可选，描述该组职责"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.common.optional')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
             </div>
 
-            <div className="flex justify-end pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-              <Button size="md" onClick={handleCreateGroup}>
+            <div className="flex justify-end pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+              <Button size="md" onClick={handleCreateGroup} loading={submitting}>
                 <Plus size={15} />
-                创建业务组
+                {t('ac.groups.createBtn')}
               </Button>
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="text-xs font-medium px-1" style={{ color: 'var(--text-muted)' }}>
-              已配置的业务组（{groups.length}）
+              {t('ac.groups.listTitle', { count: groups.length })}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {groups.map((g) => (
                 <div
                   key={g.id}
-                  className="rounded-xl p-5 flex items-start justify-between gap-4"
-                  style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
+                  className="surface-card p-5 flex items-start justify-between gap-4"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
+                      className="w-9 h-9 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0 mt-0.5"
                       style={{ background: 'var(--accent-subtle)', color: 'var(--accent-primary)' }}
                     >
                       <Layers size={16} />
@@ -495,16 +500,18 @@ export default function AccessControlPage() {
                           {g.name}
                         </span>
                         <span
-                          className="px-2 py-0.5 rounded-md text-[11px] font-mono"
+                          className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-mono"
                           style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}
                         >
                           {g.code}
                         </span>
-                        {g.id === 'default' && <Badge variant="subtle">默认组</Badge>}
+                        {g.id === 'default' && <Badge variant="subtle">{t('ac.groups.defaultBadge')}</Badge>}
                       </div>
-                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                        {g.description || '独立数据隔离空间'}
-                      </p>
+                      {g.description && (
+                        <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                          {g.description}
+                        </p>
+                      )}
                       <div className="text-[11px] font-mono mt-1.5" style={{ color: 'var(--text-muted)' }}>
                         ID: {g.id}
                       </div>
@@ -512,7 +519,7 @@ export default function AccessControlPage() {
                   </div>
 
                   {g.id !== 'default' && (
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteGroup(g)} title="删除组">
+                    <Button variant="ghost" size="sm" onClick={() => handleDeleteGroup(g)} title={t('common.delete')}>
                       <Trash2 size={14} style={{ color: 'var(--danger)' }} />
                     </Button>
                   )}
@@ -523,74 +530,66 @@ export default function AccessControlPage() {
         </div>
       )}
 
-      {/* ==================== Tab 2: Roles (Menu Permissions) ==================== */}
+      {/* ==================== Tab 2: Roles ==================== */}
       {tab === 'roles' && (
         <div className="space-y-6">
-          <div
-            className="rounded-xl p-5 space-y-5"
-            style={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div>
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                新建角色
-              </h2>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                为同组内不同岗位（如产品、研发、运维）定义可访问的菜单范围；支持全局通用或限定到指定业务组
-              </p>
-            </div>
+          <div className="surface-card p-5 space-y-5">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('ac.roles.newTitle')}
+            </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  适用范围
+                  {t('ac.roles.scopeLabel')}
                 </label>
                 <select
                   value={newRoleGroupID}
                   onChange={(e) => setNewRoleGroupID(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none cursor-pointer"
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none cursor-pointer"
                   style={inputStyle}
                 >
-                  <option value="">全局通用角色（所有组可用）</option>
+                  <option value="">{t('ac.roles.globalOption')}</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      仅限组：{g.name}
+                      {t('ac.roles.groupOnlyOption', { name: g.name })}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  角色编码 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.roles.codeLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <input
                   value={newRoleCode}
                   onChange={(e) => setNewRoleCode(e.target.value)}
-                  placeholder="例如 qa"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.roles.codePlaceholder')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  角色名称 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.roles.nameLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <input
                   value={newRoleName}
                   onChange={(e) => setNewRoleName(e.target.value)}
-                  placeholder="例如 测试工程师"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.roles.namePlaceholder')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  备注描述
+                  {t('ac.common.descLabel')}
                 </label>
                 <input
                   value={newRoleDesc}
                   onChange={(e) => setNewRoleDesc(e.target.value)}
-                  placeholder="可选"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.common.optional')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
@@ -599,7 +598,7 @@ export default function AccessControlPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-medium mr-1" style={{ color: 'var(--text-muted)' }}>
-                  允许访问的菜单：
+                  {t('ac.roles.menusLabel')}
                 </span>
                 {MENU_OPTIONS.map((m) => {
                   const checked = newRoleMenus.includes(m.key);
@@ -608,7 +607,7 @@ export default function AccessControlPage() {
                       key={m.key}
                       type="button"
                       onClick={() => setNewRoleMenus((prev) => toggleMenuInList(prev, m.key))}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--radius-md)] text-xs font-medium cursor-pointer transition-colors"
                       style={{
                         background: checked ? 'var(--accent-subtle)' : 'var(--bg-primary)',
                         color: checked ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -616,7 +615,7 @@ export default function AccessControlPage() {
                       }}
                     >
                       {checked && <Check size={12} strokeWidth={2.5} />}
-                      {m.label}
+                      {t(m.labelKey)}
                     </button>
                   );
                 })}
@@ -624,25 +623,21 @@ export default function AccessControlPage() {
 
               <Button size="md" onClick={handleCreateRole}>
                 <Plus size={15} />
-                创建角色
+                {t('ac.roles.createBtn')}
               </Button>
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="text-xs font-medium px-1" style={{ color: 'var(--text-muted)' }}>
-              角色列表（{roles.length}）
+              {t('ac.roles.listTitle', { count: roles.length })}
             </div>
             {roles.map((r) => (
-              <div
-                key={r.id}
-                className="rounded-xl p-5 space-y-4"
-                style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
-              >
+              <div key={r.id} className="surface-card p-5 space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
                     <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
+                      className="w-9 h-9 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0 mt-0.5"
                       style={{ background: 'var(--accent-subtle)', color: 'var(--accent-primary)' }}
                     >
                       <Shield size={16} />
@@ -653,24 +648,26 @@ export default function AccessControlPage() {
                           {r.name}
                         </span>
                         <span
-                          className="px-2 py-0.5 rounded-md text-[11px] font-mono"
+                          className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-mono"
                           style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}
                         >
                           {r.code}
                         </span>
                         <Badge variant={r.groupID ? 'warning' : 'subtle'}>
-                          {r.groupID ? `仅限组：${groupNameByID(r.groupID)}` : '全局通用'}
+                          {r.groupID ? t('ac.roles.groupOnlyOption', { name: groupNameByID(r.groupID) }) : t('ac.roles.globalBadge')}
                         </Badge>
-                        {r.isBuiltin === 1 && <Badge variant="default">内置模板</Badge>}
+                        {r.isBuiltin === 1 && <Badge variant="default">{t('ac.roles.builtinBadge')}</Badge>}
                       </div>
-                      <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                        {r.description || '暂无描述'}
-                      </p>
+                      {r.description && (
+                        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                          {r.description}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   {r.isBuiltin !== 1 && (
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteRole(r)} title="删除角色">
+                    <Button variant="ghost" size="sm" onClick={() => handleDeleteRole(r)} title={t('common.delete')}>
                       <Trash2 size={14} style={{ color: 'var(--danger)' }} />
                     </Button>
                   )}
@@ -678,7 +675,7 @@ export default function AccessControlPage() {
 
                 <div className="flex flex-wrap items-center gap-2 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
                   <span className="text-xs font-medium mr-1" style={{ color: 'var(--text-muted)' }}>
-                    菜单权限：
+                    {t('ac.roles.menuPermsLabel')}
                   </span>
                   {MENU_OPTIONS.map((m) => {
                     const checked = (r.menus || []).includes(m.key);
@@ -687,15 +684,15 @@ export default function AccessControlPage() {
                         key={m.key}
                         type="button"
                         onClick={() => handleToggleRoleMenu(r, m.key)}
-                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--radius-md)] text-xs font-medium cursor-pointer transition-colors"
                         style={{
-                          background: checked ? 'var(--accent-subtle)' : 'var(--bg-sidebar)',
+                          background: checked ? 'var(--accent-subtle)' : 'var(--bg-primary)',
                           color: checked ? 'var(--accent-primary)' : 'var(--text-muted)',
                           border: `1px solid ${checked ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                         }}
                       >
                         {checked && <Check size={12} strokeWidth={2.5} />}
-                        {m.label}
+                        {t(m.labelKey)}
                       </button>
                     );
                   })}
@@ -706,20 +703,16 @@ export default function AccessControlPage() {
         </div>
       )}
 
-      {/* ==================== Tab 3: Users (Group + In-Group Role Assignment) ==================== */}
+      {/* ==================== Tab 3: Users ==================== */}
       {tab === 'users' && (
         <div className="space-y-3">
           <div className="text-xs font-medium px-1" style={{ color: 'var(--text-muted)' }}>
-            系统用户与组内角色分配（{users.length}）
+            {t('ac.users.listTitle', { count: users.length })}
           </div>
           {users.map((u) => {
             const initial = (u.displayName || u.username || 'U').slice(0, 1).toUpperCase();
             return (
-              <div
-                key={u.id}
-                className="rounded-xl p-5 space-y-4"
-                style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
-              >
+              <div key={u.id} className="surface-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <div
@@ -740,22 +733,24 @@ export default function AccessControlPage() {
                           @{u.username}
                         </span>
                         <Badge variant={u.isSuperAdmin === 1 ? 'subtle' : 'default'}>
-                          {u.isSuperAdmin === 1 ? '超级管理员' : `SSO · ${u.ssoProvider || 'external'}`}
+                          {u.isSuperAdmin === 1 ? t('nav.superAdmin') : `SSO · ${u.ssoProvider || 'external'}`}
                         </Badge>
                         <Badge variant={u.status === 1 ? 'success' : 'danger'} dot>
-                          {u.status === 1 ? '已启用' : '已禁用'}
+                          {u.status === 1 ? t('ac.status.enabled') : t('ac.status.disabled')}
                         </Badge>
                       </div>
-                      <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      <div className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
                         {u.email ? `${u.email} · ` : ''}
-                        {u.lastLoginAt ? `最近登录：${new Date(u.lastLoginAt).toLocaleString()}` : '尚未登录'}
+                        {u.lastLoginAt
+                          ? t('ac.users.lastLogin', { time: new Date(u.lastLoginAt).toLocaleString(dateLocale) })
+                          : t('ac.users.neverLoggedIn')}
                       </div>
                     </div>
                   </div>
 
                   {u.isSuperAdmin !== 1 && (
                     <Button variant="secondary" size="sm" onClick={() => handleToggleUserStatus(u)}>
-                      {u.status === 1 ? '禁用账号' : '启用账号'}
+                      {u.status === 1 ? t('ac.users.disableBtn') : t('ac.users.enableBtn')}
                     </Button>
                   )}
                 </div>
@@ -763,7 +758,7 @@ export default function AccessControlPage() {
                 {u.isSuperAdmin !== 1 && (
                   <div className="space-y-2.5 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
                     <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                      业务组与组内角色（勾选加入组，并选择该用户在组内的岗位角色）：
+                      {t('ac.users.groupsAndRoles')}
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
                       {groups.map((g) => {
@@ -773,9 +768,9 @@ export default function AccessControlPage() {
                         return (
                           <div
                             key={g.id}
-                            className="inline-flex items-center rounded-lg overflow-hidden"
+                            className="inline-flex items-center rounded-[var(--radius-md)] overflow-hidden"
                             style={{
-                              background: checked ? 'var(--accent-subtle)' : 'var(--bg-sidebar)',
+                              background: checked ? 'var(--accent-subtle)' : 'var(--bg-primary)',
                               border: `1px solid ${checked ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                             }}
                           >
@@ -797,15 +792,14 @@ export default function AccessControlPage() {
                                 onChange={(e) => handleChangeUserGroupRole(u, g.id, e.target.value)}
                                 className="h-8 pl-2 pr-2 text-xs font-medium outline-none cursor-pointer"
                                 style={{
-                                  background: 'var(--bg-primary)',
+                                  background: 'var(--bg-secondary)',
                                   color: 'var(--text-primary)',
                                   borderLeft: '1px solid var(--accent-border)',
                                 }}
-                                title={`选择 ${u.username} 在「${g.name}」内的角色`}
                               >
                                 {!roleOptions.some((r) => r.id === membership.roleID) && (
                                   <option value={membership.roleID} disabled>
-                                    {membership.roleName || membership.roleID}（已禁用）
+                                    {membership.roleName || membership.roleID} ({t('ac.status.disabled')})
                                   </option>
                                 )}
                                 {roleOptions.map((r) => (
@@ -830,40 +824,32 @@ export default function AccessControlPage() {
       {/* ==================== Tab 4: Access Keys ==================== */}
       {tab === 'access-keys' && (
         <div className="space-y-6">
-          <div
-            className="rounded-xl p-5 space-y-5"
-            style={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div>
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                签发 Client SDK AK/SK
-              </h2>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                为远程 Worker 或业务调用方签发绑定到指定组的密钥，并独立控制最小权限范围
-              </p>
-            </div>
+          <div className="surface-card p-5 space-y-5">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('ac.ak.newTitle')}
+            </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  凭证名称 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.ak.nameLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <input
                   value={newAKName}
                   onChange={(e) => setNewAKName(e.target.value)}
-                  placeholder="例如 billing-worker-prod"
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none"
+                  placeholder={t('ac.ak.namePlaceholder')}
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none"
                   style={inputStyle}
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  绑定业务组 <span style={{ color: 'var(--danger)' }}>*</span>
+                  {t('ac.ak.groupLabel')} <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <select
                   value={newAKGroupID}
                   onChange={(e) => setNewAKGroupID(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg text-[13px] outline-none cursor-pointer"
+                  className="w-full h-9 px-3 rounded-[var(--radius-md)] text-[13px] outline-none cursor-pointer"
                   style={inputStyle}
                 >
                   {groups.map((g) => (
@@ -877,27 +863,27 @@ export default function AccessControlPage() {
 
             <div className="space-y-2.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                权限模式
+                {t('ac.ak.scopeModeLabel')}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
                     mode: 'worker_minimal' as ScopePresetMode,
                     icon: Cpu,
-                    title: 'Worker 最小权限',
-                    desc: '仅允许节点注册、心跳与任务执行，禁止读写 Flow 或查看监控',
+                    title: t('ac.ak.preset.workerTitle'),
+                    desc: t('ac.ak.preset.workerDesc'),
                   },
                   {
                     mode: 'full' as ScopePresetMode,
                     icon: ShieldCheck,
-                    title: '全量权限',
-                    desc: '拥有该业务组下全部 API 与 Worker 节点操作权限 (*)',
+                    title: t('ac.ak.preset.fullTitle'),
+                    desc: t('ac.ak.preset.fullDesc'),
                   },
                   {
                     mode: 'custom' as ScopePresetMode,
                     icon: SlidersHorizontal,
-                    title: '自定义权限',
-                    desc: '按需精确勾选单项接口 Scope 权限',
+                    title: t('ac.ak.preset.customTitle'),
+                    desc: t('ac.ak.preset.customDesc'),
                   },
                 ].map(({ mode, icon: Icon, title, desc }) => {
                   const selected = scopeMode === mode;
@@ -906,7 +892,7 @@ export default function AccessControlPage() {
                       key={mode}
                       type="button"
                       onClick={() => setScopeMode(mode)}
-                      className="text-left rounded-xl p-3.5 cursor-pointer transition-all"
+                      className="text-left rounded-[var(--radius-lg)] p-3.5 cursor-pointer transition-all"
                       style={{
                         background: 'var(--bg-primary)',
                         border: `1.5px solid ${selected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
@@ -916,7 +902,7 @@ export default function AccessControlPage() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <div
-                            className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+                            className="w-7 h-7 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0"
                             style={{
                               background: selected ? 'var(--accent-subtle)' : 'var(--bg-tertiary)',
                               color: selected ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -952,11 +938,11 @@ export default function AccessControlPage() {
 
               {scopeMode === 'custom' && (
                 <div
-                  className="rounded-xl p-4 mt-2 space-y-2.5"
+                  className="rounded-[var(--radius-lg)] p-4 mt-2 space-y-2.5"
                   style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
                 >
                   <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    勾选允许的细粒度 Scope（已选 {customScopes.length} 项）
+                    {t('ac.ak.customSelected', { count: customScopes.length })}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {SCOPE_OPTIONS.map((sc) => {
@@ -966,9 +952,9 @@ export default function AccessControlPage() {
                           key={sc.key}
                           type="button"
                           onClick={() => toggleCustomScope(sc.key)}
-                          className="flex items-start gap-2.5 p-2.5 rounded-lg text-left cursor-pointer transition-colors"
+                          className="flex items-start gap-2.5 p-2.5 rounded-[var(--radius-md)] text-left cursor-pointer transition-colors"
                           style={{
-                            background: checked ? 'var(--accent-subtle)' : 'var(--bg-sidebar)',
+                            background: checked ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
                             border: `1px solid ${checked ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                           }}
                         >
@@ -987,10 +973,10 @@ export default function AccessControlPage() {
                               className="text-xs font-medium"
                               style={{ color: checked ? 'var(--accent-primary)' : 'var(--text-primary)' }}
                             >
-                              {sc.label}
+                              {t(sc.labelKey)}
                             </div>
                             <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                              {sc.desc}
+                              {t(sc.descKey)}
                             </div>
                             <div className="text-[10px] font-mono mt-0.5 opacity-75" style={{ color: 'var(--text-secondary)' }}>
                               {sc.key}
@@ -1006,30 +992,30 @@ export default function AccessControlPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
               <div className="flex flex-wrap items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <span>生效范围：</span>
+                <span>{t('ac.ak.effectiveScopes')}</span>
                 {resolvedScopes.length === 0 ? (
-                  <span style={{ color: 'var(--danger)' }}>未选择任何权限</span>
+                  <span style={{ color: 'var(--danger)' }}>{t('ac.ak.noScopeSelected')}</span>
                 ) : (
                   resolvedScopes.map((sc) => (
                     <span
                       key={sc}
-                      className="px-2 py-0.5 rounded-md text-[11px] font-mono"
+                      className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-mono"
                       style={{ background: 'var(--bg-primary)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
                     >
-                      {SCOPE_LABEL_MAP[sc] || sc}
+                      {formatScopeTag(sc)}
                     </span>
                   ))
                 )}
               </div>
               <Button size="md" onClick={handleCreateAccessKey} loading={submitting}>
                 <Plus size={15} />
-                生成 AK/SK
+                {t('ac.ak.createBtn')}
               </Button>
             </div>
 
             {createdAK && (
               <div
-                className="rounded-xl p-4 space-y-2.5"
+                className="rounded-[var(--radius-lg)] p-4 space-y-2.5"
                 style={{
                   background: 'var(--success-subtle)',
                   border: '1px solid var(--success)',
@@ -1037,29 +1023,29 @@ export default function AccessControlPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold" style={{ color: 'var(--success)' }}>
-                    凭证已生成 — SecretKey 仅展示这一次，请立即妥善保存
+                    {t('ac.ak.secretOnceNotice')}
                   </span>
                   <button
                     type="button"
                     onClick={() => setCreatedAK(null)}
                     className="p-1 rounded-md cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
-                    title="关闭提示"
+                    aria-label={t('common.cancel')}
                   >
                     <X size={14} />
                   </button>
                 </div>
                 <div className="space-y-1.5 font-mono text-xs" style={{ color: 'var(--text-primary)' }}>
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-primary)' }}>
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[var(--radius-md)]" style={{ background: 'var(--bg-secondary)' }}>
                     <span className="truncate">AK: {createdAK.accessKey}</span>
                     <Button variant="ghost" size="sm" onClick={() => copyText(createdAK.accessKey, 'AK')}>
-                      <Copy size={12} /> 复制
+                      <Copy size={12} /> {t('ac.common.copy')}
                     </Button>
                   </div>
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-primary)' }}>
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[var(--radius-md)]" style={{ background: 'var(--bg-secondary)' }}>
                     <span className="truncate">SK: {createdAK.secretKey}</span>
                     <Button variant="ghost" size="sm" onClick={() => copyText(createdAK.secretKey, 'SK')}>
-                      <Copy size={12} /> 复制
+                      <Copy size={12} /> {t('ac.common.copy')}
                     </Button>
                   </div>
                 </div>
@@ -1069,25 +1055,24 @@ export default function AccessControlPage() {
 
           <div className="space-y-3">
             <div className="text-xs font-medium px-1" style={{ color: 'var(--text-muted)' }}>
-              已签发的凭证（{accessKeys.length}）
+              {t('ac.ak.listTitle', { count: accessKeys.length })}
             </div>
             {accessKeys.length === 0 ? (
               <div
-                className="rounded-xl py-12 text-center text-xs"
-                style={{ background: 'var(--bg-primary)', border: '1px dashed var(--border-default)', color: 'var(--text-muted)' }}
+                className="surface-card py-12 text-center text-xs"
+                style={{ borderStyle: 'dashed', color: 'var(--text-muted)' }}
               >
-                暂无 AK/SK 凭证，请在上方签发
+                {t('ac.ak.empty')}
               </div>
             ) : (
               accessKeys.map((ak) => (
                 <div
                   key={ak.id}
-                  className="rounded-xl p-5 flex flex-wrap items-start justify-between gap-4"
-                  style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)' }}
+                  className="surface-card p-5 flex flex-wrap items-start justify-between gap-4"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
+                      className="w-9 h-9 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0 mt-0.5"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}
                     >
                       <KeyRound size={16} />
@@ -1097,9 +1082,9 @@ export default function AccessControlPage() {
                         <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                           {ak.name}
                         </span>
-                        <Badge variant="subtle">组：{groupNameByID(ak.groupID)}</Badge>
+                        <Badge variant="subtle">{groupNameByID(ak.groupID)}</Badge>
                         <Badge variant={ak.status === 1 ? 'success' : 'danger'} dot>
-                          {ak.status === 1 ? '启用中' : '已禁用'}
+                          {ak.status === 1 ? t('ac.status.enabled') : t('ac.status.disabled')}
                         </Badge>
                       </div>
 
@@ -1109,13 +1094,13 @@ export default function AccessControlPage() {
                           type="button"
                           onClick={() => copyText(ak.accessKey, 'AK')}
                           className="cursor-pointer hover:opacity-80"
-                          title="复制 AccessKey"
+                          title={t('ac.common.copy')}
                         >
                           <Copy size={12} />
                         </button>
                         {ak.lastUsedAt && (
                           <span className="font-sans">
-                            · 最近使用：{new Date(ak.lastUsedAt).toLocaleString()}
+                            · {t('ac.ak.lastUsed', { time: new Date(ak.lastUsedAt).toLocaleString(dateLocale) })}
                           </span>
                         )}
                       </div>
@@ -1124,14 +1109,14 @@ export default function AccessControlPage() {
                         {(ak.scopes || []).map((sc) => (
                           <span
                             key={sc}
-                            className="px-2 py-0.5 rounded-md text-[11px] font-mono"
+                            className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-mono"
                             style={{
-                              background: 'var(--bg-sidebar)',
+                              background: 'var(--bg-primary)',
                               color: 'var(--text-secondary)',
                               border: '1px solid var(--border-subtle)',
                             }}
                           >
-                            {SCOPE_LABEL_MAP[sc] || sc}
+                            {formatScopeTag(sc)}
                           </span>
                         ))}
                       </div>
@@ -1140,9 +1125,9 @@ export default function AccessControlPage() {
 
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <Button variant="secondary" size="sm" onClick={() => handleToggleAKStatus(ak)}>
-                      {ak.status === 1 ? '禁用' : '启用'}
+                      {ak.status === 1 ? t('ac.ak.disableBtn') : t('ac.ak.enableBtn')}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteAK(ak)} title="删除凭证">
+                    <Button variant="ghost" size="sm" onClick={() => handleDeleteAK(ak)} title={t('common.delete')}>
                       <Trash2 size={14} style={{ color: 'var(--danger)' }} />
                     </Button>
                   </div>

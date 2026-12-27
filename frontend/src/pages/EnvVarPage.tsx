@@ -42,8 +42,24 @@ export default function EnvVarPage() {
   }, [activeGroupID, keyword]);
 
   useEffect(() => {
-    loadItems();
-  }, [loadItems]);
+    let active = true;
+    envVarApi
+      .list({
+        group_id: activeGroupID || undefined,
+        keyword: keyword.trim() || undefined,
+      })
+      .then((list) => {
+        if (active) setItems(list);
+      })
+      .catch((e) => {
+        if (!active) return;
+        const msg = e instanceof ApiError ? e.message : translate(useI18nStore.getState().locale, 'envVars.toast.loadFailed');
+        toast.error(msg);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeGroupID, keyword]);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -127,22 +143,20 @@ export default function EnvVarPage() {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7">
-      <div className="mb-6">
-        <PageHeader
-          title={t('envVars.title')}
-          description={t('envVars.description')}
-          bottomBorder
-          actions={
-            <Button onClick={openCreateModal}>
-              <Plus size={14} /> {t('envVars.create')}
-            </Button>
-          }
-        />
-      </div>
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6">
+      <PageHeader
+        title={t('envVars.title')}
+        description={t('envVars.description')}
+        bottomBorder
+        actions={
+          <Button onClick={openCreateModal}>
+            <Plus size={14} /> {t('envVars.create')}
+          </Button>
+        }
+      />
 
       {/* Search bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
           <Search
             size={14}
@@ -172,7 +186,7 @@ export default function EnvVarPage() {
       <div className="surface-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
+            <tr style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
               <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.key')}</th>
               <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.group')}</th>
               <th className="text-left font-medium px-4 py-3 text-xs">{t('envVars.col.value')}</th>

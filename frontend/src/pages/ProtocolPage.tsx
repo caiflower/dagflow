@@ -27,14 +27,11 @@ export default function ProtocolPage() {
   }, [loadProtocols]);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7">
-      <div className="mb-6">
-        <PageHeader
-          title={t('protocols.title')}
-          description={t('protocols.description')}
-          bottomBorder
-        />
-      </div>
+    <div className="max-w-[1440px] mx-auto px-6 sm:px-8 py-7 space-y-6">
+      <PageHeader
+        title={t('protocols.title')}
+        bottomBorder
+      />
 
       {/* Protocol Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -75,7 +75,7 @@ function BaseNode({
 
   return (
     <div
-      className={`relative rounded-[var(--radius-lg)] cursor-pointer select-none ${compact ? 'min-w-[160px] px-3 py-2.5' : 'w-[244px] p-3'} ${isActive ? 'animate-pulse-glow' : ''}`}
+      className={`relative rounded-[var(--radius-md)] cursor-pointer select-none ${compact ? 'min-w-[160px] px-3 py-2.5' : 'w-[244px] p-3'} ${isActive ? 'animate-pulse-glow' : ''}`}
       style={{
         background: 'var(--node-bg)',
         border: `1px solid ${borderColor}`,
@@ -106,10 +106,7 @@ function BaseNode({
         {icon && (
           <div
             className="w-7 h-7 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0 text-white"
-            style={{
-              background: iconBg,
-              boxShadow: `0 2px 6px color-mix(in srgb, ${accentColor} 28%, transparent)`,
-            }}
+            style={{ background: iconBg }}
           >
             {icon}
           </div>

@@ -170,15 +170,10 @@ export default function Layout() {
               className="flex items-center gap-2.5 min-w-0"
               title="DAGFlow"
             >
-              <div
-                className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center flex-shrink-0"
-                style={{ background: 'var(--accent-subtle)' }}
-              >
-                <BrandLogo size={23} />
-              </div>
+              <BrandLogo size={28} className="flex-shrink-0" />
               {!isCompact && (
                 <span
-                  className="text-[15px] font-semibold tracking-[-0.02em]"
+                  className="text-[17px] font-bold tracking-[-0.03em] leading-none"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   DAGFlow
@@ -187,18 +182,7 @@ export default function Layout() {
             </Link>
 
             {!isCompact && (
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-medium"
-                  style={{
-                    background: 'var(--success-subtle)',
-                    color: 'var(--success)',
-                  }}
-                  title={t('nav.engineOnlineTitle')}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--success)' }} />
-                  {t('nav.engineOnline')}
-                </span>
+              <div className="flex items-center gap-1">
                 {isMobile ? (
                   <button
                     type="button"
@@ -604,8 +588,8 @@ export default function Layout() {
             >
               <Menu size={18} />
             </button>
-            <BrandLogo size={21} />
-            <span className="text-sm font-semibold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
+            <BrandLogo size={26} />
+            <span className="text-[16px] font-bold tracking-[-0.03em]" style={{ color: 'var(--text-primary)' }}>
               DAGFlow
             </span>
           </div>

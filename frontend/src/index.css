@@ -17,7 +17,7 @@ html {
 body {
   margin: 0;
   padding: 0;
-  font-family: 'Geist', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Instrument Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 14px;
   line-height: 1.55;
   color: var(--text-primary);
@@ -31,7 +31,7 @@ body {
 code,
 pre,
 .font-mono {
-  font-family: 'Geist Mono', 'SF Mono', Menlo, monospace;
+  font-family: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
 }
 
 .tabular-nums {
@@ -65,7 +65,7 @@ pre,
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 7px 10px;
     font-size: 13px;
     font-weight: 500;
     border-radius: var(--radius-md);
@@ -82,6 +82,17 @@ pre,
     background: var(--accent-subtle);
     color: var(--accent-primary);
     font-weight: 600;
+  }
+
+  .nav-item[data-active="true"]::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 7px;
+    bottom: 7px;
+    width: 2.5px;
+    border-radius: 0 2px 2px 0;
+    background: var(--accent-primary);
   }
 
   .icon-btn {
@@ -106,6 +117,14 @@ pre,
   .icon-btn-danger:hover {
     background: var(--danger-subtle);
     color: var(--danger);
+  }
+
+  /* Precision machined hairline plate */
+  .optical-panel {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
   }
 }
 
@@ -152,6 +171,10 @@ pre,
   0% { stroke-dashoffset: 24; }
   100% { stroke-dashoffset: 0; }
 }
+@keyframes opticalReveal {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
 
 .animate-fade-in {
   animation: fadeIn 0.18s ease-out;
@@ -168,6 +191,9 @@ pre,
 .animate-dag-signal {
   stroke-dasharray: 4 8;
   animation: dagSignal 1.4s linear infinite;
+}
+.animate-optical-reveal {
+  animation: opticalReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ========== Reduced Motion ========== */

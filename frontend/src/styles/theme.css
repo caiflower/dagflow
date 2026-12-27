@@ -1,151 +1,156 @@
 /* ============================================
-   DAGFlow Design Tokens — Precision Slate & Signal Indigo
-   Unified palette for console, DAG canvas, and auth
+   DAGFlow Design Tokens — Optical Rail
+   Ceramic optical bench (light) & anodized graphite darkroom (dark)
    ============================================ */
 
 :root,
 [data-theme="light"] {
-  --bg-primary: #f6f8fa;
+  --bg-primary: #f8f7f4;
   --bg-secondary: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-tertiary: #eef2f6;
-  --bg-hover: #edf1f7;
-  --bg-input: #ffffff;
-  --bg-sidebar: #ffffff;
+  --bg-tertiary: #efede8;
+  --bg-hover: #f2f0eb;
+  --bg-input: #faf9f6;
+  --bg-sidebar: #fcfbf9;
 
-  --text-primary: #09090b;
-  --text-label: #18181b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-primary: #181715;
+  --text-label: #262421;
+  --text-secondary: #57534e;
+  --text-muted: #78716c;
   --text-inverse: #ffffff;
 
-  --border-subtle: #e2e8f0;
-  --border-default: #cbd5e1;
-  --border-strong: #94a3b8;
+  --border-subtle: #e8e5de;
+  --border-default: #d6d2c9;
+  --border-strong: #a8a29e;
 
-  --accent-primary: #3b49df;
-  --accent-hover: #2e3ac4;
+  --accent-primary: #1652f0;
+  --accent-hover: #0f42cc;
   --accent-on-primary: #ffffff;
-  --accent-subtle: rgba(59, 73, 223, 0.09);
-  --accent-border: rgba(59, 73, 223, 0.32);
+  --accent-subtle: rgba(22, 82, 240, 0.085);
+  --accent-border: rgba(22, 82, 240, 0.30);
 
-  --success: #0f766e;
-  --success-subtle: #e6f7f5;
-  --warning: #b45309;
-  --warning-subtle: #fef3c7;
-  --danger: #be123c;
+  --signal-hot: #e1422a;
+  --signal-hot-subtle: rgba(225, 66, 42, 0.10);
+
+  --success: #0d7a5f;
+  --success-subtle: #e4f5ef;
+  --warning: #b85d00;
+  --warning-subtle: #fef1e0;
+  --danger: #d93829;
   --danger-on-primary: #ffffff;
-  --danger-subtle: #ffe4e6;
-  --info: #0e7490;
-  --info-subtle: #e0f2fe;
-  --purple: #6d28d9;
-  --purple-subtle: #f3e8ff;
+  --danger-subtle: #fde8e6;
+  --info: #087ea4;
+  --info-subtle: #e2f4fa;
+  --purple: #5b46d9;
+  --purple-subtle: #efecfe;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 4px 14px rgba(15, 23, 42, 0.07);
-  --shadow-glow-blue: 0 0 0 3px rgba(59, 73, 223, 0.14);
+  --shadow-sm: 0 1px 2px rgba(18, 21, 19, 0.05);
+  --shadow-md: 0 4px 12px rgba(18, 21, 19, 0.07);
+  --shadow-lg: 0 16px 40px rgba(18, 21, 19, 0.12);
+  --shadow-card: 0 1px 0 rgba(18, 21, 19, 0.03), 0 1px 2px rgba(18, 21, 19, 0.04);
+  --shadow-card-hover: 0 6px 18px rgba(18, 21, 19, 0.07);
+  --shadow-glow-blue: 0 0 0 3px rgba(22, 82, 240, 0.15);
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
 
-  --glass-bg: rgba(255, 255, 255, 0.9);
-  --glass-border: #e2e8f0;
-  --overlay-bg: rgba(15, 23, 42, 0.42);
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(18, 21, 19, 0.10);
+  --overlay-bg: rgba(18, 21, 19, 0.44);
 
   /* DAG canvas */
-  --canvas-bg: #f6f8fa;
-  --canvas-grid: #d4dce6;
+  --canvas-bg: #f6f5f1;
+  --canvas-grid: #dad6cd;
   --node-bg: #ffffff;
-  --node-border: #cbd5e1;
-  --node-selected-border: #3b49df;
+  --node-border: #d6d2c9;
+  --node-selected-border: #1652f0;
 
   /* Controls / MiniMap */
   --control-bg: #ffffff;
-  --control-border: #cbd5e1;
-  --control-hover-bg: #edf1f7;
-  --control-text: #3b495c;
+  --control-border: #c7cdc6;
+  --control-hover-bg: #eaede9;
+  --control-text: #39403b;
 }
 
 [data-theme="dark"] {
-  --bg-primary: #0e131a;
-  --bg-secondary: #151c26;
-  --bg-elevated: #1c2533;
-  --bg-tertiary: #1f2937;
-  --bg-hover: #222e3e;
-  --bg-input: #0e131a;
-  --bg-sidebar: #111720;
+  --bg-primary: #141413;
+  --bg-secondary: #1c1b1a;
+  --bg-elevated: #232220;
+  --bg-tertiary: #262523;
+  --bg-hover: #292725;
+  --bg-input: #151413;
+  --bg-sidebar: #171615;
 
-  --text-primary: #fafafa;
-  --text-label: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #8b8b96;
-  --text-inverse: #0e131a;
+  --text-primary: #f4f3ee;
+  --text-label: #e7e5df;
+  --text-secondary: #a6a29a;
+  --text-muted: #7d7972;
+  --text-inverse: #141413;
 
-  --border-subtle: #222d3d;
-  --border-default: #303e52;
-  --border-strong: #475870;
+  --border-subtle: #282624;
+  --border-default: #373430;
+  --border-strong: #524d47;
 
-  --accent-primary: #7c8cff;
-  --accent-hover: #93a0ff;
-  --accent-on-primary: #0b1026;
-  --accent-subtle: rgba(124, 140, 255, 0.15);
-  --accent-border: rgba(124, 140, 255, 0.36);
+  --accent-primary: #4f8bff;
+  --accent-hover: #6ea0ff;
+  --accent-on-primary: #071022;
+  --accent-subtle: rgba(79, 139, 255, 0.14);
+  --accent-border: rgba(79, 139, 255, 0.36);
 
-  --success: #34d399;
-  --success-subtle: rgba(52, 211, 153, 0.14);
-  --warning: #fbbf24;
-  --warning-subtle: rgba(251, 191, 36, 0.14);
-  --danger: #fb7185;
-  --danger-on-primary: #1c070c;
-  --danger-subtle: rgba(251, 113, 133, 0.14);
+  --signal-hot: #f59e0b;
+  --signal-hot-subtle: rgba(245, 158, 11, 0.14);
+
+  --success: #2dd4a4;
+  --success-subtle: rgba(45, 212, 164, 0.13);
+  --warning: #f59e0b;
+  --warning-subtle: rgba(245, 158, 11, 0.14);
+  --danger: #f05243;
+  --danger-on-primary: #1a0605;
+  --danger-subtle: rgba(240, 82, 67, 0.14);
   --info: #38bdf8;
   --info-subtle: rgba(56, 189, 248, 0.14);
-  --purple: #c084fc;
-  --purple-subtle: rgba(192, 132, 252, 0.14);
+  --purple: #9b8aff;
+  --purple-subtle: rgba(155, 138, 255, 0.14);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.56);
-  --shadow-card: none;
-  --shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.36);
-  --shadow-glow-blue: 0 0 0 3px rgba(124, 140, 255, 0.22);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.38);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.62);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 22px rgba(0, 0, 0, 0.4);
+  --shadow-glow-blue: 0 0 0 3px rgba(79, 139, 255, 0.24);
 
-  --glass-bg: rgba(21, 28, 38, 0.9);
-  --glass-border: #222d3d;
-  --overlay-bg: rgba(4, 7, 12, 0.68);
+  --glass-bg: rgba(19, 24, 32, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --overlay-bg: rgba(4, 7, 11, 0.72);
 
   /* DAG canvas */
-  --canvas-bg: #0e131a;
-  --canvas-grid: #232f40;
-  --node-bg: #151c26;
-  --node-border: #303e52;
-  --node-selected-border: #7c8cff;
+  --canvas-bg: #141413;
+  --canvas-grid: #2b2926;
+  --node-bg: #1c1b1a;
+  --node-border: #373430;
+  --node-selected-border: #4f8bff;
 
   /* Controls / MiniMap */
-  --control-bg: #151c26;
-  --control-border: #303e52;
-  --control-hover-bg: #1f2937;
-  --control-text: #b6c2d2;
+  --control-bg: #131820;
+  --control-border: #2d3848;
+  --control-hover-bg: #1d2531;
+  --control-text: #b2becf;
 }
 
 /* ============================================
-   DAG Node Animations
+   DAG Node Animations & Optical Micro-Details
    ============================================ */
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 4px var(--glow-color, rgba(59, 73, 223, 0.45)); }
-  50% { box-shadow: 0 0 12px var(--glow-color, rgba(59, 73, 223, 0.45)); }
+  0%, 100% { box-shadow: 0 0 4px var(--glow-color, rgba(22, 82, 240, 0.42)); }
+  50% { box-shadow: 0 0 12px var(--glow-color, rgba(22, 82, 240, 0.42)); }
 }
 .animate-pulse-glow {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
-/* Handle hover accent fill */
 .dag-handle {
   --handle-accent: var(--border-default);
 }

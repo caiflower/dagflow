@@ -18,21 +18,21 @@ interface EChartCardProps {
 }
 
 const LIGHT_PALETTE = [
-  '#3b49df',
-  '#0f766e',
-  '#0891b2',
-  '#b45309',
-  '#be123c',
-  '#6d28d9',
+  '#1652f0',
+  '#0d7a5f',
+  '#087ea4',
+  '#b85d00',
+  '#d93829',
+  '#5b46d9',
 ];
 
 const DARK_PALETTE = [
-  '#7c8cff',
-  '#34d399',
+  '#4f8bff',
+  '#2dd4a4',
   '#38bdf8',
-  '#fbbf24',
-  '#fb7185',
-  '#c084fc',
+  '#f59e0b',
+  '#f05243',
+  '#9b8aff',
 ];
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -105,12 +105,12 @@ export default function EChartCard({
 
     const isDark = theme === 'dark';
     const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
-    const textColor = isDark ? '#b6c2d2' : '#526071';
-    const splitLineColor = isDark ? '#222d3d' : '#e8edf3';
-    const axisPointerColor = isDark ? '#475870' : '#94a3b8';
-    const tooltipBg = isDark ? '#1c2533' : '#ffffff';
-    const tooltipBorder = isDark ? '#303e52' : '#cbd5e1';
-    const tooltipText = isDark ? '#e8eef5' : '#0f172a';
+    const textColor = isDark ? '#98a4b4' : '#4e5651';
+    const splitLineColor = isDark ? '#1f2733' : '#e4e8e3';
+    const axisPointerColor = isDark ? '#46566c' : '#9ca59d';
+    const tooltipBg = isDark ? '#19202a' : '#ffffff';
+    const tooltipBorder = isDark ? '#2d3848' : '#c7cdc6';
+    const tooltipText = isDark ? '#f2f5f8' : '#121513';
 
     const option: echarts.EChartsOption = {
       color: palette,

@@ -33,7 +33,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || loading}
         className={[
-          'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 select-none',
+          'inline-flex items-center justify-center font-medium rounded-[var(--radius-md)] transition-all duration-150 select-none',
           'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none',
           variantStyles[variant],
           sizeStyles[size],
